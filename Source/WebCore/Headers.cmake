@@ -241,6 +241,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/applepay/PaymentSession.h
     Modules/applepay/PaymentSessionError.h
     Modules/applepay/PaymentSummaryItems.h
+    Modules/applepay/PaymentsSwiftTypes.h
 
     Modules/applepay-ams-ui/ApplePayAMSUIRequest.h
 

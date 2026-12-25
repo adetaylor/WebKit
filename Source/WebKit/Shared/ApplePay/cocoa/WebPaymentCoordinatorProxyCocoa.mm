@@ -37,6 +37,7 @@
 #import "PaymentTokenContext.h"
 #import "RecurringPaymentRequest.h"
 #import "WKPaymentAuthorizationDelegate.h"
+#import "WebKit-Swift.h"
 #import "WebPageProxy.h"
 #import "WebPaymentCoordinatorProxy.h"
 #import "WebPaymentCoordinatorProxyMessages.h"
@@ -65,9 +66,28 @@ Ref<WebPaymentCoordinatorProxy> WebPaymentCoordinatorProxy::create(WebPaymentCoo
 
 WebPaymentCoordinatorProxy::WebPaymentCoordinatorProxy(WebPaymentCoordinatorProxy::Client& client)
     : m_client(client)
-    , m_canMakePaymentsQueue(WorkQueue::create("com.apple.WebKit.CanMakePayments"_s))
+    , m_impl(WTF::makeUniqueWithoutFastMallocCheck<WebPaymentCoordinatorProxySwift>(WebPaymentCoordinatorProxySwift::init(WebPaymentCoordinatorProxyHandle { *this })))
 {
-    client.paymentCoordinatorAddMessageReceiver(*this, Messages::WebPaymentCoordinatorProxy::messageReceiverName(), *this);
+    client.paymentCoordinatorAddMessageReceiver(*this, Messages::WebPaymentCoordinatorProxy::messageReceiverName(), m_impl->getMessageReceiver().get());
+}
+
+#if ENABLE(APPLE_PAY_REMOTE_UI)
+
+void WebPaymentCoordinatorProxy::didReceiveMessage(IPC::Connection& connection, IPC::Decoder& decoder)
+{
+    m_impl->getMessageReceiver()->didReceiveMessage(connection, decoder);
+}
+
+void WebPaymentCoordinatorProxy::didReceiveSyncMessage(IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& reply)
+{
+    m_impl->getMessageReceiver()->didReceiveSyncMessage(connection, decoder, reply);
+}
+
+#endif
+
+WKPaymentAuthorizationDelegate *WebPaymentCoordinatorProxyHandle::authorizationDelegate() const
+{
+    return retainPtr(protect(m_proxy->m_authorizationPresenter)->platformDelegate()).leakRef();
 }
 
 WebPaymentCoordinatorProxy::~WebPaymentCoordinatorProxy()
@@ -77,38 +97,6 @@ WebPaymentCoordinatorProxy::~WebPaymentCoordinatorProxy()
 
     if (CheckedPtr client = m_client.get())
         client->paymentCoordinatorRemoveMessageReceiver(*this, Messages::WebPaymentCoordinatorProxy::messageReceiverName());
-}
-
-void WebPaymentCoordinatorProxy::platformCanMakePaymentsWithActiveCard(const String& merchantIdentifier, const String& domainName, WTF::Function<void(bool)>&& completionHandler)
-{
-#if PLATFORM(MAC)
-    if (!PAL::isPassKitCoreFrameworkAvailable())
-        return completionHandler(false);
-#endif
-
-    PKCanMakePaymentsWithMerchantIdentifierDomainAndSourceApplication(merchantIdentifier.createNSString().get(), domainName.createNSString().get(), protect(m_client)->paymentCoordinatorSourceApplicationSecondaryIdentifier(*this).createNSString().get(), makeBlockPtr([completionHandler = WTF::move(completionHandler)](BOOL canMakePayments, NSError *error) mutable {
-        if (error)
-            LOG_ERROR("PKCanMakePaymentsWithMerchantIdentifierAndDomain error %@", error);
-
-        RunLoop::mainSingleton().dispatch([completionHandler = WTF::move(completionHandler), canMakePayments] {
-            completionHandler(canMakePayments);
-        });
-    }).get());
-}
-
-void WebPaymentCoordinatorProxy::platformOpenPaymentSetup(const String& merchantIdentifier, const String& domainName, WTF::Function<void(bool)>&& completionHandler)
-{
-#if PLATFORM(MAC)
-    if (!PAL::isPassKitCoreFrameworkAvailable())
-        return completionHandler(false);
-#endif
-
-    auto passLibrary = adoptNS([PAL::allocPKPassLibraryInstance() init]);
-    [passLibrary openPaymentSetupForMerchantIdentifier:merchantIdentifier.createNSString().get() domain:domainName.createNSString().get() completion:makeBlockPtr([completionHandler = WTF::move(completionHandler)](BOOL result) mutable {
-        RunLoop::mainSingleton().dispatch([completionHandler = WTF::move(completionHandler), result] {
-            completionHandler(result);
-        });
-    }).get()];
 }
 
 static RetainPtr<NSSet> toPKContactFields(const WebCore::ApplePaySessionPaymentRequest::ContactFields& contactFields)
@@ -167,58 +155,6 @@ NODELETE static PKShippingType toPKShippingType(WebCore::ApplePaySessionPaymentR
         return PKShippingTypeServicePickup;
     }
 }
-
-#if HAVE(PASSKIT_SHIPPING_METHOD_DATE_COMPONENTS_RANGE)
-
-static RetainPtr<NSDateComponents> toNSDateComponents(const WebCore::ApplePayDateComponents& dateComponents)
-{
-    auto result = adoptNS([[NSDateComponents alloc] init]);
-    [result setCalendar:[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian]];
-    if (dateComponents.years)
-        [result setYear:*dateComponents.years];
-    if (dateComponents.months)
-        [result setMonth:*dateComponents.months];
-    if (dateComponents.days)
-        [result setDay:*dateComponents.days];
-    if (dateComponents.hours)
-        [result setHour:*dateComponents.hours];
-    return result;
-}
-
-static RetainPtr<PKDateComponentsRange> toPKDateComponentsRange(const WebCore::ApplePayDateComponentsRange& dateComponentsRange)
-{
-    return adoptNS([PAL::allocPKDateComponentsRangeInstance() initWithStartDateComponents:toNSDateComponents(dateComponentsRange.startDateComponents).get() endDateComponents:toNSDateComponents(dateComponentsRange.endDateComponents).get()]);
-}
-
-#endif // HAVE(PASSKIT_SHIPPING_METHOD_DATE_COMPONENTS_RANGE)
-
-RetainPtr<PKShippingMethod> toPKShippingMethod(const WebCore::ApplePayShippingMethod& shippingMethod)
-{
-    RetainPtr result = [PAL::getPKShippingMethodClassSingleton() summaryItemWithLabel:shippingMethod.label.createNSString().get() amount:protect(WebCore::toDecimalNumber(shippingMethod.amount)).get()];
-    [result setIdentifier:shippingMethod.identifier.createNSString().get()];
-    [result setDetail:shippingMethod.detail.createNSString().get()];
-#if HAVE(PASSKIT_SHIPPING_METHOD_DATE_COMPONENTS_RANGE)
-    if (auto& dateComponentsRange = shippingMethod.dateComponentsRange)
-        [result setDateComponentsRange:toPKDateComponentsRange(*dateComponentsRange).get()];
-#endif
-    return result;
-}
-
-#if HAVE(PASSKIT_DEFAULT_SHIPPING_METHOD)
-
-RetainPtr<PKShippingMethods> toPKShippingMethods(const Vector<WebCore::ApplePayShippingMethod>& webShippingMethods)
-{
-    RetainPtr<PKShippingMethod> defaultMethod;
-    auto methods = createNSArray(webShippingMethods, [&defaultMethod] (const auto& webShippingMethod) {
-        RetainPtr pkShippingMethod = toPKShippingMethod(webShippingMethod);
-        if (webShippingMethod.selected)
-            defaultMethod = pkShippingMethod;
-        return pkShippingMethod;
-    });
-    return adoptNS([PAL::allocPKShippingMethodsInstance() initWithMethods:methods.get() defaultMethod:defaultMethod.get()]);
-}
-
-#endif // HAVE(PASSKIT_DEFAULT_SHIPPING_METHOD)
 
 #if HAVE(PASSKIT_SHIPPING_CONTACT_EDITING_MODE)
 
@@ -420,40 +356,6 @@ void WebPaymentCoordinatorProxy::platformSetPaymentRequestUserAgent(PKPaymentReq
 #endif // HAVE(PKPAYMENTREQUEST_USERAGENT)
 }
 
-void WebPaymentCoordinatorProxy::platformCompletePaymentSession(WebCore::ApplePayPaymentAuthorizationResult&& result)
-{
-    protect(m_authorizationPresenter)->completePaymentSession(WTF::move(result));
-}
-
-void WebPaymentCoordinatorProxy::platformCompleteMerchantValidation(const WebCore::PaymentMerchantSession& paymentMerchantSession)
-{
-    protect(m_authorizationPresenter)->completeMerchantValidation(paymentMerchantSession);
-}
-
-void WebPaymentCoordinatorProxy::platformCompleteShippingMethodSelection(std::optional<WebCore::ApplePayShippingMethodUpdate>&& update)
-{
-    protect(m_authorizationPresenter)->completeShippingMethodSelection(WTF::move(update));
-}
-
-void WebPaymentCoordinatorProxy::platformCompleteShippingContactSelection(std::optional<WebCore::ApplePayShippingContactUpdate>&& update)
-{
-    protect(m_authorizationPresenter)->completeShippingContactSelection(WTF::move(update));
-}
-
-void WebPaymentCoordinatorProxy::platformCompletePaymentMethodSelection(std::optional<WebCore::ApplePayPaymentMethodUpdate>&& update)
-{
-    protect(m_authorizationPresenter)->completePaymentMethodSelection(WTF::move(update));
-}
-
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-
-void WebPaymentCoordinatorProxy::platformCompleteCouponCodeChange(std::optional<WebCore::ApplePayCouponCodeUpdate>&& update)
-{
-    protect(m_authorizationPresenter)->completeCouponCodeChange(WTF::move(update));
-}
-
-#endif // ENABLE(APPLE_PAY_COUPON_CODE)
-
 void WebPaymentCoordinatorProxy::getSetupFeatures(const PaymentSetupConfiguration& configuration, CompletionHandler<void(PaymentSetupFeatures&&)>&& reply)
 {
 #if PLATFORM(MAC)
@@ -472,16 +374,6 @@ void WebPaymentCoordinatorProxy::getSetupFeatures(const PaymentSetupConfiguratio
 ALLOW_NEW_API_WITHOUT_GUARDS_BEGIN
     [PAL::getPKPaymentSetupControllerClassSingleton() paymentSetupFeaturesForConfiguration:configuration.platformConfiguration().get() completion:completion.get()];
 ALLOW_NEW_API_WITHOUT_GUARDS_END
-}
-
-void WebPaymentCoordinatorProxy::beginApplePaySetup(const PaymentSetupConfiguration& configuration, const PaymentSetupFeatures& features, CompletionHandler<void(bool)>&& reply)
-{
-    platformBeginApplePaySetup(configuration, features, WTF::move(reply));
-}
-
-void WebPaymentCoordinatorProxy::endApplePaySetup()
-{
-    platformEndApplePaySetup();
 }
 
 #if ENABLE(APPLE_PAY_SETUP)
@@ -542,7 +434,7 @@ void WebPaymentCoordinatorProxy::platformBeginApplePaySetup(const PaymentSetupCo
         });
     });
 
-    endApplePaySetup();
+    platformEndApplePaySetup();
     [presentingViewController presentViewController:paymentSetupViewController.get() animated:YES completion:completion.get()];
     m_paymentSetupViewController = paymentSetupViewController.get();
 }

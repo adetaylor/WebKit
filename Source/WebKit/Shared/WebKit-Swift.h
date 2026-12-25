@@ -90,6 +90,11 @@
 #include "WebAuthenticatorCoordinatorProxySwiftUtilities.h"
 #endif
 
+#if ENABLE(APPLE_PAY)
+#include "WebPaymentCoordinatorProxySwiftUtilities.h"
+#include "WebPaymentCoordinatorSwiftUtilities.h"
+#endif
+
 #if ENABLE(GPU_PROCESS)
 #include "GPUConnectionToWebProcess.h"
 #include "GPUConnectionToWebProcessMessages.h"

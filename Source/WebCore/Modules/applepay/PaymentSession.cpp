@@ -28,13 +28,25 @@
 
 #if ENABLE(APPLE_PAY)
 
+#include "CertificateInfo.h"
 #include "Document.h"
-#include "DocumentLoader.h"
 #include "FrameDestructionObserverInlines.h"
-#include "PermissionsPolicy.h"
-#include "SecurityOrigin.h"
+#include "FrameTree.h"
+#include "LocalFrame.h"
+#include "PaymentsSwiftTypes.h"
+#include <wtf/URL.h>
 
 namespace WebCore {
+
+Frame* paymentsDocumentFrame(const Document& document)
+{
+    return document.frame();
+}
+
+Frame* paymentsParentFrame(const Frame& frame)
+{
+    return frame.tree().parent();
+}
 
 bool PaymentSession::isSecureForSession(const URL& url, const std::optional<const CertificateInfo>& certificateInfo)
 {
@@ -45,40 +57,6 @@ bool PaymentSession::isSecureForSession(const URL& url, const std::optional<cons
         return false;
 
     return true;
-}
-
-ExceptionOr<void> PaymentSession::canCreateSession(Document& document)
-{
-    if (!PermissionsPolicy::isFeatureEnabled(PermissionsPolicy::Feature::Payment, document))
-        return Exception { ExceptionCode::SecurityError, "Third-party iframes are not allowed to request payments unless explicitly allowed via Feature-Policy (payment)"_s };
-
-    RefPtr<Frame> currentFrame = document.frame();
-    if (!currentFrame)
-        return Exception { ExceptionCode::InvalidAccessError, "Trying to start an Apple Pay session from an inactive document."_s };
-
-    if (!currentFrame->frameCanCreatePaymentSession())
-        return Exception { ExceptionCode::InvalidAccessError, "Trying to start an Apple Pay session from an insecure document."_s };
-
-    if (!document.isTopDocument()) {
-        do {
-            RefPtr parent = currentFrame->tree().parent();
-            if (!parent) {
-                if (!currentFrame->isMainFrame())
-                    return Exception { ExceptionCode::InvalidAccessError, "Trying to start an Apple Pay session from a document in an unparented frame"_s };
-                return { };
-            }
-
-            if (!parent->frameCanCreatePaymentSession())
-                return Exception { ExceptionCode::InvalidAccessError, "Trying to start an Apple Pay session from a document with an insecure parent frame."_s };
-
-            if (parent->isMainFrame())
-                break;
-
-            currentFrame = WTF::move(parent);
-        } while (true);
-    }
-
-    return { };
 }
 
 } // namespace WebCore

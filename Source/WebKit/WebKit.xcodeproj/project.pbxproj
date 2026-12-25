@@ -1882,6 +1882,10 @@
 		5C6E7D882323620500C2159D /* WKWebsiteDataStoreConfigurationRef.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C6E7D86232361E700C2159D /* WKWebsiteDataStoreConfigurationRef.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C76C0072ED9F46F00615579 /* WebBackForwardListMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C76C0062ED9F46F00615579 /* WebBackForwardListMessageReceiver.swift */; };
 		5247CB3FFEE84EDEA27FF2E3 /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2141C133F1044A6B5732E9E /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift */; };
+		7B2E4C91A3D84F6E9C105A22 /* WebPaymentCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105A21 /* WebPaymentCoordinator.swift */; };
+		7B2E4C91A3D84F6E9C105A25 /* WebPaymentCoordinatorMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105A24 /* WebPaymentCoordinatorMessageReceiver.swift */; };
+		7B2E4C91A3D84F6E9C105A27 /* WebPaymentCoordinatorProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105A26 /* WebPaymentCoordinatorProxy.swift */; };
+		7B2E4C91A3D84F6E9C105A2A /* WebPaymentCoordinatorProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105A29 /* WebPaymentCoordinatorProxyMessageReceiver.swift */; };
 		5C795D70229F373F003FF1C4 /* WKContextMenuElementInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CE0C369229F2D4A003695F0 /* WKContextMenuElementInfo.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		5C795D71229F3757003FF1C4 /* WKContextMenuElementInfoPrivate.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CE0C36A229F2D4A003695F0 /* WKContextMenuElementInfoPrivate.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C7FB47021E97DC5009E3241 /* WebCookieJar.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C7FB46F21E97C0C009E3241 /* WebCookieJar.h */; };
@@ -2451,6 +2455,8 @@
 		A16011A72F3BF5F5006B369B /* WKSExperienceController.h in Headers */ = {isa = PBXBuildFile; fileRef = A16011A52F3BF581006B369B /* WKSExperienceController.h */; };
 		A175C44A21AA3171000037D0 /* ArgumentCodersCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = A175C44921AA3170000037D0 /* ArgumentCodersCocoa.h */; };
 		A1798B3E222D97A2000764BD /* PaymentAuthorizationPresenter.h in Headers */ = {isa = PBXBuildFile; fileRef = A1798B3D222D97A2000764BD /* PaymentAuthorizationPresenter.h */; };
+		7B2E4C91A3D84F6E9C105B02 /* PaymentAuthorizationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105B01 /* PaymentAuthorizationPresenter.swift */; };
+		7B2E4C91A3D84F6E9C105B04 /* WebPaymentCoordinatorProxyCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4C91A3D84F6E9C105B03 /* WebPaymentCoordinatorProxyCocoa.swift */; };
 		A1798B43222D98DF000764BD /* PaymentAuthorizationViewController.h in Headers */ = {isa = PBXBuildFile; fileRef = A1798B3F222D98B6000764BD /* PaymentAuthorizationViewController.h */; };
 		A1798B49222E531D000764BD /* WKPaymentAuthorizationDelegate.h in Headers */ = {isa = PBXBuildFile; fileRef = A1798B47222E530A000764BD /* WKPaymentAuthorizationDelegate.h */; };
 		A1798B4C222F1BD4000764BD /* WebPaymentCoordinatorProxyCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = A1798B4B222F1BD4000764BD /* WebPaymentCoordinatorProxyCocoa.h */; };
@@ -4813,6 +4819,7 @@
 		1AB1F7721D1B2F7E007C9BD1 /* WebPaymentCoordinator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebPaymentCoordinator.h; sourceTree = "<group>"; };
 		1AB1F7731D1B2F7E007C9BD1 /* WebPaymentCoordinator.messages.in */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = WebPaymentCoordinator.messages.in; sourceTree = "<group>"; };
 		1AB1F7791D1B30A9007C9BD1 /* WebPaymentCoordinatorProxyCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WebPaymentCoordinatorProxyCocoa.mm; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105B03 /* WebPaymentCoordinatorProxyCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPaymentCoordinatorProxyCocoa.swift; sourceTree = "<group>"; };
 		1AB1F77B1D1B30A9007C9BD1 /* WebPaymentCoordinatorProxyIOS.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WebPaymentCoordinatorProxyIOS.mm; sourceTree = "<group>"; };
 		1AB1F77D1D1B30A9007C9BD1 /* WebPaymentCoordinatorProxyMac.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WebPaymentCoordinatorProxyMac.mm; sourceTree = "<group>"; };
 		1AB1F7881D1B3355007C9BD1 /* WebPaymentCoordinatorProxy.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebPaymentCoordinatorProxy.cpp; sourceTree = "<group>"; };
@@ -7558,6 +7565,12 @@
 		5C74300F21500492004BFA17 /* WKWebProcess.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WKWebProcess.cpp; sourceTree = "<group>"; };
 		5C76C0062ED9F46F00615579 /* WebBackForwardListMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBackForwardListMessageReceiver.swift; sourceTree = "<group>"; };
 		A2141C133F1044A6B5732E9E /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthenticatorCoordinatorProxyMessageReceiver.swift; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A21 /* WebPaymentCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPaymentCoordinator.swift; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A23 /* WebPaymentCoordinatorSwiftUtilities.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebPaymentCoordinatorSwiftUtilities.h; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A24 /* WebPaymentCoordinatorMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPaymentCoordinatorMessageReceiver.swift; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A26 /* WebPaymentCoordinatorProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPaymentCoordinatorProxy.swift; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A28 /* WebPaymentCoordinatorProxySwiftUtilities.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebPaymentCoordinatorProxySwiftUtilities.h; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105A29 /* WebPaymentCoordinatorProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPaymentCoordinatorProxyMessageReceiver.swift; sourceTree = "<group>"; };
 		5C7706731D111D8B0012700F /* WebSocketProvider.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = WebSocketProvider.cpp; path = Network/WebSocketProvider.cpp; sourceTree = "<group>"; };
 		5C7C88DC1D0F41A0009D2F6D /* WebSocketProvider.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = WebSocketProvider.h; path = Network/WebSocketProvider.h; sourceTree = "<group>"; };
 		5C7FB46E21E97C0B009E3241 /* WebCookieJar.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebCookieJar.cpp; sourceTree = "<group>"; };
@@ -8692,6 +8705,7 @@
 		A1798B47222E530A000764BD /* WKPaymentAuthorizationDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WKPaymentAuthorizationDelegate.h; sourceTree = "<group>"; };
 		A1798B48222E530A000764BD /* WKPaymentAuthorizationDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = WKPaymentAuthorizationDelegate.mm; sourceTree = "<group>"; };
 		A1798B4A222F133A000764BD /* PaymentAuthorizationPresenter.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PaymentAuthorizationPresenter.mm; sourceTree = "<group>"; };
+		7B2E4C91A3D84F6E9C105B01 /* PaymentAuthorizationPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentAuthorizationPresenter.swift; sourceTree = "<group>"; };
 		A1798B4B222F1BD4000764BD /* WebPaymentCoordinatorProxyCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebPaymentCoordinatorProxyCocoa.h; sourceTree = "<group>"; };
 		A1798B4F2230A0FE000764BD /* PaymentAuthorizationController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PaymentAuthorizationController.h; sourceTree = "<group>"; };
 		A1798B502230A0FE000764BD /* PaymentAuthorizationController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PaymentAuthorizationController.mm; sourceTree = "<group>"; };
@@ -11929,6 +11943,8 @@
 				1AB1F7711D1B2F7E007C9BD1 /* WebPaymentCoordinator.cpp */,
 				1AB1F7721D1B2F7E007C9BD1 /* WebPaymentCoordinator.h */,
 				1AB1F7731D1B2F7E007C9BD1 /* WebPaymentCoordinator.messages.in */,
+				7B2E4C91A3D84F6E9C105A21 /* WebPaymentCoordinator.swift */,
+				7B2E4C91A3D84F6E9C105A23 /* WebPaymentCoordinatorSwiftUtilities.h */,
 			);
 			path = ApplePay;
 			sourceTree = "<group>";
@@ -11951,6 +11967,8 @@
 				950FECF22850271E0002DE4E /* RecurringPaymentRequest.h */,
 				1AB1F7881D1B3355007C9BD1 /* WebPaymentCoordinatorProxy.cpp */,
 				1AB1F7891D1B3355007C9BD1 /* WebPaymentCoordinatorProxy.h */,
+				7B2E4C91A3D84F6E9C105A26 /* WebPaymentCoordinatorProxy.swift */,
+				7B2E4C91A3D84F6E9C105A28 /* WebPaymentCoordinatorProxySwiftUtilities.h */,
 				1AB1F78A1D1B3355007C9BD1 /* WebPaymentCoordinatorProxy.messages.in */,
 			);
 			path = ApplePay;
@@ -11967,6 +11985,7 @@
 				950FECF7285027430002DE4E /* RecurringPaymentRequestCocoa.mm */,
 				A1798B4B222F1BD4000764BD /* WebPaymentCoordinatorProxyCocoa.h */,
 				1AB1F7791D1B30A9007C9BD1 /* WebPaymentCoordinatorProxyCocoa.mm */,
+				7B2E4C91A3D84F6E9C105B03 /* WebPaymentCoordinatorProxyCocoa.swift */,
 			);
 			path = cocoa;
 			sourceTree = "<group>";
@@ -15166,8 +15185,10 @@
 				7C4694C71A4B4EA000AD5845 /* WebPasteboardProxyMessageReceiver.cpp */,
 				7C4694C81A4B4EA100AD5845 /* WebPasteboardProxyMessages.h */,
 				1AB1F7921D1B3613007C9BD1 /* WebPaymentCoordinatorMessageReceiver.cpp */,
+				7B2E4C91A3D84F6E9C105A24 /* WebPaymentCoordinatorMessageReceiver.swift */,
 				1AB1F7931D1B3613007C9BD1 /* WebPaymentCoordinatorMessages.h */,
 				1AB1F7941D1B3613007C9BD1 /* WebPaymentCoordinatorProxyMessageReceiver.cpp */,
+				7B2E4C91A3D84F6E9C105A29 /* WebPaymentCoordinatorProxyMessageReceiver.swift */,
 				1AB1F7951D1B3613007C9BD1 /* WebPaymentCoordinatorProxyMessages.h */,
 				D952EC7D289C9A4C006C240A /* WebPermissionControllerProxyMessageReceiver.cpp */,
 				D952EC7B289C9A4C006C240A /* WebPermissionControllerProxyMessages.h */,
@@ -15412,6 +15433,7 @@
 				F433C0A62958C22F00E771C2 /* NetworkIssueReporter.mm */,
 				A1798B3D222D97A2000764BD /* PaymentAuthorizationPresenter.h */,
 				A1798B4A222F133A000764BD /* PaymentAuthorizationPresenter.mm */,
+				7B2E4C91A3D84F6E9C105B01 /* PaymentAuthorizationPresenter.swift */,
 				A1798B3F222D98B6000764BD /* PaymentAuthorizationViewController.h */,
 				A1798B40222D98B6000764BD /* PaymentAuthorizationViewController.mm */,
 				1CB0A0010000000000000001 /* WebExtensionAdditionsHook.mm */,
@@ -24591,6 +24613,12 @@
 				DE2043C28A5048A8ABF32BDD /* WebAuthenticatorCoordinatorProxy+Legacy.swift in Sources */,
 				8A40E46A5E174D7697EF4099 /* WebAuthenticatorCoordinatorProxy.swift in Sources */,
 				5247CB3FFEE84EDEA27FF2E3 /* WebAuthenticatorCoordinatorProxyMessageReceiver.swift in Sources */,
+				7B2E4C91A3D84F6E9C105B02 /* PaymentAuthorizationPresenter.swift in Sources */,
+				7B2E4C91A3D84F6E9C105B04 /* WebPaymentCoordinatorProxyCocoa.swift in Sources */,
+				7B2E4C91A3D84F6E9C105A22 /* WebPaymentCoordinator.swift in Sources */,
+				7B2E4C91A3D84F6E9C105A25 /* WebPaymentCoordinatorMessageReceiver.swift in Sources */,
+				7B2E4C91A3D84F6E9C105A27 /* WebPaymentCoordinatorProxy.swift in Sources */,
+				7B2E4C91A3D84F6E9C105A2A /* WebPaymentCoordinatorProxyMessageReceiver.swift in Sources */,
 				07CCFE4F9CC04898980A708C /* WebAuthnRequestsConformances.swift in Sources */,
 				6D5E1F02A70E40EA91DACD92 /* WebAuthnSoftLinkForSwift.mm in Sources */,
 				866623F929C2248E0029405A /* WebAutocorrectionData.mm in Sources */,

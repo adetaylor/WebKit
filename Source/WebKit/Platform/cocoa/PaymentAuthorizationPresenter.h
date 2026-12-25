@@ -42,15 +42,9 @@ OBJC_CLASS WKPaymentAuthorizationDelegate;
 namespace WebCore {
 class Payment;
 class PaymentContact;
-class PaymentMerchantSession;
 class PaymentMethod;
 class PaymentSessionError;
-struct ApplePayCouponCodeUpdate;
-struct ApplePayPaymentAuthorizationResult;
-struct ApplePayPaymentMethodUpdate;
-struct ApplePayShippingContactUpdate;
 struct ApplePayShippingMethod;
-struct ApplePayShippingMethodUpdate;
 }
 
 namespace WebKit {
@@ -80,14 +74,8 @@ public:
 
     Client* client() { return m_client; }
 
-    void completeMerchantValidation(const WebCore::PaymentMerchantSession&);
-    void completePaymentMethodSelection(std::optional<WebCore::ApplePayPaymentMethodUpdate>&&);
-    void completePaymentSession(WebCore::ApplePayPaymentAuthorizationResult&&);
-    void completeShippingContactSelection(std::optional<WebCore::ApplePayShippingContactUpdate>&&);
-    void completeShippingMethodSelection(std::optional<WebCore::ApplePayShippingMethodUpdate>&&);
-#if HAVE(PASSKIT_COUPON_CODE)
-    void completeCouponCodeChange(std::optional<WebCore::ApplePayCouponCodeUpdate>&&);
-#endif
+    // The delegate the Swift completions (PaymentAuthorizationPresenter.swift) call.
+    virtual WKPaymentAuthorizationDelegate *platformDelegate() = 0;
 
     virtual void dismiss() = 0;
 #if PLATFORM(IOS_FAMILY)
@@ -104,8 +92,6 @@ protected:
         : m_client(client)
     {
     }
-
-    virtual WKPaymentAuthorizationDelegate *platformDelegate() = 0;
 
 #if PLATFORM(IOS_FAMILY) && ENABLE(APPLE_PAY_REMOTE_UI_USES_SCENE)
     String m_sceneIdentifier;

@@ -27,7 +27,9 @@
 // Currently DispatchedFrom=Networking when APPLE_PAY_REMOTE_UI and DispatchedFrom=UI when !APPLE_PAY_REMOTE_UI
 [
     ExceptionForDispatchedFrom,
-    DispatchedTo=WebContent
+    DispatchedTo=WebContent,
+    SwiftReceiver,
+    SwiftTarget=WebPaymentCoordinatorSwift
 ]
 messages -> WebPaymentCoordinator {
 

@@ -45,7 +45,6 @@ struct ApplePayDeferredPaymentRequest final {
     String tokenNotificationURL;
 
     ExceptionOr<void> validate() const;
-    ExceptionOr<ApplePayDeferredPaymentRequest> convertAndValidate() &&;
 };
 
 } // namespace WebCore

@@ -28,40 +28,16 @@
 
 #include "ApplePaySessionPaymentRequest.h"
 #include "ExceptionOr.h"
-
-#include <wtf/Borrow.h>
+#include "WebCore-Swift.h"
 
 #if ENABLE(APPLE_PAY)
 
 namespace WebCore {
 
+// FIXME: Remove this forwarder when the callers of the generated dictionary conversions call the Swift conversion directly.
 ExceptionOr<ApplePaySessionPaymentRequestContactFields> convertAndValidate(unsigned version, const Vector<ApplePayContactField>& contactFields)
 {
-    ApplePaySessionPaymentRequestContactFields result;
-
-    for (auto& contactField : borrow(contactFields)) {
-        switch (contactField) {
-        case ApplePayContactField::Email:
-            result.email = true;
-            break;
-        case ApplePayContactField::Name:
-            result.name = true;
-            break;
-        case ApplePayContactField::PhoneticName:
-            if (version < 3)
-                return Exception { ExceptionCode::TypeError, "\"phoneticName\" is not a valid contact field."_s };
-            result.phoneticName = true;
-            break;
-        case ApplePayContactField::Phone:
-            result.phone = true;
-            break;
-        case ApplePayContactField::PostalAddress:
-            result.postalAddress = true;
-            break;
-        }
-    }
-
-    return WTF::move(result);
+    return paymentsConvertContactFields(version, contactFields);
 }
 
 } // namespace WebCore

@@ -27,41 +27,16 @@
 #include "ApplePayMerchantCapability.h"
 
 #include "ExceptionOr.h"
+#include "WebCore-Swift.h"
 
 #if ENABLE(APPLE_PAY)
 
 namespace WebCore {
 
+// FIXME: Remove this forwarder when the callers of the generated dictionary conversions call the Swift conversion directly.
 ExceptionOr<ApplePaySessionPaymentRequest::MerchantCapabilities> convertAndValidate(const Vector<ApplePayMerchantCapability>& merchantCapabilities)
 {
-    if (merchantCapabilities.isEmpty())
-        return Exception { ExceptionCode::TypeError, "At least one merchant capability must be provided."_s };
-
-    ApplePaySessionPaymentRequest::MerchantCapabilities result;
-
-    for (auto& merchantCapability : merchantCapabilities) {
-        switch (merchantCapability) {
-        case ApplePayMerchantCapability::Supports3DS:
-            result.supports3DS = true;
-            break;
-        case ApplePayMerchantCapability::SupportsEMV:
-            result.supportsEMV = true;
-            break;
-        case ApplePayMerchantCapability::SupportsCredit:
-            result.supportsCredit = true;
-            break;
-        case ApplePayMerchantCapability::SupportsDebit:
-            result.supportsDebit = true;
-            break;
-#if ENABLE(APPLE_PAY_DISBURSEMENTS)
-        case ApplePayMerchantCapability::SupportsInstantFundsOut:
-            result.supportsInstantFundsOut = true;
-            break;
-#endif
-        }
-    }
-
-    return WTF::move(result);
+    return paymentsConvertMerchantCapabilities(merchantCapabilities);
 }
 
 } // namespace WebCore

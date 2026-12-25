@@ -59,6 +59,32 @@ struct ApplePayShippingContactUpdate;
 struct ApplePayShippingMethodUpdate;
 template<typename> class ExceptionOr;
 
+// FIXME: Nest these two in the class. A Debug (no optimization) Swift compile of a nested C++ enum emits a descriptor that
+// refers to the class's own type descriptor, which nothing defines, and WebCore does not link.
+enum class ApplePaySessionState {
+    Idle,
+
+    Active,
+    ShippingMethodSelected,
+    ShippingContactSelected,
+    PaymentMethodSelected,
+#if ENABLE(APPLE_PAY_COUPON_CODE)
+    CouponCodeChanged,
+#endif
+    CancelRequested,
+    Authorized,
+    Completed,
+
+    Aborted,
+    Canceled,
+};
+
+enum class ApplePaySessionMerchantValidationState {
+    Idle,
+    ValidatingMerchant,
+    ValidationComplete,
+};
+
 class ApplePaySession final : public PaymentSession, public ActiveDOMObject, public EventTarget {
     WTF_MAKE_TZONE_ALLOCATED(ApplePaySession);
 public:
@@ -81,24 +107,24 @@ public:
 
     static ExceptionOr<bool> supportsVersion(Document&, unsigned version);
     static ExceptionOr<bool> canMakePayments(Document&);
-    static ExceptionOr<void> canMakePaymentsWithActiveCard(Document&, const String& merchantIdentifier, Ref<DeferredPromise>&&);
-    static ExceptionOr<void> openPaymentSetup(Document&, const String& merchantIdentifier, Ref<DeferredPromise>&&);
+    static ExceptionOr<void> canMakePaymentsWithActiveCard(Document&, String merchantIdentifier, Ref<DeferredPromise>);
+    static ExceptionOr<void> openPaymentSetup(Document&, String merchantIdentifier, Ref<DeferredPromise>);
 
     ExceptionOr<void> begin(Document&);
     ExceptionOr<void> abort();
     ExceptionOr<void> completeMerchantValidation(JSC::JSGlobalObject&, JSC::JSValue merchantSession);
-    ExceptionOr<void> completeShippingMethodSelection(ApplePayShippingMethodUpdate&&);
-    ExceptionOr<void> completeShippingContactSelection(ApplePayShippingContactUpdate&&);
-    ExceptionOr<void> completePaymentMethodSelection(ApplePayPaymentMethodUpdate&&);
+    ExceptionOr<void> completeShippingMethodSelection(ApplePayShippingMethodUpdate);
+    ExceptionOr<void> completeShippingContactSelection(ApplePayShippingContactUpdate);
+    ExceptionOr<void> completePaymentMethodSelection(ApplePayPaymentMethodUpdate);
 #if ENABLE(APPLE_PAY_COUPON_CODE)
-    ExceptionOr<void> completeCouponCodeChange(ApplePayCouponCodeUpdate&&);
+    ExceptionOr<void> completeCouponCodeChange(ApplePayCouponCodeUpdate);
 #endif
-    ExceptionOr<void> completePayment(ApplePayPaymentAuthorizationResult&&);
+    ExceptionOr<void> completePayment(ApplePayPaymentAuthorizationResult);
 
     // Old functions.
-    ExceptionOr<void> completeShippingMethodSelection(unsigned short status, ApplePayLineItem&& newTotal, Vector<ApplePayLineItem>&& newLineItems);
-    ExceptionOr<void> completeShippingContactSelection(unsigned short status, Vector<ApplePayShippingMethod>&& newShippingMethods, ApplePayLineItem&& newTotal, Vector<ApplePayLineItem>&& newLineItems);
-    ExceptionOr<void> completePaymentMethodSelection(ApplePayLineItem&& newTotal, Vector<ApplePayLineItem>&& newLineItems);
+    ExceptionOr<void> completeShippingMethodSelection(unsigned short status, ApplePayLineItem newTotal, Vector<ApplePayLineItem> newLineItems);
+    ExceptionOr<void> completeShippingContactSelection(unsigned short status, Vector<ApplePayShippingMethod> newShippingMethods, ApplePayLineItem newTotal, Vector<ApplePayLineItem> newLineItems);
+    ExceptionOr<void> completePaymentMethodSelection(ApplePayLineItem newTotal, Vector<ApplePayLineItem> newLineItems);
     ExceptionOr<void> completePayment(unsigned short status);
 
     const ApplePaySessionPaymentRequest& paymentRequest() const LIFETIME_BOUND { return m_paymentRequest; }
@@ -114,8 +140,8 @@ private:
     // EventTarget.
     enum EventTargetInterfaceType eventTargetInterface() const override { return EventTargetInterfaceType::ApplePaySession; }
     NODELETE ScriptExecutionContext* scriptExecutionContext() const override;
-    void refEventTarget() override { ref(); }
-    void derefEventTarget() override { deref(); }
+    SWIFT_UNSAFE void refEventTarget() override { ref(); }
+    SWIFT_UNSAFE void derefEventTarget() override { deref(); }
 
     // PaymentSession
     unsigned version() const override { return m_version; }
@@ -146,33 +172,26 @@ private:
 
     NODELETE bool isFinalState() const;
 
-    enum class State {
-        Idle,
+    // FIXME: (rdar://175273123) Swift does not convert this session to the PaymentSession& that PaymentCoordinator takes, as
+    // PaymentSession is a base of this class that has a virtual base of its own.
+    bool beginPaymentSession(PaymentCoordinator&, Document&);
 
-        Active,
-        ShippingMethodSelected,
-        ShippingContactSelected,
-        PaymentMethodSelected,
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-        CouponCodeChanged,
-#endif
-        CancelRequested,
-        Authorized,
-        Completed,
+    using State = ApplePaySessionState;
+    using MerchantValidationState = ApplePaySessionMerchantValidationState;
 
-        Aborted,
-        Canceled,
-    } m_state { State::Idle };
+    State m_state { State::Idle };
+    MerchantValidationState m_merchantValidationState { MerchantValidationState::Idle };
 
-    enum class MerchantValidationState {
-        Idle,
-        ValidatingMerchant,
-        ValidationComplete,
-    } m_merchantValidationState { MerchantValidationState::Idle };
+    // FIXME: Read and write the two states directly. Swift reads and writes them through these because its IRGen does not
+    // finish laying out this class, which has a virtual base, once Swift reads a data member.
+    NODELETE State state() const { return m_state; }
+    NODELETE MerchantValidationState merchantValidationState() const { return m_merchantValidationState; }
+    NODELETE void setState(State state) { m_state = state; }
+    NODELETE void setMerchantValidationState(MerchantValidationState state) { m_merchantValidationState = state; }
 
     const ApplePaySessionPaymentRequest m_paymentRequest;
     unsigned m_version;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/ApplePaySession.swift");
 
 } // namespace WebCore
 

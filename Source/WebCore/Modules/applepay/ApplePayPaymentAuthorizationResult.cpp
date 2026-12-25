@@ -28,24 +28,14 @@
 
 #if ENABLE(APPLE_PAY)
 
+#include "WebCore-Swift.h"
+
 namespace WebCore {
 
+// FIXME: Remove this forwarder when the callers of isFinalState() call the Swift implementation directly.
 bool ApplePayPaymentAuthorizationResult::isFinalState() const
 {
-    switch (status) {
-    case ApplePayPaymentAuthorizationResult::Success:
-    case ApplePayPaymentAuthorizationResult::Failure:
-        return errors.isEmpty();
-
-    case ApplePayPaymentAuthorizationResult::PINRequired:
-    case ApplePayPaymentAuthorizationResult::PINIncorrect:
-    case ApplePayPaymentAuthorizationResult::PINLockout:
-        return false;
-
-    default:
-        ASSERT_NOT_REACHED();
-        return false;
-    }
+    return paymentsAuthorizationResultIsFinalState(status, errors.size());
 }
 
 } // namespace WebCore

@@ -35,12 +35,12 @@
 #include <WebCore/PageIdentifier.h>
 #include <WebCore/PaymentHeaders.h>
 #include <wtf/Forward.h>
+#include <wtf/RefCounted.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakObjCPtr.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/WeakPtrFactory.h>
-#include <wtf/WorkQueue.h>
 
 #if PLATFORM(COCOA)
 #include "CocoaWindow.h"
@@ -79,16 +79,63 @@ namespace WebKit {
 
 class PaymentSetupConfiguration;
 class PaymentSetupFeatures;
+// Avoid including WebKit-Swift.h in header files to avoid dependency loops.
+class WebPaymentCoordinatorProxySwift;
+
+enum class WebPaymentCoordinatorProxyState : uint16_t {
+    // Idle - Nothing's happening.
+    Idle,
+
+    // Activating - Waiting to show the payment UI.
+    Activating,
+
+    // Active - Showing payment UI.
+    Active,
+
+    // Authorized - Dispatching the authorized event and waiting for the paymentSessionCompleted message.
+    Authorized,
+
+    // ShippingMethodSelected - Dispatching the shippingmethodselected event and waiting for a reply.
+    ShippingMethodSelected,
+
+    // ShippingContactSelected - Dispatching the shippingcontactselected event and waiting for a reply.
+    ShippingContactSelected,
+
+    // PaymentMethodSelected - Dispatching the paymentmethodselected event and waiting for a reply.
+    PaymentMethodSelected,
+
+#if ENABLE(APPLE_PAY_COUPON_CODE)
+    // CouponCodeChanged - Dispatching the couponcodechanged event and waiting for a reply.
+    CouponCodeChanged,
+#endif
+
+    // Deactivating - Could not complete the payment and is about to idle.
+    // Currently only transitions here when the web process terminates while the payment coordinator is active.
+    Deactivating,
+
+    // Completing - Completing the payment and waiting for presenterDidFinish to be called.
+    Completing,
+};
+
+enum class WebPaymentCoordinatorProxyMerchantValidationState {
+    // Idle - Nothing's happening.
+    Idle,
+
+    // Validating - Dispatching the validatemerchant event and waiting for a reply.
+    Validating,
+
+    // ValidationComplete - A merchant session has been sent along to PassKit.
+    ValidationComplete
+};
+
+bool passKitCanMakePayments();
 
 class WebPaymentCoordinatorProxy final
-    : public IPC::MessageReceiver
-    , private IPC::MessageSender
+    : private IPC::MessageSender
     , public PaymentAuthorizationPresenter::Client
     , public RefCounted<WebPaymentCoordinatorProxy> {
     WTF_MAKE_TZONE_ALLOCATED(WebPaymentCoordinatorProxy);
 public:
-    USING_CAN_MAKE_WEAKPTR(MessageReceiver);
-
     struct Client : public CanMakeWeakPtr<Client>, public CanMakeCheckedPtr<Client> {
         WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(Client);
         WTF_STRUCT_OVERRIDE_DELETE_FOR_CHECKED_PTR(Client);
@@ -118,6 +165,7 @@ public:
     static Ref<WebPaymentCoordinatorProxy> create(Client&);
 
     friend class NetworkConnectionToWebProcess;
+    friend class WebPaymentCoordinatorProxyHandle;
     ~WebPaymentCoordinatorProxy();
 
     SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
@@ -130,12 +178,16 @@ public:
         return client ? client->sharedPreferencesForWebPaymentMessages() : std::nullopt;
     }
 
-private:
-    explicit WebPaymentCoordinatorProxy(Client&);
+#if ENABLE(APPLE_PAY_REMOTE_UI)
+    void didReceiveMessage(IPC::Connection&, IPC::Decoder&);
+    void didReceiveSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&);
+#endif
 
-    // IPC::MessageReceiver
-    void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
-    void didReceiveSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&) override;
+private:
+    using State = WebPaymentCoordinatorProxyState;
+    using MerchantValidationState = WebPaymentCoordinatorProxyMerchantValidationState;
+
+    explicit WebPaymentCoordinatorProxy(Client&);
 
     // IPC::MessageSender
     IPC::Connection* messageSenderConnection() const final;
@@ -154,46 +206,18 @@ private:
     CocoaWindow *presentingWindowForPaymentAuthorization(PaymentAuthorizationPresenter&) const final;
 
     // Message handlers
-    void canMakePayments(CompletionHandler<void(bool)>&&);
-    void canMakePaymentsWithActiveCard(const String& merchantIdentifier, const String& domainName, CompletionHandler<void(bool)>&&);
-    void openPaymentSetup(const String& merchantIdentifier, const String& domainName, CompletionHandler<void(bool)>&&);
-    void showPaymentUI(WebCore::PageIdentifier destinationID, WebPageProxyIdentifier, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest&, CompletionHandler<void(bool)>&&);
-    void completeMerchantValidation(const WebCore::PaymentMerchantSession&);
-    void completeShippingMethodSelection(std::optional<WebCore::ApplePayShippingMethodUpdate>&&);
-    void completeShippingContactSelection(std::optional<WebCore::ApplePayShippingContactUpdate>&&);
-    void completePaymentMethodSelection(std::optional<WebCore::ApplePayPaymentMethodUpdate>&&);
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-    void completeCouponCodeChange(std::optional<WebCore::ApplePayCouponCodeUpdate>&&);
-#endif
-    void completePaymentSession(WebCore::ApplePayPaymentAuthorizationResult&&);
-    void abortPaymentSession();
-    void cancelPaymentSession();
+    bool showPaymentUI(WebCore::PageIdentifier destinationID, WebPageProxyIdentifier, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest&);
 
     void getSetupFeatures(const PaymentSetupConfiguration&, CompletionHandler<void(PaymentSetupFeatures&&)>&&);
-    void beginApplePaySetup(const PaymentSetupConfiguration&, const PaymentSetupFeatures&, CompletionHandler<void(bool)>&&);
-    void endApplePaySetup();
     void platformBeginApplePaySetup(const PaymentSetupConfiguration&, const PaymentSetupFeatures&, CompletionHandler<void(bool)>&&);
     void platformEndApplePaySetup();
 
     NODELETE bool canBegin() const;
     NODELETE bool canCancel() const;
-    NODELETE bool canCompletePayment() const;
-    NODELETE bool canAbort() const;
 
     void didReachFinalState(WebCore::PaymentSessionError&& = { });
 
-    void platformCanMakePayments(CompletionHandler<void(bool)>&&);
-    void platformCanMakePaymentsWithActiveCard(const String& merchantIdentifier, const String& domainName, WTF::Function<void(bool)>&& completionHandler);
-    void platformOpenPaymentSetup(const String& merchantIdentifier, const String& domainName, WTF::Function<void(bool)>&& completionHandler);
     void platformShowPaymentUI(WebPageProxyIdentifier, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest&, CompletionHandler<void(bool)>&&);
-    void platformCompleteMerchantValidation(const WebCore::PaymentMerchantSession&);
-    void platformCompleteShippingMethodSelection(std::optional<WebCore::ApplePayShippingMethodUpdate>&&);
-    void platformCompleteShippingContactSelection(std::optional<WebCore::ApplePayShippingContactUpdate>&&);
-    void platformCompletePaymentMethodSelection(std::optional<WebCore::ApplePayPaymentMethodUpdate>&&);
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-    void platformCompleteCouponCodeChange(std::optional<WebCore::ApplePayCouponCodeUpdate>&&);
-#endif
-    void platformCompletePaymentSession(WebCore::ApplePayPaymentAuthorizationResult&&);
     void platformHidePaymentUI();
 #if PLATFORM(COCOA)
     RetainPtr<PKPaymentRequest> platformPaymentRequest(const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest&);
@@ -203,54 +227,12 @@ private:
     WeakPtr<Client> m_client;
     std::optional<WebCore::PageIdentifier> m_destinationID;
 
-    enum class State : uint16_t {
-        // Idle - Nothing's happening.
-        Idle,
-
-        // Activating - Waiting to show the payment UI.
-        Activating,
-
-        // Active - Showing payment UI.
-        Active,
-
-        // Authorized - Dispatching the authorized event and waiting for the paymentSessionCompleted message.
-        Authorized,
-
-        // ShippingMethodSelected - Dispatching the shippingmethodselected event and waiting for a reply.
-        ShippingMethodSelected,
-
-        // ShippingContactSelected - Dispatching the shippingcontactselected event and waiting for a reply.
-        ShippingContactSelected,
-
-        // PaymentMethodSelected - Dispatching the paymentmethodselected event and waiting for a reply.
-        PaymentMethodSelected,
-
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-        // CouponCodeChanged - Dispatching the couponcodechanged event and waiting for a reply.
-        CouponCodeChanged,
-#endif
-
-        // Deactivating - Could not complete the payment and is about to idle.
-        // Currently only transitions here when the web process terminates while the payment coordinator is active.
-        Deactivating,
-
-        // Completing - Completing the payment and waiting for presenterDidFinish to be called.
-        Completing,
-    } m_state { State::Idle };
-
-    enum class MerchantValidationState {
-        // Idle - Nothing's happening.
-        Idle,
-
-        // Validating - Dispatching the validatemerchant event and waiting for a reply.
-        Validating,
-
-        // ValidationComplete - A merchant session has been sent along to PassKit.
-        ValidationComplete
-    } m_merchantValidationState { MerchantValidationState::Idle };
+    State m_state { State::Idle };
+    MerchantValidationState m_merchantValidationState { MerchantValidationState::Idle };
 
     RefPtr<PaymentAuthorizationPresenter> m_authorizationPresenter;
-    const Ref<WorkQueue> m_canMakePaymentsQueue;
+
+    const std::unique_ptr<WebPaymentCoordinatorProxySwift> m_impl;
 
 #if PLATFORM(MAC)
     uint64_t m_showPaymentUIRequestSeed { 0 };

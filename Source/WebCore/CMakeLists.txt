@@ -3440,6 +3440,25 @@ if (ENABLE_WEB_AUTHN)
     # PlatformCocoa.cmake also lists the first two in WebCore_SOURCES.
     list(REMOVE_ITEM WebCore_SOURCES ${_webcore_webauthn_swift_interop_sources})
 endif ()
+# The Apple Pay sources that forward to PaymentRequestValidation.swift include WebCore-Swift.h, so they compile in
+# WebCore_SwiftInterop too.
+set(_webcore_apple_pay_swift_interop_sources
+    Modules/applepay/ApplePayContactField.cpp
+    Modules/applepay/ApplePayMerchantCapability.cpp
+    Modules/applepay/ApplePayPaymentAuthorizationResult.cpp
+    Modules/applepay/PaymentRequestValidator.cpp
+
+    Modules/paymentrequest/PaymentRequestUtilities.cpp
+)
+if (ENABLE_APPLE_PAY AND ENABLE_PAYMENT_REQUEST)
+    list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES
+        "(^|/)ApplePayContactField\\.cpp( |$)"
+        "(^|/)ApplePayMerchantCapability\\.cpp( |$)"
+        "(^|/)ApplePayPaymentAuthorizationResult\\.cpp( |$)"
+        "(^|/)PaymentRequestUtilities\\.cpp( |$)"
+        "(^|/)PaymentRequestValidator\\.cpp( |$)"
+    )
+endif ()
 
 # The C++ of WebCore's Swift ports that includes WebCore-Swift.h compiles in WebCore_SwiftInterop, after WebCore's
 # Swift module, on every port.
@@ -4895,6 +4914,18 @@ if (APPLE)
         # SourcesCMakeCocoa.txt lists these outside the unified sources, so they stay in WebCore_SOURCES.
         list(REMOVE_ITEM WebCore_SOURCES ${_webcore_webauthn_swift_interop_sources})
         list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_webauthn_swift_interop_sources})
+    endif ()
+
+    # The Apple Pay validation Swift, as in WebCore.xcodeproj.
+    if (ENABLE_APPLE_PAY AND ENABLE_PAYMENT_REQUEST)
+        target_sources(WebCore PRIVATE
+            ${WEBCORE_DIR}/Modules/applepay/ApplePaySession.swift
+            ${WEBCORE_DIR}/Modules/applepay/PaymentRequestValidation.swift
+            ${WEBCORE_DIR}/Modules/applepay/PaymentSession.swift
+            ${WEBCORE_DIR}/Modules/applepay/PaymentSummaryItems.swift
+        )
+        list(REMOVE_ITEM WebCore_SOURCES ${_webcore_apple_pay_swift_interop_sources})
+        list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_apple_pay_swift_interop_sources})
     endif ()
 
     WEBKIT_SETUP_SWIFT_AND_GENERATE_SWIFT_CPP_INTEROP_HEADER(WebCore WebCore

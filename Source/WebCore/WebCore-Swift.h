@@ -245,6 +245,7 @@
 #include "OscillatorScheduling.h"
 #include "PannerNode.h"
 
+#include "PaymentsSwiftTypes.h"
 #include "WebAuthnSwiftTypes.h"
 
 #include "BiquadFilterType.h"

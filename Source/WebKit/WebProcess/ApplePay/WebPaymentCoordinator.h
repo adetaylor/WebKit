@@ -48,8 +48,14 @@ namespace WebKit {
 
 class NetworkProcessConnection;
 class WebPage;
+// Avoid including WebKit-Swift.h in header files to avoid dependency loops.
+class WebPaymentCoordinatorSwift;
+class WebPaymentCoordinatorMessageForwarder;
 
-class WebPaymentCoordinator final : public WebCore::PaymentCoordinatorClient, public RefCounted<WebPaymentCoordinator>, private IPC::MessageReceiver, private IPC::MessageSender {
+// The client of the page's PaymentCoordinator. Its message receiver is the Swift WebPaymentCoordinatorSwift
+// (SwiftTarget= in WebPaymentCoordinator.messages.in); this object owns it and the generated forwarder, and registers
+// the forwarder with the web process.
+class WebPaymentCoordinator final : public WebCore::PaymentCoordinatorClient, public RefCounted<WebPaymentCoordinator>, private IPC::MessageSender {
     WTF_MAKE_TZONE_ALLOCATED(WebPaymentCoordinator);
 public:
     friend class NetworkProcessConnection;
@@ -88,30 +94,21 @@ private:
     void beginApplePaySetup(const WebCore::ApplePaySetupConfiguration&, const URL&, Vector<Ref<WebCore::ApplePaySetupFeature>>&&, CompletionHandler<void(bool)>&&) final;
     void endApplePaySetup() final;
 
-    // IPC::MessageReceiver.
-    void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
-
     // IPC::MessageSender.
     IPC::Connection* messageSenderConnection() const final;
     uint64_t messageSenderDestinationID() const final;
 
     NODELETE WebCore::PaymentCoordinator& paymentCoordinator() const;
 
-    // Message handlers.
-    void validateMerchant(const String& validationURLString);
-    void didAuthorizePayment(const WebCore::Payment&);
-    void didSelectShippingMethod(const WebCore::ApplePayShippingMethod&);
-    void didSelectShippingContact(const WebCore::PaymentContact&);
-    void didSelectPaymentMethod(const WebCore::PaymentMethod&);
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-    void didChangeCouponCode(String&& couponCode);
-#endif
+    // The session ended without a message from the UI process: the network process connection closed.
     void didCancelPaymentSession(WebCore::PaymentSessionError&&);
 
     using AvailablePaymentNetworksSet = HashSet<String, ASCIICaseInsensitiveHash>;
     static AvailablePaymentNetworksSet platformAvailablePaymentNetworks();
 
     WeakPtr<WebPage> m_webPage;
+    const std::unique_ptr<WebPaymentCoordinatorSwift> m_impl;
+    const Ref<WebPaymentCoordinatorMessageForwarder> m_messageForwarder;
 
     mutable std::optional<AvailablePaymentNetworksSet> m_availablePaymentNetworks;
 };

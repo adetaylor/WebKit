@@ -31,10 +31,12 @@
 #include "ApplePayPaymentSetupFeaturesWebKit.h"
 #include "MessageSenderInlines.h"
 #include "PaymentSetupConfigurationWebKit.h"
+#include "WebKit-Swift.h"
 #include "WebPage.h"
 #include "WebPageProxyMessages.h"
 #include "WebPaymentCoordinatorMessages.h"
 #include "WebPaymentCoordinatorProxyMessages.h"
+#include "WebPaymentCoordinatorSwiftUtilities.h"
 #include "WebProcess.h"
 #include <WebCore/ApplePayCouponCodeUpdate.h>
 #include <WebCore/ApplePayPaymentAuthorizationResult.h>
@@ -59,13 +61,15 @@ Ref<WebPaymentCoordinator> WebPaymentCoordinator::create(WebPage& webPage)
 
 WebPaymentCoordinator::WebPaymentCoordinator(WebPage& webPage)
     : m_webPage(webPage)
+    , m_impl(WTF::makeUniqueWithoutFastMallocCheck<WebPaymentCoordinatorSwift>(WebPaymentCoordinatorSwift::init(WebPaymentCoordinatorPageHandle { webPage })))
+    , m_messageForwarder(m_impl->getMessageReceiver())
 {
-    WebProcess::singleton().addMessageReceiver(Messages::WebPaymentCoordinator::messageReceiverName(), webPage.identifier(), *this);
+    WebProcess::singleton().addMessageReceiver(Messages::WebPaymentCoordinator::messageReceiverName(), webPage.identifier(), m_messageForwarder.get());
 }
 
 WebPaymentCoordinator::~WebPaymentCoordinator()
 {
-    WebProcess::singleton().removeMessageReceiver(*this);
+    WebProcess::singleton().removeMessageReceiver(m_messageForwarder.get());
 }
 
 void WebPaymentCoordinator::networkProcessConnectionClosed()
@@ -196,43 +200,22 @@ WebCore::PaymentCoordinator& WebPaymentCoordinator::paymentCoordinator() const
     return m_webPage->corePage()->paymentCoordinator();
 }
 
-void WebPaymentCoordinator::validateMerchant(const String& validationURLString)
-{
-    protect(paymentCoordinator())->validateMerchant(URL { validationURLString });
-}
-
-void WebPaymentCoordinator::didAuthorizePayment(const WebCore::Payment& payment)
-{
-    protect(paymentCoordinator())->didAuthorizePayment(payment);
-}
-
-void WebPaymentCoordinator::didSelectShippingMethod(const WebCore::ApplePayShippingMethod& shippingMethod)
-{
-    protect(paymentCoordinator())->didSelectShippingMethod(shippingMethod);
-}
-
-void WebPaymentCoordinator::didSelectShippingContact(const WebCore::PaymentContact& shippingContact)
-{
-    protect(paymentCoordinator())->didSelectShippingContact(shippingContact);
-}
-
-void WebPaymentCoordinator::didSelectPaymentMethod(const WebCore::PaymentMethod& paymentMethod)
-{
-    protect(paymentCoordinator())->didSelectPaymentMethod(paymentMethod);
-}
-
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-
-void WebPaymentCoordinator::didChangeCouponCode(String&& couponCode)
-{
-    protect(paymentCoordinator())->didChangeCouponCode(WTF::move(couponCode));
-}
-
-#endif // ENABLE(APPLE_PAY_COUPON_CODE)
-
 void WebPaymentCoordinator::didCancelPaymentSession(WebCore::PaymentSessionError&& sessionError)
 {
     protect(paymentCoordinator())->didCancelPaymentSession(WTF::move(sessionError));
+}
+
+WebPaymentCoordinatorPageHandle::WebPaymentCoordinatorPageHandle(WebPage& page)
+    : m_page(page)
+{
+}
+
+WebCore::PaymentCoordinator* WebPaymentCoordinatorPageHandle::paymentCoordinator() const
+{
+    // A page that is gone ends the process. The pointer is used inside one message handler, on the main thread.
+    RELEASE_ASSERT(m_page);
+    RELEASE_ASSERT(m_page->corePage());
+    return &m_page->corePage()->paymentCoordinator();
 }
 
 void WebPaymentCoordinator::getSetupFeatures(const WebCore::ApplePaySetupConfiguration& configuration, const URL& url, CompletionHandler<void(Vector<Ref<WebCore::ApplePaySetupFeature>>&&)>&& completionHandler)
