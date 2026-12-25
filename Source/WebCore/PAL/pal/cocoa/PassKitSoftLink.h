@@ -25,8 +25,7 @@
 
 #pragma once
 
-// FIXME: (rdar://167375656) Remove the `__has_feature(modules)` condition when possible.
-#if !__has_feature(modules)
+#include <wtf/Platform.h>
 
 #if USE(PASSKIT)
 
@@ -34,6 +33,13 @@
 #import <wtf/SoftLinking.h>
 
 SOFT_LINK_FRAMEWORK_FOR_HEADER(PAL, PassKitCore)
+
+// A module (Swift) sees only the function it calls.
+SOFT_LINK_FUNCTION_FOR_HEADER(PAL, PassKitCore, PKCanMakePaymentsWithMerchantIdentifierDomainAndSourceApplication, void, (NSString *identifier, NSString *domain, NSString *sourceApplicationSecondaryIdentifier, PKCanMakePaymentsCompletion completion), (identifier, domain, sourceApplicationSecondaryIdentifier, completion))
+
+// FIXME: (rdar://167375656) Remove the `__has_feature(modules)` condition when possible.
+#if !__has_feature(modules)
+
 #if HAVE(PASSKIT_MODULARIZATION)
 #if PLATFORM(MAC)
 #if HAVE(PASSKIT_MAC_HELPER_TEMP)
@@ -163,9 +169,8 @@ SOFT_LINK_CONSTANT_FOR_HEADER(PAL, PassKitCore, PKMerchantCategoryCodeNone, PKMe
 #define PKMerchantCategoryCodeNone PAL::get_PassKitCore_PKMerchantCategoryCodeNoneSingleton()
 #endif
 
-SOFT_LINK_FUNCTION_FOR_HEADER(PAL, PassKitCore, PKCanMakePaymentsWithMerchantIdentifierDomainAndSourceApplication, void, (NSString *identifier, NSString *domain, NSString *sourceApplicationSecondaryIdentifier, PKCanMakePaymentsCompletion completion), (identifier, domain, sourceApplicationSecondaryIdentifier, completion))
 #define PKCanMakePaymentsWithMerchantIdentifierDomainAndSourceApplication PAL::softLink_PassKitCore_PKCanMakePaymentsWithMerchantIdentifierDomainAndSourceApplication
 
-#endif // USE(PASSKIT)
-
 #endif // !__has_feature(modules)
+
+#endif // USE(PASSKIT)

@@ -7,6 +7,9 @@ module pal [system] {
     explicit module spi {
         umbrella "spi"
 
+        // PassKitSPI.h textually includes this header under its own guard macro.
+        exclude header "spi/cocoa/PassKitInstallmentsSPI.h"
+
         explicit module * {
             export *
         }
@@ -29,4 +32,4 @@ module pal [system] {
     export *
 }
 
-// (v8) This comment ensures an incremental build causes this module to rebuild (rdar://170129992)
+// (v9) This comment ensures an incremental build causes this module to rebuild (rdar://170129992)
