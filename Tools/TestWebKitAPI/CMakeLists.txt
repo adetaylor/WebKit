@@ -383,6 +383,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/ParsedContentRange.cpp
         Tests/WebCore/ParsedContentType.cpp
         Tests/WebCore/PathTests.cpp
+        Tests/WebCore/PaymentsBench.cpp
         Tests/WebCore/PixelBufferAccessTests.cpp
         Tests/WebCore/PixelBufferConversionTests.cpp
         Tests/WebCore/PixelConversionBench.cpp
