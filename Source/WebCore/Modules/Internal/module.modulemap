@@ -501,6 +501,36 @@ module WebCore_Internal [system] {
         export *
     }
 
+    explicit module BezierUtilities {
+        requires cplusplus20
+        header "../../platform/graphics/BezierUtilities.h"
+        export *
+    }
+
+    explicit module OpenTypeCPAL {
+        requires cplusplus20
+        header "../../platform/graphics/opentype/OpenTypeCPAL.h"
+        export *
+    }
+
+    explicit module OpenTypeMathData {
+        requires cplusplus20
+        header "../../platform/graphics/opentype/OpenTypeMathData.h"
+        export *
+    }
+
+    explicit module RectCorners {
+        requires cplusplus20
+        header "../../platform/RectCorners.h"
+        export *
+    }
+
+    explicit module CornerShapeUtilities {
+        requires cplusplus20
+        header "../../platform/graphics/CornerShapeUtilities.h"
+        export *
+    }
+
     explicit module ColorInterpolationMethod {
         requires cplusplus20
         header "../../platform/graphics/ColorInterpolationMethod.h"
@@ -516,6 +546,12 @@ module WebCore_Internal [system] {
     explicit module ColorInterpolation {
         requires cplusplus20
         header "../../platform/graphics/ColorInterpolation.h"
+        export *
+    }
+
+    explicit module MeshGradient {
+        requires cplusplus20
+        header "../../platform/graphics/MeshGradient.h"
         export *
     }
 
@@ -552,6 +588,12 @@ module WebCore_Internal [system] {
     explicit module Path {
         requires cplusplus20
         header "../../platform/graphics/Path.h"
+        export *
+    }
+
+    explicit module SVGPathData {
+        requires cplusplus20
+        header "../../svg/SVGPathData.h"
         export *
     }
 

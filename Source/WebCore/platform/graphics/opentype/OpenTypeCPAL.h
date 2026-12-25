@@ -32,6 +32,17 @@
 
 namespace WebCore {
 
+using OpenTypeCPALTableSpan = std::span<const uint8_t>;
+
+// What a 'CPAL' table's header says. `numberOfPalettes` is 0 when the table is not a usable one. A first palette of
+// 0xFFFF means there is none for that background.
+struct OpenTypeCPALSummary {
+    uint16_t numberOfPalettes { 0 };
+    uint16_t numberOfEntries { 0 };
+    uint16_t firstPaletteForLightBackground { 0xFFFF };
+    uint16_t firstPaletteForDarkBackground { 0xFFFF };
+};
+
 // The color palettes of a font from its 'CPAL' table.
 // https://learn.microsoft.com/en-us/typography/opentype/spec/cpal
 class OpenTypeCPAL {

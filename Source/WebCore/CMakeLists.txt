@@ -4614,6 +4614,10 @@ if (APPLE)
     # The scroll physics' Swift is compiled under the conditions of the C++ it replaced, which PlatformEnableCocoa.h
     # sets on every Apple port.
     webkit_target_add_swift_options(WebCore "-D ENABLE_ASYNC_SCROLLING" "-D ENABLE_KINETIC_SCROLLING")
+    # OpenTypeTables.swift's MATH reader is compiled when MathML is enabled, as OpenTypeMathData.cpp is.
+    if (ENABLE_MATHML)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MATHML")
+    endif ()
     # The scrolling thread, which PlatformEnableCocoa.h turns on for PLATFORM(MAC), as WebCore.xcconfig's
     # platform-enabled-swift-args.resp gives it.
     if (NOT WEBKIT_SDK_IS_IOS_FAMILY)
@@ -5562,6 +5566,7 @@ else ()
         loader/ServerTiming.h
         platform/DateComponents.h
         platform/MediaParsersCxxBridging.h
+        platform/RectCorners.h
         platform/ReferrerPolicy.h
         platform/RemoteCommandListener.h
 
@@ -5571,9 +5576,13 @@ else ()
         platform/graphics/AV1CodecConfigurationRecord.h
         platform/graphics/AlphaPremultiplication.h
         platform/graphics/AnnexBUtilities.h
+        platform/graphics/BezierUtilities.h
         platform/graphics/Color.h
+        platform/graphics/ColorComponents.h
         platform/graphics/ColorInterpolation.h
+        platform/graphics/ColorInterpolationMethod.h
         platform/graphics/ColorSpace.h
+        platform/graphics/CornerShapeUtilities.h
         platform/graphics/FloatPoint3D.h
         platform/graphics/FloatQuad.h
         platform/graphics/FloatRoundedRect.h
@@ -5582,8 +5591,10 @@ else ()
         platform/graphics/ImageBuffer.h
         platform/graphics/ImageBufferAllocator.h
         platform/graphics/MediaParsersTesting.h
+        platform/graphics/MeshGradient.h
         platform/graphics/NativeImage.h
         platform/graphics/Path.h
+        platform/graphics/PathElement.h
         platform/graphics/PathSegmentData.h
         platform/graphics/PathTraversalState.h
         platform/graphics/PixelBuffer.h
@@ -5595,6 +5606,7 @@ else ()
         platform/graphics/PlatformVideoMatrixCoefficients.h
         platform/graphics/PlatformVideoTransferCharacteristics.h
         platform/graphics/RenderingMode.h
+        platform/graphics/RotationDirection.h
         platform/graphics/ShadowBlurSwiftBridge.h
         platform/graphics/ShareableBitmapSwiftBridge.h
         platform/graphics/VPCodecConfigurationRecord.h
@@ -5622,13 +5634,24 @@ else ()
         platform/graphics/filters/parameters/LightSourceParameters.h
         platform/graphics/filters/skia/FilterSkiaBridge.h
         platform/graphics/iso/ISOParseResults.h
+
+        platform/graphics/opentype/OpenTypeCPAL.h
+
         platform/graphics/transforms/AffineTransform.h
         platform/network/CacheValidation.h
         platform/network/FormDataBuilder.h
         platform/network/HTTPParsers.h
         platform/network/ParsedContentRange.h
         rendering/CSSFilterRendererView.h
+
+        svg/SVGPathData.h
         svg/graphics/filters/SVGFilterRendererView.h)
+    if (ENABLE_MATHML)
+        # OpenTypeTables.swift's MATH reader, which imports OpenTypeMathData.h as WebCore_Private.Core.OpenTypeMathData and is
+        # compiled when MathML is enabled, as OpenTypeMathData.cpp is.
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MATHML")
+        list(APPEND _webcore_swift_core_submodules platform/graphics/opentype/OpenTypeMathData.h)
+    endif ()
     if (ENABLE_VIDEO)
         # The media player's and the tracks' Swift clients (MediaPlayer.h, *TrackPrivate.h), which the GPU process's media
         # Swift (GPU_PROCESS_MEDIA_SWIFT) implements, and the headers they import one by one. WebCore's Swift sees only the
