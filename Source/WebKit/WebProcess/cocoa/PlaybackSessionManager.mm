@@ -227,6 +227,16 @@ void PlaybackSessionManager::invalidate()
     m_page = nullptr;
 }
 
+IPC::Connection* PlaybackSessionManager::proxyConnection() const
+{
+    return m_page ? WebProcess::singleton().parentProcessConnection() : nullptr;
+}
+
+uint64_t PlaybackSessionManager::proxyDestinationID() const
+{
+    return m_page ? m_page->webPageProxyID() : 0;
+}
+
 PlaybackSessionManager::ModelInterfaceTuple PlaybackSessionManager::createModelAndInterface(WebCore::HTMLMediaElementIdentifier contextId)
 {
     auto model = PlaybackSessionModelMediaElement::create();

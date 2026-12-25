@@ -208,6 +208,16 @@ void VideoPresentationManager::invalidate()
     m_page = nullptr;
 }
 
+IPC::Connection* VideoPresentationManager::proxyConnection() const
+{
+    return m_page ? WebProcess::singleton().parentProcessConnection() : nullptr;
+}
+
+uint64_t VideoPresentationManager::proxyDestinationID() const
+{
+    return m_page ? m_page->webPageProxyID() : 0;
+}
+
 bool VideoPresentationManager::hasVideoPlayingInPictureInPicture() const
 {
     return !!m_videoElementInPictureInPicture;

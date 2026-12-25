@@ -151,6 +151,11 @@ public:
 
     void invalidate();
 
+    // What Swift sends the VideoPresentationManagerProxy messages through (the page's connection to the UI process and its
+    // destination ID, as WebPage's send uses them); no connection once invalidated.
+    IPC::Connection* proxyConnection() const;
+    uint64_t proxyDestinationID() const;
+
     NODELETE bool hasVideoPlayingInPictureInPicture() const;
 
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
