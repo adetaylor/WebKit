@@ -209,6 +209,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/applepay/ApplePayLineItem.h
     Modules/applepay/ApplePayLogoSystemImage.h
     Modules/applepay/ApplePayPaymentAuthorizationResult.h
+    Modules/applepay/ApplePayPaymentContact.h
     Modules/applepay/ApplePayPaymentMethodUpdate.h
     Modules/applepay/ApplePayPaymentOrderDetails.h
     Modules/applepay/ApplePayPaymentTiming.h
@@ -231,6 +232,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/applepay/PaymentInstallmentConfigurationWebCore.h
     Modules/applepay/PaymentMerchantSession.h
     Modules/applepay/PaymentMethod.h
+    Modules/applepay/PaymentRequestValidator.h
     Modules/applepay/PaymentSession.h
     Modules/applepay/PaymentSessionError.h
     Modules/applepay/PaymentSummaryItems.h
