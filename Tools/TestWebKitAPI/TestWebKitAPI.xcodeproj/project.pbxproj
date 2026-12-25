@@ -1054,6 +1054,7 @@
 				WebCore/ParsedContentRange.cpp,
 				WebCore/ParsedContentType.cpp,
 				WebCore/PathTests.cpp,
+				WebCore/PaymentsBench.cpp,
 				WebCore/PixelBufferAccessTests.cpp,
 				WebCore/PixelBufferConversionTests.cpp,
 				WebCore/PixelConversionBench.cpp,
