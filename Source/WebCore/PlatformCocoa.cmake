@@ -730,10 +730,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     Modules/indexeddb/IDBActiveDOMObjectInlines.h
 
-    Modules/mediasession/MediaImage.h
-    Modules/mediasession/MediaMetadata.h
-    Modules/mediasession/MediaMetadataInit.h
-
     Modules/mediastream/RTCIceCandidate.h
     Modules/mediastream/RTCRtpTransceiver.h
     Modules/mediastream/RTCSessionDescription.h
