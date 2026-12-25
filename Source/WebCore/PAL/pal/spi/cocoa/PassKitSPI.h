@@ -210,9 +210,9 @@ typedef NS_ENUM(NSUInteger, PKPaymentRequestAPIType) {
 NS_ASSUME_NONNULL_BEGIN
 
 @interface PKPaymentAuthorizationController ()
-+ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType completion:(void(^)(NSURL *merchantURL, NSError *error))completion;
++ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType completion:(void(NS_SWIFT_SENDABLE ^)(NSURL * _Nullable merchantURL, NSError * _Nullable error))completion;
 #if HAVE(PASSKIT_PAYMENT_SERVICES_MERCHANT_URL_IS_DELEGATED)
-+ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType isDelegated:(BOOL)isDelegated completion:(void(^)(NSURL *merchantURL, NSError *error))completion;
++ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType isDelegated:(BOOL)isDelegated completion:(void(NS_SWIFT_SENDABLE ^)(NSURL * _Nullable merchantURL, NSError * _Nullable error))completion;
 #endif
 @property (nonatomic, assign, nullable) id<PKPaymentAuthorizationControllerPrivateDelegate> privateDelegate;
 @end
@@ -222,7 +222,7 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol PKPaymentAuthorizationControllerPrivateDelegate <NSObject>
 @optional
 - (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller willFinishWithError:(NSError *)error;
-- (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller didRequestMerchantSession:(void(^)(PKPaymentMerchantSession *, NSError *))sessionBlock;
+- (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller didRequestMerchantSession:(void(NS_SWIFT_SENDABLE ^)(PKPaymentMerchantSession * _Nullable, NSError * _Nullable))sessionBlock;
 @end
 
 @class PKPaymentSetupRequest;
@@ -241,7 +241,7 @@ NS_ASSUME_NONNULL_END
 NS_ASSUME_NONNULL_BEGIN
 
 @interface PKPaymentAuthorizationViewController ()
-+ (void)requestViewControllerWithPaymentRequest:(PKPaymentRequest *)paymentRequest completion:(void(^)(PKPaymentAuthorizationViewController *viewController, NSError *error))completion;
++ (void)requestViewControllerWithPaymentRequest:(PKPaymentRequest *)paymentRequest completion:(void(NS_SWIFT_SENDABLE ^)(PKPaymentAuthorizationViewController * _Nullable viewController, NSError * _Nullable error))completion;
 @end
 
 NS_ASSUME_NONNULL_END
@@ -284,8 +284,8 @@ typedef NS_OPTIONS(NSInteger, PKPaymentSetupFeatureSupportedOptions) {
 @end
 
 @interface PKPaymentSetupController : NSObject
-+ (void)paymentSetupFeaturesForConfiguration:(PKPaymentSetupConfiguration *)paymentSetupConfiguration completion:(void(^)(NSArray <PKPaymentSetupFeature *> *paymentSetupFeatures))completion;
-- (void)presentPaymentSetupRequest:(PKPaymentSetupRequest *)paymentSetupRequest completion:(void(^)(BOOL success))completion;
++ (void)paymentSetupFeaturesForConfiguration:(PKPaymentSetupConfiguration *)paymentSetupConfiguration completion:(void(NS_SWIFT_SENDABLE ^)(NSArray <PKPaymentSetupFeature *> *paymentSetupFeatures))completion;
+- (void)presentPaymentSetupRequest:(PKPaymentSetupRequest *)paymentSetupRequest completion:(void(NS_SWIFT_SENDABLE ^)(BOOL success))completion;
 @end
 
 @interface PKPaymentSetupFeature : NSObject <NSSecureCoding, NSCopying>
@@ -300,10 +300,10 @@ typedef NS_OPTIONS(NSInteger, PKPaymentSetupFeatureSupportedOptions) {
 @end
 
 @interface PKPaymentAuthorizationViewController ()
-+ (void)paymentServicesMerchantURL:(void(^)(NSURL *merchantURL, NSError *error))completion;
-+ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType completion:(void(^)(NSURL *merchantURL, NSError *error))completion;
++ (void)paymentServicesMerchantURL:(void(NS_SWIFT_SENDABLE ^)(NSURL * _Nullable merchantURL, NSError * _Nullable error))completion;
++ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType completion:(void(NS_SWIFT_SENDABLE ^)(NSURL * _Nullable merchantURL, NSError * _Nullable error))completion;
 #if HAVE(PASSKIT_PAYMENT_SERVICES_MERCHANT_URL_IS_DELEGATED)
-+ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType isDelegated:(BOOL)isDelegated completion:(void(^)(NSURL *merchantURL, NSError *error))completion;
++ (void)paymentServicesMerchantURLForAPIType:(PKPaymentRequestAPIType)APIType isDelegated:(BOOL)isDelegated completion:(void(NS_SWIFT_SENDABLE ^)(NSURL * _Nullable merchantURL, NSError * _Nullable error))completion;
 #endif
 @property (nonatomic, assign, nullable) id<PKPaymentAuthorizationViewControllerPrivateDelegate> privateDelegate;
 @end
@@ -312,7 +312,7 @@ typedef NS_OPTIONS(NSInteger, PKPaymentSetupFeatureSupportedOptions) {
 - (void)paymentAuthorizationViewController:(PKPaymentAuthorizationViewController *)controller willFinishWithError:(NSError *)error;
 
 @optional
-- (void)paymentAuthorizationViewController:(PKPaymentAuthorizationViewController *)controller didRequestMerchantSession:(void(^)(PKPaymentMerchantSession *, NSError *))sessionBlock;
+- (void)paymentAuthorizationViewController:(PKPaymentAuthorizationViewController *)controller didRequestMerchantSession:(void(NS_SWIFT_SENDABLE ^)(PKPaymentMerchantSession * _Nullable, NSError * _Nullable))sessionBlock;
 @end
 
 @interface PKPaymentRequest ()
@@ -400,10 +400,10 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface PKPassLibrary ()
-- (void)openPaymentSetupForMerchantIdentifier:(NSString *)identifier domain:(NSString *)domain completion:(void(^)(BOOL success))completion;
+- (void)openPaymentSetupForMerchantIdentifier:(NSString *)identifier domain:(NSString *)domain completion:(void(NS_SWIFT_SENDABLE ^)(BOOL success))completion;
 @end
 
-typedef void(^PKCanMakePaymentsCompletion)(BOOL isValid, NSError *);
+typedef void(NS_SWIFT_SENDABLE ^PKCanMakePaymentsCompletion)(BOOL isValid, NSError * _Nullable);
 
 #if HAVE(PASSKIT_ISSUING_REGION_CODE)
 // FIXME: <rdar://188823158> (Remove PKPaymentMethod issuingRegionCode staging code from WebKit)
