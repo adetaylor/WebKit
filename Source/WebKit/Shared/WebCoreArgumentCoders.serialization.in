@@ -1641,11 +1641,11 @@ struct WebCore::ScreenProperties {
 #endif
 };
 
-class WebCore::PlatformTimeRanges {
+[Swift] class WebCore::PlatformTimeRanges {
     Vector<WebCore::PlatformTimeRanges::Range> m_ranges;
 }
 
-[Nested] struct WebCore::PlatformTimeRanges::Range {
+[Nested, Swift] struct WebCore::PlatformTimeRanges::Range {
     MediaTime start;
     MediaTime end;
 }
@@ -3076,14 +3076,14 @@ enum class WebCore::ScrollSnapStop : bool;
     Vector<size_t, 1> snapAreaIndices;
 };
 
-struct WebCore::MediaSelectionOption {
+[Swift] struct WebCore::MediaSelectionOption {
     WebCore::MediaSelectionOption::MediaType mediaType;
     String displayName;
     WebCore::MediaSelectionOption::LegibleType legibleType;
     String languageTag;
 };
 
-[Nested] enum class WebCore::MediaSelectionOption::MediaType : uint8_t {
+[Nested, Swift] enum class WebCore::MediaSelectionOption::MediaType : uint8_t {
     Unknown,
     Audio,
     Subtitles,
@@ -3091,7 +3091,7 @@ struct WebCore::MediaSelectionOption {
     Metadata,
 };
 
-[Nested] enum class WebCore::MediaSelectionOption::LegibleType : uint8_t {
+[Nested, Swift] enum class WebCore::MediaSelectionOption::LegibleType : uint8_t {
     Regular,
     LegibleOff,
     LegibleOn,

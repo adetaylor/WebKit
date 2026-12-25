@@ -317,6 +317,9 @@ _NESTED_SWIFT_FORM_NAMES = {
     'WebCore::ContentRuleListResults::Summary': 'ContentRuleListResultsSummary',
     'WebCore::ContentRuleListMatchedRule::Request': 'ContentRuleListMatchedRuleRequest',
     'WebCore::ContentRuleListMatchedRule::MatchedRule': 'ContentRuleListMatchedRuleMatchedRule',
+    'WebCore::PlatformTimeRanges::Range': 'PlatformTimeRangesRange',
+    'WebCore::MediaSelectionOption::MediaType': 'MediaSelectionOptionMediaType',
+    'WebCore::MediaSelectionOption::LegibleType': 'MediaSelectionOptionLegibleType',
 }
 
 

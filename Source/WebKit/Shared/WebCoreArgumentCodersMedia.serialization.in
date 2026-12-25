@@ -24,7 +24,7 @@
 #if ENABLE(MEDIA_SESSION)
 #if ENABLE(MEDIA_SESSION_CALL_TO_ACTION)
 header: <WebCore/CallToActionLabel.h>
-enum class WebCore::CallToActionLabel : uint8_t {
+[Swift] enum class WebCore::CallToActionLabel : uint8_t {
     VisitWebsite,
     Download,
     VisitAppStore,
