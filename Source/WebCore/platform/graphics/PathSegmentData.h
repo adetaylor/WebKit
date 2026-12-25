@@ -32,6 +32,7 @@
 #include <WebCore/PathElement.h>
 #include <WebCore/RotationDirection.h>
 #include <cstddef>
+#include <optional>
 #include <type_traits>
 #include <wtf/SwiftBridging.h>
 
@@ -52,6 +53,9 @@ static_assert(std::is_standard_layout_v<PathEndPoint>);
 static_assert(sizeof(PathEndPoint) == 4 * sizeof(float));
 static_assert(!offsetof(PathEndPoint, endPoint));
 static_assert(offsetof(PathEndPoint, lastMoveToPoint) == 2 * sizeof(float));
+
+// Swift names a class template specialization through an alias.
+using OptionalFloatPoint = std::optional<FloatPoint>;
 
 struct PathMoveTo {
     FloatPoint point;

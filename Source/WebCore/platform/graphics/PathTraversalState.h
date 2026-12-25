@@ -29,11 +29,12 @@
 #include "FloatPoint.h"
 #include "Path.h"
 #include <type_traits>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
-class PathTraversalState {
+class SWIFT_PRIVATE_FILEID("WebCore/PathTraversalState.swift") PathTraversalState {
 public:
     enum class Action : uint8_t {
         TotalLength,

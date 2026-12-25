@@ -29,6 +29,7 @@
 #if ENABLE(MATHML)
 
 #include <WebCore/Glyph.h>
+#include <span>
 #include <wtf/Forward.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
@@ -44,6 +45,17 @@ namespace WebCore {
 class FontPlatformData;
 class SharedBuffer;
 class Font;
+
+using OpenTypeMathTableSpan = std::span<const uint8_t>;
+using OpenTypeMathOutputSpan = std::span<uint16_t>;
+
+// How many size variants and assembly parts of a glyph's construction openTypeMathVariantsInto() has found.
+struct OpenTypeMathVariantCounts {
+    uint16_t variantCount { 0 };
+    uint16_t partCount { 0 };
+
+    friend bool operator==(const OpenTypeMathVariantCounts&, const OpenTypeMathVariantCounts&) = default;
+};
 
 class OpenTypeMathData : public RefCounted<OpenTypeMathData> {
 public:

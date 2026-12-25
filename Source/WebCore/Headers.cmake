@@ -3936,6 +3936,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     svg/SVGParsingError.h
     svg/SVGPathByteStream.h
     svg/SVGPathConsumer.h
+    svg/SVGPathData.h
     svg/SVGPathUtilities.h
     svg/SVGPreserveAspectRatio.h
     svg/SVGPreserveAspectRatioValue.h
