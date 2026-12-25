@@ -44,7 +44,7 @@ public:
         ShippingMethods = 1 << 5,
     };
 
-    static ExceptionOr<void> validate(const ApplePaySessionPaymentRequest&, OptionSet<PaymentRequestValidator::Field>);
+    WEBCORE_EXPORT static ExceptionOr<void> validate(const ApplePaySessionPaymentRequest&, OptionSet<PaymentRequestValidator::Field>);
     static ExceptionOr<void> validateTotal(const ApplePayLineItem&);
 };
 
