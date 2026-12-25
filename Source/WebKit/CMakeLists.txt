@@ -2433,11 +2433,15 @@ endif ()
 if (SWIFT_REQUIRED AND APPLE)
     set_source_files_properties(
         ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerProxyMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerProxyMessageReceiver.swift
         PROPERTIES GENERATED TRUE)
     list(APPEND WebKit_SOURCES
         ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerProxyMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerProxyMessageReceiver.swift
     )
 endif ()
 

@@ -335,6 +335,8 @@
 		8E71EB84A98F37FEB25CB096 /* RemoteAudioSessionProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6B9887BADA33E26CBCC6CE0 /* RemoteAudioSessionProxyMessageReceiver.swift */; };
 		5C81F0A2E9D74B36A8F2D1B4 /* PlaybackSessionManagerMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3E19C4D2B64F85A0E1C3D7 /* PlaybackSessionManagerMessageReceiver.swift */; };
 		E60A7D3B1F9C48256B4D8A72 /* VideoPresentationManagerMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D94B6E1A8C34F07B5A9E3C1 /* VideoPresentationManagerMessageReceiver.swift */; };
+		A4B1C7E39D5F42608E1A3F70 /* PlaybackSessionManagerProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91C5E3A7B2D84F06A8B3D1E5 /* PlaybackSessionManagerProxyMessageReceiver.swift */; };
+		6E2D90B8C1A74F53B7D4E2A9 /* VideoPresentationManagerProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F7A2B6D4C9E41358D6A1C94 /* VideoPresentationManagerProxyMessageReceiver.swift */; };
 		3CCEDA93B3109579168C87A0 /* RemoteAudioVideoRendererProxyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A7113A568E9DF0540AF630 /* RemoteAudioVideoRendererProxyManager.swift */; };
 		AFFD586CDF4548C45D57B99B /* RemoteMediaPlayerManagerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2086D5A155F4F0C15D8339A /* RemoteMediaPlayerManagerProxy.swift */; };
 		28768C757ACF543768D51534 /* RemoteMediaResourceLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F326153EABEAA83836C475B /* RemoteMediaResourceLoader.swift */; };
@@ -4172,6 +4174,8 @@
 		4F0C7A19D3E85B62A71C9E04 /* RemoteAudioSessionMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioSessionMessageReceiver.swift; sourceTree = "<group>"; };
 		7A3E19C4D2B64F85A0E1C3D7 /* PlaybackSessionManagerMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSessionManagerMessageReceiver.swift; sourceTree = "<group>"; };
 		2D94B6E1A8C34F07B5A9E3C1 /* VideoPresentationManagerMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPresentationManagerMessageReceiver.swift; sourceTree = "<group>"; };
+		91C5E3A7B2D84F06A8B3D1E5 /* PlaybackSessionManagerProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSessionManagerProxyMessageReceiver.swift; sourceTree = "<group>"; };
+		0F7A2B6D4C9E41358D6A1C94 /* VideoPresentationManagerProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPresentationManagerProxyMessageReceiver.swift; sourceTree = "<group>"; };
 		C6B9887BADA33E26CBCC6CE0 /* RemoteAudioSessionProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioSessionProxyMessageReceiver.swift; sourceTree = "<group>"; };
 		B6D31E65568A0684046A40D0 /* RemoteAudioVideoRendererProxyManagerMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioVideoRendererProxyManagerMessageReceiver.swift; sourceTree = "<group>"; };
 		DCB598B886EA614D3E2DF17D /* RemoteMediaPlayerManagerProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMediaPlayerManagerProxyMessageReceiver.swift; sourceTree = "<group>"; };
@@ -15045,6 +15049,7 @@
 				7A3E19C4D2B64F85A0E1C3D7 /* PlaybackSessionManagerMessageReceiver.swift */,
 				CDA29A251CBEB67A00901CCF /* PlaybackSessionManagerMessages.h */,
 				CDA29A261CBEB67A00901CCF /* PlaybackSessionManagerProxyMessageReceiver.cpp */,
+				91C5E3A7B2D84F06A8B3D1E5 /* PlaybackSessionManagerProxyMessageReceiver.swift */,
 				CDA29A271CBEB67A00901CCF /* PlaybackSessionManagerProxyMessages.h */,
 				CC0302A10001000100010001 /* ProxyingNetworkAgentMessageReceiver.cpp */,
 				CC0302A10001000100010002 /* ProxyingNetworkAgentMessages.h */,
@@ -15258,6 +15263,7 @@
 				2D94B6E1A8C34F07B5A9E3C1 /* VideoPresentationManagerMessageReceiver.swift */,
 				3F418EF61887BD97002795FD /* VideoPresentationManagerMessages.h */,
 				3F418EF71887BD97002795FD /* VideoPresentationManagerProxyMessageReceiver.cpp */,
+				0F7A2B6D4C9E41358D6A1C94 /* VideoPresentationManagerProxyMessageReceiver.swift */,
 				3F418EF81887BD97002795FD /* VideoPresentationManagerProxyMessages.h */,
 				2D1B5D5B185869C8006C6596 /* ViewGestureControllerMessageReceiver.cpp */,
 				2D1B5D5C185869C8006C6596 /* ViewGestureControllerMessages.h */,
@@ -24294,6 +24300,7 @@
 				A1B849382F3D9F02004256A1 /* PlaybackSessionInterfaceAVKit.mm in Sources */,
 				A1D4D2092B7DE6D00008C40E /* PlaybackSessionInterfaceLMK.mm in Sources */,
 				5C81F0A2E9D74B36A8F2D1B4 /* PlaybackSessionManagerMessageReceiver.swift in Sources */,
+				A4B1C7E39D5F42608E1A3F70 /* PlaybackSessionManagerProxyMessageReceiver.swift in Sources */,
 				07AE8FCA2F3BCFB400A4C0CA /* PositionInformationForWebPage.mm in Sources */,
 				ED3A3B98B95C4C62B26B894D /* PositionInformationManager.swift in Sources */,
 				C15CBB3723F37ECB00300CC7 /* PreferenceObserver.mm in Sources */,
@@ -24802,6 +24809,7 @@
 				E21428E57A860D8DF772F617 /* UserMediaCaptureManagerProxyMessageReceiver.swift in Sources */,
 				A1B849392F3D9F02004256A1 /* VideoPresentationInterfaceAVKit.mm in Sources */,
 				E60A7D3B1F9C48256B4D8A72 /* VideoPresentationManagerMessageReceiver.swift in Sources */,
+				6E2D90B8C1A74F53B7D4E2A9 /* VideoPresentationManagerProxyMessageReceiver.swift in Sources */,
 				AFA09B85FA584AAD9306F48F /* ViewGestureControllerMac.swift in Sources */,
 				52CDC5C62731DA0D00A3E3EB /* VirtualAuthenticatorManager.cpp in Sources */,
 				AAA353E9739C582B0ED289E3 /* VirtualAuthenticatorUtils.swift in Sources */,
