@@ -24,7 +24,9 @@
 #if PLATFORM(IOS_FAMILY) || (PLATFORM(MAC) && ENABLE(VIDEO_PRESENTATION_MODE))
 [
     DispatchedFrom=UI,
-    DispatchedTo=WebContent
+    DispatchedTo=WebContent,
+    SwiftImplementation,
+    SwiftSends=PlaybackSessionManagerProxy
 ]
 messages -> PlaybackSessionManager {
     Play(WebCore::MediaPlayerClientIdentifier contextId)

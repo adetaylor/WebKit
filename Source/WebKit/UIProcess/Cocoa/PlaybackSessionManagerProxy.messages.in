@@ -54,7 +54,7 @@ messages -> PlaybackSessionManagerProxy {
 #if ENABLE(LINEAR_MEDIA_PLAYER)
     SupportsLinearMediaPlayerChanged(WebCore::MediaPlayerClientIdentifier identifier, bool supportsLinearMediaPlayer)
 #endif
-    ImmersiveVideoMetadataChanged(WebCore::MediaPlayerClientIdentifier identifier, struct std::optional<WebCore::ImmersiveVideoMetadata> metadata);
+    ImmersiveVideoMetadataChanged(WebCore::MediaPlayerClientIdentifier identifier, struct std::optional<WebCore::ImmersiveVideoMetadata> metadata) SentFromCxx
     SetUpPlaybackControlsManagerWithID(WebCore::MediaPlayerClientIdentifier identifier, bool isVideo)
     ClearPlaybackControlsManager()
 
@@ -63,7 +63,7 @@ messages -> PlaybackSessionManagerProxy {
     HandleControlledElementIDResponse(WebCore::MediaPlayerClientIdentifier identifier, String id)
 
 #if !RELEASE_LOG_DISABLED
-    SetLogIdentifier(WebCore::MediaPlayerClientIdentifier identifier, uint64_t logIdentifier)
+    SetLogIdentifier(WebCore::MediaPlayerClientIdentifier identifier, uint64_t logIdentifier) SentFromCxx
 #endif
 }
 #endif

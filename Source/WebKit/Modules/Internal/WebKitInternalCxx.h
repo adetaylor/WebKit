@@ -215,6 +215,18 @@
 #include "RemoteAudioSessionProxyMessages.h"
 #endif
 
+#if PLATFORM(IOS_FAMILY) || (PLATFORM(MAC) && ENABLE(VIDEO_PRESENTATION_MODE))
+#include "PlaybackSessionManager.h"
+#include "PlaybackSessionManagerMessages.h"
+#include "PlaybackSessionManagerProxyMessages.h"
+#endif
+
+#if ENABLE(VIDEO_PRESENTATION_MODE)
+#include "VideoPresentationManager.h"
+#include "VideoPresentationManagerMessages.h"
+#include "VideoPresentationManagerProxyMessages.h"
+#endif
+
 #if ENABLE(GPU_PROCESS) && ENABLE(VIDEO) && PLATFORM(COCOA)
 #include "RemoteAudioVideoRendererProxyManager.h"
 #include "RemoteAudioVideoRendererProxyManagerMessages.h"
