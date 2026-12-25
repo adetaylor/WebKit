@@ -2429,6 +2429,18 @@ if (SWIFT_REQUIRED AND APPLE)
     )
 endif ()
 
+# Each compiles to nothing unless ENABLE_VIDEO_PRESENTATION_MODE (or, for the playback session, IOS_FAMILY) is set.
+if (SWIFT_REQUIRED AND APPLE)
+    set_source_files_properties(
+        ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerMessageReceiver.swift
+        PROPERTIES GENERATED TRUE)
+    list(APPEND WebKit_SOURCES
+        ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerMessageReceiver.swift
+    )
+endif ()
+
 # Each compiles to nothing unless ENABLE_GPU_PROCESS and HAVE_SHAPE_DETECTION_API_IMPLEMENTATION are set.
 if (SWIFT_REQUIRED AND APPLE)
     set_source_files_properties(

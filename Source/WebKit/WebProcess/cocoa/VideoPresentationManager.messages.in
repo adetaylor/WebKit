@@ -23,7 +23,9 @@
 #if ENABLE(VIDEO_PRESENTATION_MODE)
 [
     DispatchedFrom=UI,
-    DispatchedTo=WebContent
+    DispatchedTo=WebContent,
+    SwiftImplementation,
+    SwiftSends=VideoPresentationManagerProxy
 ]
 messages -> VideoPresentationManager {
     RequestFullscreenMode(WebCore::MediaPlayerClientIdentifier contextId, uint32_t videoFullscreenMode, bool finishedWithMedia)
