@@ -27,6 +27,9 @@
 
 #if ENABLE(WRITING_TOOLS)
 
+// WritingToolsTypes.h uses WTF::UUID without including it.
+#import <wtf/UUID.h> // NOLINT(build/include_order)
+
 #import <WebCore/CocoaWritingToolsTypes.h>
 #import <WebCore/WritingToolsTypes.h>
 #import <pal/spi/cocoa/WritingToolsSPI.h>
