@@ -218,12 +218,14 @@
 #if PLATFORM(IOS_FAMILY) || (PLATFORM(MAC) && ENABLE(VIDEO_PRESENTATION_MODE))
 #include "PlaybackSessionManager.h"
 #include "PlaybackSessionManagerMessages.h"
+#include "PlaybackSessionManagerProxy.h"
 #include "PlaybackSessionManagerProxyMessages.h"
 #endif
 
 #if ENABLE(VIDEO_PRESENTATION_MODE)
 #include "VideoPresentationManager.h"
 #include "VideoPresentationManagerMessages.h"
+#include "VideoPresentationManagerProxy.h"
 #include "VideoPresentationManagerProxyMessages.h"
 #endif
 
