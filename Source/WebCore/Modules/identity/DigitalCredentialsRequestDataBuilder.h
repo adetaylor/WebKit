@@ -37,4 +37,6 @@ public:
     WEBCORE_EXPORT static ExceptionOr<std::pair<DigitalCredentialsRequestData, DigitalCredentialsRawRequests>> build(Vector<std::optional<ValidatedDigitalCredentialRequest>>&&, const DigitalCredentialsSecurityOriginData&, Vector<UnvalidatedDigitalCredentialRequest>&&);
 };
 
+WEBCORE_EXPORT bool openID4VPRequestIsWithinLimits(const ValidatedOpenID4VPRequestObject&);
+
 } // namespace WebCore
