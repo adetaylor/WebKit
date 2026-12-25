@@ -135,6 +135,11 @@ public:
 
     void invalidate();
 
+    // What Swift sends the PlaybackSessionManagerProxy messages through (the page's connection to the UI process and its
+    // destination ID, as WebPage's send uses them); no connection once invalidated.
+    IPC::Connection* proxyConnection() const;
+    uint64_t proxyDestinationID() const;
+
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
 
     void setUpPlaybackControlsManager(WebCore::HTMLMediaElement&);
