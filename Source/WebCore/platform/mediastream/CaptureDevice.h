@@ -62,6 +62,8 @@ public:
 
     void setPersistentId(const String& persistentId) { m_persistentId = persistentId; }
     const String& persistentId() const LIFETIME_BOUND { return m_persistentId; }
+    // By value, so Swift reads the string without an UnsafePointer<String>.
+    String persistentIdValue() const { return m_persistentId; }
 
     void setLabel(const String& label) { m_label = label; }
     const String& label() const LIFETIME_BOUND
@@ -73,6 +75,8 @@ public:
 
         return m_label;
     }
+    // By value, so Swift reads the string without an UnsafePointer<String>.
+    String labelValue() const { return label(); }
 
     void setGroupId(const String& groupId) { m_groupId = groupId; }
     const String& groupId() const LIFETIME_BOUND { return m_groupId.isEmpty() ? m_persistentId : m_groupId; }
