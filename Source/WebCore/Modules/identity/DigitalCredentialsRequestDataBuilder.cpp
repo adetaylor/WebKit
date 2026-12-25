@@ -72,4 +72,9 @@ ExceptionOr<std::pair<DigitalCredentialsRequestData, DigitalCredentialsRawReques
         WTF::move(rawRequests));
 }
 
+bool openID4VPRequestIsWithinLimits(const ValidatedOpenID4VPRequestObject& request)
+{
+    return isWithinOpenID4VPRequestLimits(request);
+}
+
 } // namespace WebCore

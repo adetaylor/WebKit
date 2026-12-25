@@ -201,6 +201,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/applepay/ApplePayError.h
     Modules/applepay/ApplePayErrorCode.h
     Modules/applepay/ApplePayErrorContactField.h
+    Modules/applepay/ApplePayFeature.h
     Modules/applepay/ApplePayInstallmentConfigurationWebCore.h
     Modules/applepay/ApplePayInstallmentItem.h
     Modules/applepay/ApplePayInstallmentItemType.h
@@ -208,14 +209,18 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/applepay/ApplePayLaterAvailability.h
     Modules/applepay/ApplePayLineItem.h
     Modules/applepay/ApplePayLogoSystemImage.h
+    Modules/applepay/ApplePayMerchantCapability.h
     Modules/applepay/ApplePayPaymentAuthorizationResult.h
     Modules/applepay/ApplePayPaymentContact.h
     Modules/applepay/ApplePayPaymentMethodUpdate.h
     Modules/applepay/ApplePayPaymentOrderDetails.h
+    Modules/applepay/ApplePayPaymentRequest.h
     Modules/applepay/ApplePayPaymentTiming.h
     Modules/applepay/ApplePayPaymentTokenContext.h
     Modules/applepay/ApplePayRecurringPaymentDateUnit.h
     Modules/applepay/ApplePayRecurringPaymentRequest.h
+    Modules/applepay/ApplePayRequestBase.h
+    Modules/applepay/ApplePaySession.h
     Modules/applepay/ApplePaySessionPaymentRequest.h
     Modules/applepay/ApplePaySetupConfiguration.h
     Modules/applepay/ApplePaySetupFeatureTypeWebCore.h
