@@ -3587,7 +3587,7 @@ header: <WebCore/GraphicsStyle.h>
 };
 
 header: <WebCore/PlatformMediaSession.h>
-[CustomHeader] struct WebCore::PlatformMediaSessionRemoteCommandArgument {
+[Swift, CustomHeader] struct WebCore::PlatformMediaSessionRemoteCommandArgument {
     std::optional<double> time;
     std::optional<bool> fastSeek;
 }
