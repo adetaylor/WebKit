@@ -1937,7 +1937,7 @@ def generate_messages_header(receiver):
         if taker_condition:
             result.append('#endif // ENABLE(%s)\n\n' % taker_condition)
 
-    if receiver.is_swift_implementation() and (swift_implementation_messages(receiver) or not receiver.swift_state):
+    if receiver.is_swift_implementation() and swift_implementation_messages(receiver):
         # Each is declared whatever the message's condition, as it takes no type the condition could remove.
         result.append('namespace %s {\nclass %s;\n}\n\n' % (receiver.namespace, receiver.name))
         result.append('// What %sMessageReceiver.swift implements, with @cxx @implementation: the dispatch of each message that\n' % receiver.name)
@@ -3764,7 +3764,8 @@ def generate_swift_message_handler(receiver):
         result.append('#if ENABLE_%s\n' % (swift_build_enabled_by(receiver)))
 
     # A receiver with 'SwiftState=' whose messages all go to its Swift state has no @cxx @implementation dispatch.
-    emits_extension = implementation and bool(swift_implementation_messages(receiver) or not receiver.swift_state)
+    # Nor has a receiver with no message that takes Swift types: its SwiftDispatch namespace would be empty, which Swift does not import.
+    emits_extension = implementation and bool(swift_implementation_messages(receiver))
     if emits_extension:
         result.append('extension SwiftDispatch.%s {\n' % receiver.name)
     first_message_index = len(result)
