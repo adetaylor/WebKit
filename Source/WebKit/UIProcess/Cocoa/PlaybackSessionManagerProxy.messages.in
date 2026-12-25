@@ -25,7 +25,9 @@
     EnabledBy=VideoPresentationManagerEnabled || VideoPresentationModeAPIEnabled,
     SharedPreferencesNeedsConnection,
     DispatchedFrom=WebContent,
-    DispatchedTo=UI
+    DispatchedTo=UI,
+    SwiftImplementation,
+    SwiftSends=PlaybackSessionManager
 ]
 messages -> PlaybackSessionManagerProxy {
     CurrentTimeChanged(WebCore::MediaPlayerClientIdentifier identifier, double currentTime, double hostTime)
