@@ -23,13 +23,13 @@
 #if PLATFORM(IOS_FAMILY) || (PLATFORM(MAC) && ENABLE(VIDEO_PRESENTATION_MODE))
 
 header: <WebCore/PlaybackSessionModel.h>
-enum class WebCore::PlaybackSessionModelExternalPlaybackTargetType : uint8_t {
+[Swift] enum class WebCore::PlaybackSessionModelExternalPlaybackTargetType : uint8_t {
     TargetTypeNone,
     TargetTypeAirPlay,
     TargetTypeTVOut,
 };
 
-[OptionSet] enum class WebCore::PlaybackSessionModelPlaybackState : uint8_t {
+[OptionSet, Swift] enum class WebCore::PlaybackSessionModelPlaybackState : uint8_t {
     Playing,
     Stalled,
 };
