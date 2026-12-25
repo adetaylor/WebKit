@@ -45,7 +45,6 @@ public:
     };
 
     WEBCORE_EXPORT static ExceptionOr<void> validate(const ApplePaySessionPaymentRequest&, OptionSet<PaymentRequestValidator::Field>);
-    static ExceptionOr<void> validateTotal(const ApplePayLineItem&);
 };
 
 }

@@ -34,15 +34,7 @@
 #include "WebPaymentCoordinatorMessages.h"
 #include "WebPaymentCoordinatorProxyMessages.h"
 #include "WebProcessProxy.h"
-#include <WebCore/ApplePayCouponCodeUpdate.h>
-#include <WebCore/ApplePayPaymentAuthorizationResult.h>
-#include <WebCore/ApplePayPaymentMethodUpdate.h>
-#include <WebCore/ApplePayShippingContactUpdate.h>
-#include <WebCore/ApplePayShippingMethodUpdate.h>
 #include <wtf/TZoneMallocInlines.h>
-
-#define MESSAGE_CHECK(assertion) MESSAGE_CHECK_BASE(assertion, *messageSenderConnection())
-#define MESSAGE_CHECK_COMPLETION(assertion, completion) MESSAGE_CHECK_COMPLETION_BASE(assertion, *messageSenderConnection(), completion)
 
 namespace WebKit {
 
@@ -65,34 +57,14 @@ uint64_t WebPaymentCoordinatorProxy::messageSenderDestinationID() const
     return m_destinationID->toUInt64();
 }
 
-void WebPaymentCoordinatorProxy::canMakePayments(CompletionHandler<void(bool)>&& reply)
-{
-    platformCanMakePayments(WTF::move(reply));
-}
-
-void WebPaymentCoordinatorProxy::canMakePaymentsWithActiveCard(const String& merchantIdentifier, const String& domainName, CompletionHandler<void(bool)>&& completionHandler)
-{
-    MESSAGE_CHECK_COMPLETION(!merchantIdentifier.isNull(), completionHandler(false));
-    MESSAGE_CHECK_COMPLETION(!domainName.isNull(), completionHandler(false));
-    platformCanMakePaymentsWithActiveCard(merchantIdentifier, domainName, WTF::move(completionHandler));
-}
-
-void WebPaymentCoordinatorProxy::openPaymentSetup(const String& merchantIdentifier, const String& domainName, CompletionHandler<void(bool)>&& completionHandler)
-{
-    MESSAGE_CHECK_COMPLETION(!merchantIdentifier.isNull(), completionHandler(false));
-    MESSAGE_CHECK_COMPLETION(!domainName.isNull(), completionHandler(false));
-    platformOpenPaymentSetup(merchantIdentifier, domainName, WTF::move(completionHandler));
-}
-
-void WebPaymentCoordinatorProxy::showPaymentUI(WebCore::PageIdentifier destinationID, WebPageProxyIdentifier webPageProxyID, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest& paymentRequest, CompletionHandler<void(bool)>&& completionHandler)
+bool WebPaymentCoordinatorProxy::showPaymentUI(WebCore::PageIdentifier destinationID, WebPageProxyIdentifier webPageProxyID, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest& paymentRequest)
 {
     if (RefPtr coordinator = activePaymentCoordinatorProxy())
         coordinator->didReachFinalState();
     activePaymentCoordinatorProxy() = *this;
 
-    MESSAGE_CHECK_COMPLETION(canBegin(), completionHandler(false));
-    MESSAGE_CHECK_COMPLETION(!m_destinationID, completionHandler(false));
-    MESSAGE_CHECK_COMPLETION(!m_authorizationPresenter, completionHandler(false));
+    if (!canBegin() || m_destinationID || m_authorizationPresenter)
+        return false;
 
     m_destinationID = destinationID;
     m_state = State::Activating;
@@ -118,106 +90,7 @@ void WebPaymentCoordinatorProxy::showPaymentUI(WebCore::PageIdentifier destinati
         protectedThis->m_state = State::Active;
     });
 
-    completionHandler(true);
-}
-
-void WebPaymentCoordinatorProxy::completeMerchantValidation(const WebCore::PaymentMerchantSession& paymentMerchantSession)
-{
-    // It's possible that the payment has been canceled already.
-    if (m_state == State::Idle)
-        return;
-
-    MESSAGE_CHECK(m_merchantValidationState == MerchantValidationState::Validating);
-
-    platformCompleteMerchantValidation(paymentMerchantSession);
-    m_merchantValidationState = MerchantValidationState::ValidationComplete;
-}
-
-void WebPaymentCoordinatorProxy::completeShippingMethodSelection(std::optional<WebCore::ApplePayShippingMethodUpdate>&& update)
-{
-    // It's possible that the payment has been canceled already.
-    if (m_state == State::Idle)
-        return;
-
-    MESSAGE_CHECK(m_state == State::ShippingMethodSelected);
-
-    platformCompleteShippingMethodSelection(WTF::move(update));
-    m_state = State::Active;
-}
-
-void WebPaymentCoordinatorProxy::completeShippingContactSelection(std::optional<WebCore::ApplePayShippingContactUpdate>&& update)
-{
-    // It's possible that the payment has been canceled already.
-    if (m_state == State::Idle)
-        return;
-
-    MESSAGE_CHECK(m_state == State::ShippingContactSelected);
-
-    platformCompleteShippingContactSelection(WTF::move(update));
-    m_state = State::Active;
-}
-
-void WebPaymentCoordinatorProxy::completePaymentMethodSelection(std::optional<WebCore::ApplePayPaymentMethodUpdate>&& update)
-{
-    // It's possible that the payment has been canceled already.
-    if (m_state == State::Idle)
-        return;
-
-    MESSAGE_CHECK(m_state == State::PaymentMethodSelected);
-
-    platformCompletePaymentMethodSelection(WTF::move(update));
-    m_state = State::Active;
-}
-
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-
-void WebPaymentCoordinatorProxy::completeCouponCodeChange(std::optional<WebCore::ApplePayCouponCodeUpdate>&& update)
-{
-    // It's possible that the payment has been canceled already.
-    if (m_state == State::Idle)
-        return;
-
-    MESSAGE_CHECK(m_state == State::CouponCodeChanged);
-
-    platformCompleteCouponCodeChange(WTF::move(update));
-    m_state = State::Active;
-}
-
-#endif // ENABLE(APPLE_PAY_COUPON_CODE)
-
-void WebPaymentCoordinatorProxy::completePaymentSession(WebCore::ApplePayPaymentAuthorizationResult&& result)
-{
-    // It's possible that the payment has been canceled already.
-    if (!canCompletePayment())
-        return;
-
-    bool isFinalState = result.isFinalState();
-
-    platformCompletePaymentSession(WTF::move(result));
-
-    if (!isFinalState) {
-        m_state = State::Active;
-        return;
-    }
-
-    m_state = State::Completing;
-}
-
-void WebPaymentCoordinatorProxy::abortPaymentSession()
-{
-    // It's possible that the payment has been canceled already.
-    if (!canAbort())
-        return;
-
-    didReachFinalState();
-}
-
-void WebPaymentCoordinatorProxy::cancelPaymentSession()
-{
-    if (!canCancel())
-        return;
-
-    didReachFinalState();
+    return true;
 }
 
 void WebPaymentCoordinatorProxy::presenterWillValidateMerchant(PaymentAuthorizationPresenter&, const URL& url)
@@ -323,48 +196,6 @@ bool WebPaymentCoordinatorProxy::canCancel() const
     }
 }
 
-bool WebPaymentCoordinatorProxy::canCompletePayment() const
-{
-    switch (m_state) {
-    case State::Authorized:
-        return true;
-
-    case State::Idle:
-    case State::Activating:
-    case State::Active:
-    case State::Completing:
-    case State::ShippingMethodSelected:
-    case State::ShippingContactSelected:
-    case State::PaymentMethodSelected:
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-    case State::CouponCodeChanged:
-#endif
-    case State::Deactivating:
-        return false;
-    }
-}
-
-bool WebPaymentCoordinatorProxy::canAbort() const
-{
-    switch (m_state) {
-    case State::Activating:
-    case State::Active:
-    case State::Authorized:
-    case State::ShippingMethodSelected:
-    case State::ShippingContactSelected:
-    case State::PaymentMethodSelected:
-#if ENABLE(APPLE_PAY_COUPON_CODE)
-    case State::CouponCodeChanged:
-#endif
-        return true;
-
-    case State::Completing:
-    case State::Idle:
-    case State::Deactivating:
-        return false;
-    }
-}
-
 void WebPaymentCoordinatorProxy::webProcessExited()
 {
     if (m_state != State::Idle)
@@ -390,7 +221,5 @@ void WebPaymentCoordinatorProxy::didReachFinalState(WebCore::PaymentSessionError
 }
 
 }
-
-#undef MESSAGE_CHECK
 
 #endif

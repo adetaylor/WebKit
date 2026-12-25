@@ -805,6 +805,11 @@
 		8D147B802F615E08A84501A2 /* WebAuthenticationUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 693D21A0404C18219E712D29 /* WebAuthenticationUtils.swift */; };
 		6D60E113583D4A2CB354455E /* WellKnownOriginList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6584B3FFB4E14E2290E97254 /* WellKnownOriginList.swift */; };
 		6C04F944589D88856BB3F37A /* AuthenticationExtensionsClientCBOR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EFF8B731B9B2E6ED02976A9 /* AuthenticationExtensionsClientCBOR.swift */; };
+		F4297648D021B1091940D9C5 /* PaymentRequestValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA71EC356D9BB2E4B71067C2 /* PaymentRequestValidation.swift */; };
+		D4A71E5C09B83F6A21C0E7B3 /* PaymentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3B9C1A5D2F48E6B0A9C4D1 /* PaymentSession.swift */; };
+		B3D1A9E07C4F52A68E10D7C4 /* ApplePaySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E2B8F14A6D93071B2E8A5F /* ApplePaySession.swift */; };
+		3A7C5E9D1B2F4860A1D8C7E3 /* PaymentSummaryItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4D2F6A0C1E5973D2A6B8F4 /* PaymentSummaryItems.swift */; };
+		AD1EE11F6AA938B1F300BC5B /* PaymentsSwiftTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EF21502728209C7AFC07CD2 /* PaymentsSwiftTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		1E4A5E86D0CC41BA817E8787 /* AuthenticatorCoordinatorValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA657F5409354A6897A3ACE4 /* AuthenticatorCoordinatorValidation.swift */; };
 		E660429DF47BA1F78A6CEFBD /* AuthenticatorAttestationResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477E6B40622D9F5E7F5F79C7 /* AuthenticatorAttestationResponse.swift */; };
 		C0F7B15D11264D1BA0E715D8 /* AuthenticatorResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B029F3A5B524CAB97389AC0 /* AuthenticatorResponse.swift */; };
@@ -10307,7 +10312,7 @@
 		1A8A644E1D19FCFB00D0E00F /* ApplePayValidateMerchantEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = ApplePayValidateMerchantEvent.cpp; sourceTree = "<group>"; };
 		1A8A644F1D19FCFB00D0E00F /* ApplePayValidateMerchantEvent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ApplePayValidateMerchantEvent.h; sourceTree = "<group>"; };
 		1A8A64501D19FCFB00D0E00F /* ApplePayValidateMerchantEvent.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = ApplePayValidateMerchantEvent.idl; sourceTree = "<group>"; };
-		1A8A64651D19FDFF00D0E00F /* PaymentRequestValidator.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = PaymentRequestValidator.mm; sourceTree = "<group>"; };
+		1A8A64651D19FDFF00D0E00F /* PaymentRequestValidator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PaymentRequestValidator.cpp; sourceTree = "<group>"; };
 		1A8A64661D19FDFF00D0E00F /* PaymentRequestValidator.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PaymentRequestValidator.h; sourceTree = "<group>"; };
 		1A8A64691D19FF8700D0E00F /* PaymentCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PaymentCocoa.mm; path = Modules/applepay/cocoa/PaymentCocoa.mm; sourceTree = SOURCE_ROOT; };
 		1A8A646A1D19FF8700D0E00F /* PaymentContactCocoa.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = PaymentContactCocoa.mm; path = Modules/applepay/cocoa/PaymentContactCocoa.mm; sourceTree = SOURCE_ROOT; };
@@ -21510,6 +21515,11 @@
 		559AFF20B80E42C496C198F9 /* WebAuthnCBORCanonical.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnCBORCanonical.swift; sourceTree = "<group>"; };
 		10340BD289E2464B837ED833 /* WebAuthnConversions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnConversions.swift; sourceTree = "<group>"; };
 		C55A00000000000000000001 /* CSSTokenizerSwiftTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSTokenizerSwiftTypes.h; sourceTree = "<group>"; };
+		AA71EC356D9BB2E4B71067C2 /* PaymentRequestValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentRequestValidation.swift; sourceTree = "<group>"; };
+		7E3B9C1A5D2F48E6B0A9C4D1 /* PaymentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentSession.swift; sourceTree = "<group>"; };
+		C5E2B8F14A6D93071B2E8A5F /* ApplePaySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplePaySession.swift; sourceTree = "<group>"; };
+		8B4D2F6A0C1E5973D2A6B8F4 /* PaymentSummaryItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentSummaryItems.swift; sourceTree = "<group>"; };
+		6EF21502728209C7AFC07CD2 /* PaymentsSwiftTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PaymentsSwiftTypes.h; sourceTree = "<group>"; };
 		40E5A67DCBE14279A59C46A5 /* WebAuthnSwiftTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebAuthnSwiftTypes.h; sourceTree = "<group>"; };
 		BC7C5E902BE2A8FB00AE645C /* CSSSubstitutionParser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSSubstitutionParser.cpp; sourceTree = "<group>"; };
 		BC7C5E912BE2A8FB00AE645C /* CSSSubstitutionParser.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSSubstitutionParser.h; sourceTree = "<group>"; };
@@ -27263,7 +27273,12 @@
 				1AE96A871D1A0CEB00B86768 /* PaymentMerchantSession.h */,
 				1A8A64391D19FC5300D0E00F /* PaymentMethod.h */,
 				1A8A64661D19FDFF00D0E00F /* PaymentRequestValidator.h */,
-				1A8A64651D19FDFF00D0E00F /* PaymentRequestValidator.mm */,
+				1A8A64651D19FDFF00D0E00F /* PaymentRequestValidator.cpp */,
+				AA71EC356D9BB2E4B71067C2 /* PaymentRequestValidation.swift */,
+				7E3B9C1A5D2F48E6B0A9C4D1 /* PaymentSession.swift */,
+				C5E2B8F14A6D93071B2E8A5F /* ApplePaySession.swift */,
+				8B4D2F6A0C1E5973D2A6B8F4 /* PaymentSummaryItems.swift */,
+				6EF21502728209C7AFC07CD2 /* PaymentsSwiftTypes.h */,
 				A1C2C5751FA2851600BA46FA /* PaymentSession.cpp */,
 				A1491DA21F859D870095F5D4 /* PaymentSession.h */,
 				A113E02723318293009C33A0 /* PaymentSessionError.h */,
@@ -52651,6 +52666,7 @@
 				57152B8021DDA581000C37CA /* WebAuthenticationUtils.h in Headers */,
 				FE7CF1A6010000000000E005 /* WebAuthnOperationErrorCode.h in Headers */,
 				FE7CF1A6010000000000E006 /* WebAuthnOperationException.h in Headers */,
+				AD1EE11F6AA938B1F300BC5B /* PaymentsSwiftTypes.h in Headers */,
 				3D6AFDA51750DC9E91EB092C /* WebAuthnSwiftTypes.h in Headers */,
 				CDB6354923F6023A00C0F9DE /* WebAVPlayerController.h in Headers */,
 				511D6703286C1DA7008C2AED /* WebAVPlayerLayer.h in Headers */,
@@ -53800,6 +53816,10 @@
 				52B07441284680CA00511B65 /* AuthenticationExtensionsClientInputs.cpp in Sources */,
 				52B074432846810A00511B65 /* AuthenticationExtensionsClientOutputs.cpp in Sources */,
 				E660429DF47BA1F78A6CEFBD /* AuthenticatorAttestationResponse.swift in Sources */,
+				F4297648D021B1091940D9C5 /* PaymentRequestValidation.swift in Sources */,
+				D4A71E5C09B83F6A21C0E7B3 /* PaymentSession.swift in Sources */,
+				B3D1A9E07C4F52A68E10D7C4 /* ApplePaySession.swift in Sources */,
+				3A7C5E9D1B2F4860A1D8C7E3 /* PaymentSummaryItems.swift in Sources */,
 				1E4A5E86D0CC41BA817E8787 /* AuthenticatorCoordinatorValidation.swift in Sources */,
 				C0F7B15D11264D1BA0E715D8 /* AuthenticatorResponse.swift in Sources */,
 				78ABC124E9B883BD3F327D6C /* AV1Utilities.swift in Sources */,

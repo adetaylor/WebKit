@@ -110,7 +110,7 @@ Modules/applepay/ApplePayValidateMerchantEvent.cpp
 Modules/applepay/PaymentCoordinator.cpp
 Modules/applepay/PaymentCoordinatorClient.cpp
 Modules/applepay/PaymentInstallmentConfiguration.mm @nonARC
-Modules/applepay/PaymentRequestValidator.mm @nonARC
+Modules/applepay/PaymentRequestValidator.cpp
 Modules/applepay/PaymentSession.cpp
 Modules/applepay/cocoa/PaymentAPIVersionCocoa.mm @nonARC
 Modules/applepay/cocoa/PaymentCocoa.mm @nonARC

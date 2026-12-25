@@ -28,7 +28,9 @@
 [
     DispatchedFrom=WebContent,
     ExceptionForDispatchedTo,
-    EnabledBy=ApplePayEnabled
+    EnabledBy=ApplePayEnabled,
+    SwiftReceiver,
+    SwiftTarget=WebPaymentCoordinatorProxySwift
 ]
 messages -> WebPaymentCoordinatorProxy {
 
@@ -48,7 +50,7 @@ messages -> WebPaymentCoordinatorProxy {
     AbortPaymentSession()
     CancelPaymentSession()
 
-    GetSetupFeatures(WebKit::PaymentSetupConfiguration configuration) -> (WebKit::PaymentSetupFeatures features)
+    GetSetupFeatures(WebKit::PaymentSetupConfiguration configuration) -> (WebKit::PaymentSetupFeatures features) SwiftCompletionHandler
     BeginApplePaySetup(WebKit::PaymentSetupConfiguration configuration, WebKit::PaymentSetupFeatures features) -> (bool result)
     EndApplePaySetup()
 }

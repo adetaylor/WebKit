@@ -40,7 +40,7 @@ namespace WebKit {
 
 using namespace WebCore;
 
-void WebPaymentCoordinatorProxy::platformCanMakePayments(CompletionHandler<void(bool)>&& completionHandler)
+bool passKitCanMakePayments()
 {
 #if HAVE(PASSKIT_MODULARIZATION) && HAVE(PASSKIT_MAC_HELPER_TEMP)
     if (!PAL::isPassKitMacHelperTempFrameworkAvailable())
@@ -49,13 +49,9 @@ void WebPaymentCoordinatorProxy::platformCanMakePayments(CompletionHandler<void(
 #else
     if (!PAL::isPassKitCoreFrameworkAvailable())
 #endif
-        return completionHandler(false);
+        return false;
 
-    m_canMakePaymentsQueue->dispatch([theClass = retainPtr(PAL::getPKPaymentAuthorizationViewControllerClassSingleton()), completionHandler = WTF::move(completionHandler)]() mutable {
-        RunLoop::mainSingleton().dispatch([canMakePayments = [theClass canMakePayments], completionHandler = WTF::move(completionHandler)]() mutable {
-            completionHandler(canMakePayments);
-        });
-    });
+    return [PAL::getPKPaymentAuthorizationViewControllerClassSingleton() canMakePayments];
 }
 
 void WebPaymentCoordinatorProxy::platformShowPaymentUI(WebPageProxyIdentifier webPageProxyID, const URL& originatingURL, const Vector<URL>& linkIconURLs, const WebCore::ApplePaySessionPaymentRequest& request, CompletionHandler<void(bool)>&& completionHandler)

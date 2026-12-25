@@ -1236,6 +1236,13 @@ if (APPLE)
         UIProcess/WebAuthentication/Mock/MockLocalConnection.mm
         UIProcess/WebAuthentication/Mock/MockNfcService.mm
 
+        # Apple Pay
+        Shared/ApplePay/cocoa/WebPaymentCoordinatorProxyCocoa.mm
+        ${WebKit_DERIVED_SOURCES_DIR}/Shared/ApplePay/WebPaymentCoordinatorProxyMessageReceiver.cpp
+
+        WebProcess/ApplePay/WebPaymentCoordinator.cpp
+        ${WebKit_DERIVED_SOURCES_DIR}/WebProcess/ApplePay/WebPaymentCoordinatorMessageReceiver.cpp
+
         WebProcess/GPU/webrtc/SharedVideoFrame.cpp
     )
 endif ()
@@ -1914,6 +1921,8 @@ set_source_files_properties(
     ${WebKit_DERIVED_SOURCES_DIR}/WebAuthenticatorCoordinatorProxyMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebBackForwardListMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebNotificationManagerMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebPaymentCoordinatorMessageReceiver.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebPaymentCoordinatorProxyMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWClientConnectionMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebSWContextManagerConnectionMessageReceiver.swift

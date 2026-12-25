@@ -972,6 +972,18 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module WebPaymentCoordinatorProxySwiftUtilities {
+        requires cplusplus20,objc
+        header "../../Shared/ApplePay/WebPaymentCoordinatorProxySwiftUtilities.h"
+        export *
+    }
+
+    module WebPaymentCoordinatorSwiftUtilities {
+        requires cplusplus20
+        header "../../WebProcess/ApplePay/WebPaymentCoordinatorSwiftUtilities.h"
+        export *
+    }
+
     module WebAuthnTransports {
         requires cplusplus20,objc
         header "../../UIProcess/WebAuthentication/Cocoa/CcidConnection.h"

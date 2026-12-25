@@ -28,8 +28,11 @@
 #if ENABLE(APPLE_PAY)
 
 #include <WebCore/ApplePaySessionPaymentRequest.h>
+#include <WebCore/ApplePayShippingMethod.h>
 #include <pal/spi/cocoa/PassKitSPI.h>
 #include <wtf/Forward.h>
+#include <wtf/RetainPtr.h>
+#include <wtf/Vector.h>
 
 OBJC_CLASS PKShippingMethod;
 OBJC_CLASS PKShippingMethods;
@@ -41,11 +44,27 @@ class ApplePaySessionPaymentRequest;
 
 namespace WebKit {
 
+using PaymentsShippingMethodPtr = RetainPtr<PKShippingMethod>;
+#if HAVE(PASSKIT_DEFAULT_SHIPPING_METHOD)
+using PaymentsShippingMethodsPtr = RetainPtr<PKShippingMethods>;
+#endif
+
+} // namespace WebKit
+
+// Defined in WebPaymentCoordinatorProxyCocoa.swift. Swift matches only a global function, and takes the shipping
+// methods by value, since a parameter taken by reference needs `@unsafe` there.
+WebKit::PaymentsShippingMethodPtr applePayShippingMethod(WebCore::ApplePayShippingMethod);
+#if HAVE(PASSKIT_DEFAULT_SHIPPING_METHOD)
+WebKit::PaymentsShippingMethodsPtr applePayShippingMethods(Vector<WebCore::ApplePayShippingMethod>);
+#endif
+
+namespace WebKit {
+
 // FIXME: Rather than having these free functions scattered about, Apple Pay data types should know
 // how to convert themselves to and from their platform representations.
-RetainPtr<PKShippingMethod> toPKShippingMethod(const WebCore::ApplePayShippingMethod&);
+inline PaymentsShippingMethodPtr toPKShippingMethod(const WebCore::ApplePayShippingMethod& shippingMethod) { return applePayShippingMethod(shippingMethod); }
 #if HAVE(PASSKIT_DEFAULT_SHIPPING_METHOD)
-RetainPtr<PKShippingMethods> toPKShippingMethods(const Vector<WebCore::ApplePayShippingMethod>&);
+inline PaymentsShippingMethodsPtr toPKShippingMethods(const Vector<WebCore::ApplePayShippingMethod>& shippingMethods) { return applePayShippingMethods(shippingMethods); }
 #endif
 NODELETE PKMerchantCapability toPKMerchantCapabilities(const WebCore::ApplePaySessionPaymentRequest::MerchantCapabilities&);
 

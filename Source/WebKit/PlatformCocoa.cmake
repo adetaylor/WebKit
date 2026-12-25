@@ -656,6 +656,14 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/WebAuthentication/fido/U2fAuthenticator.swift
     ${WebKit_DERIVED_SOURCES_DIR}/WebAuthenticatorCoordinatorProxyMessageReceiver.swift
 
+    ${WEBKIT_DIR}/Platform/cocoa/PaymentAuthorizationPresenter.swift
+    ${WEBKIT_DIR}/Shared/ApplePay/WebPaymentCoordinatorProxy.swift
+    ${WEBKIT_DIR}/Shared/ApplePay/cocoa/WebPaymentCoordinatorProxyCocoa.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebPaymentCoordinatorProxyMessageReceiver.swift
+
+    ${WEBKIT_DIR}/WebProcess/ApplePay/WebPaymentCoordinator.swift
+    ${WebKit_DERIVED_SOURCES_DIR}/WebPaymentCoordinatorMessageReceiver.swift
+
     WebProcess/Inspector/ServiceWorkerDebuggableFrontendChannel.cpp
     WebProcess/Inspector/ServiceWorkerDebuggableProxy.cpp
 

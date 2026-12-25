@@ -26,6 +26,8 @@
 #include "config.h"
 #include "PaymentRequestUtilities.h"
 
+#include "WebCore-Swift.h"
+
 #if ENABLE(PAYMENT_REQUEST)
 
 namespace WebCore {
@@ -34,70 +36,7 @@ namespace WebCore {
 // https://www.w3.org/TR/payment-request/#dfn-valid-decimal-monetary-value
 bool isValidDecimalMonetaryValue(StringView value)
 {
-    enum class State {
-        Start,
-        Sign,
-        Digit,
-        Dot,
-        DotDigit,
-    };
-
-    auto state = State::Start;
-    for (auto character : value.codeUnits()) {
-        switch (state) {
-        case State::Start:
-            if (character == '-') {
-                state = State::Sign;
-                break;
-            }
-
-            if (isASCIIDigit(character)) {
-                state = State::Digit;
-                break;
-            }
-
-            return false;
-
-        case State::Sign:
-            if (isASCIIDigit(character)) {
-                state = State::Digit;
-                break;
-            }
-
-            return false;
-
-        case State::Digit:
-            if (character == '.') {
-                state = State::Dot;
-                break;
-            }
-
-            if (isASCIIDigit(character)) {
-                state = State::Digit;
-                break;
-            }
-
-            return false;
-
-        case State::Dot:
-            if (isASCIIDigit(character)) {
-                state = State::DotDigit;
-                break;
-            }
-
-            return false;
-
-        case State::DotDigit:
-            if (isASCIIDigit(character)) {
-                state = State::DotDigit;
-                break;
-            }
-
-            return false;
-        }
-    }
-
-    return state == State::Digit || state == State::DotDigit;
+    return paymentsIsValidDecimalMonetaryValue(value.toStringWithoutCopying());
 }
 
 } // namespace WebCore
