@@ -25,9 +25,6 @@
 
 #pragma once
 
-// FIXME: Remove the `__has_feature(modules)` condition when possible.
-#if !__has_feature(modules)
-
 #include <wtf/Compiler.h>
 #include <wtf/Platform.h>
 
@@ -390,10 +387,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 NS_ASSUME_NONNULL_END
 
-// FIXME: (rdar://165525506) This file is invalid in a module because PassKit has symbols with incorrect linkage.
+// FIXME: (rdar://165525506) This declaration is invalid in a module because PassKit has symbols with incorrect linkage.
 
+#if !__has_feature(modules)
 extern "C"
 void PKDrawApplePayButtonWithCornerRadius(_Nonnull CGContextRef, CGRect drawRect, CGFloat scale, CGFloat cornerRadius, PKPaymentButtonType, PKPaymentButtonStyle, NSString * _Nullable languageCode);
+#endif
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -418,5 +417,3 @@ NS_ASSUME_NONNULL_END
 #define PAL_PASSKIT_SPI_GUARD_AGAINST_INDIRECT_INCLUSION
 #import "PassKitInstallmentsSPI.h"
 #undef PAL_PASSKIT_SPI_GUARD_AGAINST_INDIRECT_INCLUSION
-
-#endif // !__has_feature(modules)
