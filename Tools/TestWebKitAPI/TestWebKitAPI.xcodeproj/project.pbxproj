@@ -1033,6 +1033,7 @@
 				WebCore/LoginStatus.cpp,
 				WebCore/MacScrollersBench.mm,
 				WebCore/MarkedText.cpp,
+				WebCore/MarkupSerializationBench.cpp,
 				WebCore/MediaCodecsBench.cpp,
 				WebCore/MediaConstraintsTests.cpp,
 				WebCore/MediaPlayerBench.cpp,
