@@ -26,10 +26,13 @@
 
 #include "Node.h"
 #include "XSLStyleSheet.h"
-#include <libxml/parserInternals.h>
-#include <libxslt/documents.h>
+#include <libxml/xmlversion.h>
 #include <wtf/HashMap.h>
 #include <wtf/text/StringHash.h>
+
+// Forward declaration: the libxml2 headers are not importable by Swift on every port.
+struct _xmlError;
+typedef struct _xmlError xmlError;
 
 namespace WebCore {
 
@@ -40,26 +43,26 @@ class LocalFrame;
 class XSLTProcessor : public RefCounted<XSLTProcessor> {
 public:
     static Ref<XSLTProcessor> create() { return adoptRef(*new XSLTProcessor); }
-    ~XSLTProcessor();
+    WEBCORE_EXPORT ~XSLTProcessor();
 
     void setXSLStyleSheet(RefPtr<XSLStyleSheet>&& styleSheet) { m_stylesheet = WTF::move(styleSheet); }
-    bool transformToString(Node& source, String& resultMIMEType, String& resultString, String& resultEncoding);
-    Ref<Document> createDocumentFromSource(const String& source, const String& sourceEncoding, const String& sourceMIMEType, Node* sourceNode, LocalFrame*);
-    
+    WEBCORE_EXPORT bool transformToString(Node& source, String& resultMIMEType, String& resultString, String& resultEncoding);
+    WEBCORE_EXPORT Ref<Document> createDocumentFromSource(const String& source, const String& sourceEncoding, const String& sourceMIMEType, Node* sourceNode, LocalFrame*);
+
     // DOM methods
     void importStylesheet(Ref<Node>&& style)
     {
         m_stylesheetRootNode = WTF::move(style);
     }
-    RefPtr<DocumentFragment> transformToFragment(Document& callerDocument, Node& source, Document& ouputDocument);
-    RefPtr<Document> transformToDocument(Document& callerDocument, Node& source);
-    
-    void setParameter(const String& namespaceURI, const String& localName, const String& value);
-    String getParameter(const String& namespaceURI, const String& localName) const;
-    void removeParameter(const String& namespaceURI, const String& localName);
+    WEBCORE_EXPORT RefPtr<DocumentFragment> transformToFragment(Document& callerDocument, Node& source, Document& ouputDocument);
+    WEBCORE_EXPORT RefPtr<Document> transformToDocument(Document& callerDocument, Node& source);
+
+    WEBCORE_EXPORT void setParameter(const String& namespaceURI, const String& localName, const String& value);
+    WEBCORE_EXPORT String getParameter(const String& namespaceURI, const String& localName) const;
+    WEBCORE_EXPORT void removeParameter(const String& namespaceURI, const String& localName);
     void clearParameters() { m_parameters.clear(); }
 
-    void reset();
+    WEBCORE_EXPORT void reset();
 
 #if LIBXML_VERSION >= 21200
     static void parseErrorFunc(void* userData, const xmlError*);
