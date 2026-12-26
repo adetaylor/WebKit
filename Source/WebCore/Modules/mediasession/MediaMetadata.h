@@ -76,7 +76,7 @@ private:
     CachedResourceHandle<CachedImage> m_cachedImage;
 };
 
-class MediaMetadata final : public RefCountedAndCanMakeWeakPtr<MediaMetadata> {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaMetadata.swift") MediaMetadata final : public RefCountedAndCanMakeWeakPtr<MediaMetadata> {
 public:
     static ExceptionOr<Ref<MediaMetadata>> create(ScriptExecutionContext&, std::optional<MediaMetadataInit>&&);
     static Ref<MediaMetadata> create(MediaSession&, Vector<URL>&&);
@@ -86,13 +86,13 @@ public:
     void resetMediaSession();
 
     const String& title() const LIFETIME_BOUND { return m_metadata.title; }
-    void setTitle(const String&);
+    void setTitle(String);
 
     const String& artist() const LIFETIME_BOUND { return m_metadata.artist; }
-    void setArtist(const String&);
+    void setArtist(String);
 
     const String& album() const LIFETIME_BOUND { return m_metadata.album; }
-    void setAlbum(const String&);
+    void setAlbum(String);
 
     const Vector<MediaImage>& artwork() const LIFETIME_BOUND { return m_metadata.artwork; }
     ExceptionOr<void> setArtwork(ScriptExecutionContext&, Vector<MediaImage>&&);
@@ -104,7 +104,7 @@ public:
 
 #if ENABLE(MEDIA_SESSION_PLAYLIST)
     const String& trackIdentifier() const LIFETIME_BOUND { return m_metadata.trackIdentifier; }
-    void setTrackIdentifier(const String&);
+    void setTrackIdentifier(String);
 #endif
 
 private:

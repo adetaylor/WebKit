@@ -41,7 +41,12 @@ namespace WebCore {
 
 template<typename> class DOMPromiseDeferred;
 
-class MediaSessionCoordinator
+// Names for the instantiations Swift cannot spell inline.
+using MediaSessionCoordinatorExceptionOrVoid = ExceptionOr<void>;
+using MediaSessionCoordinatorOptionalDouble = std::optional<double>;
+using MediaSessionCoordinatorOptionalMonotonicTime = std::optional<MonotonicTime>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/MediaSessionCoordinator.swift") MediaSessionCoordinator
     : public RefCounted<MediaSessionCoordinator>
     , public MediaSessionCoordinatorClient
     , public MediaSessionObserver
@@ -49,15 +54,15 @@ class MediaSessionCoordinator
     , public EventTarget  {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(MediaSessionCoordinator, WEBCORE_EXPORT);
 public:
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     WEBCORE_EXPORT static Ref<MediaSessionCoordinator> create(ScriptExecutionContext*);
     WEBCORE_EXPORT ~MediaSessionCoordinator();
     WEBCORE_EXPORT void setMediaSessionCoordinatorPrivate(Ref<MediaSessionCoordinatorPrivate>&&);
 
     void join(DOMPromiseDeferred<void>&&);
-    ExceptionOr<void> leave();
+    MediaSessionCoordinatorExceptionOrVoid leave();
     void close();
 
     String identifier() const { return m_privateCoordinator ? protect(m_privateCoordinator)->identifier() : String(); }
@@ -98,15 +103,15 @@ private:
     void readyStateChanged(MediaSessionReadyState) final;
 
     // MediaSessionCoordinatorClient
-    void seekSessionToTime(double, CompletionHandler<void(bool)>&&) final;
-    void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&&) final;
-    void pauseSession(CompletionHandler<void(bool)>&&) final;
-    void setSessionTrack(const String&, CompletionHandler<void(bool)>&&) final;
+    void seekSessionToTime(double, MediaSessionCoordinatorBoolHandlerArgument) final;
+    void playSession(MediaSessionCoordinatorOptionalDouble atTime, MediaSessionCoordinatorOptionalMonotonicTime hostTime, MediaSessionCoordinatorBoolHandlerArgument) final;
+    void pauseSession(MediaSessionCoordinatorBoolHandlerArgument) final;
+    void setSessionTrack(String, MediaSessionCoordinatorBoolHandlerArgument) final;
     void coordinatorStateChanged(WebCore::MediaSessionCoordinatorState) final;
 
     bool currentPositionApproximatelyEqualTo(double) const;
 
-    const Logger& logger() const LIFETIME_BOUND { return m_logger; }
+    const Logger& logger() const { return m_logger; }
     uint64_t logIdentifier() const { return m_logIdentifier; }
     NODELETE static WTFLogChannel& logChannel();
     static ASCIILiteral logClassName() { return "MediaSessionCoordinator"_s; }

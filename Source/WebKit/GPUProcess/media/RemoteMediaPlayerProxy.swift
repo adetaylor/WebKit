@@ -770,7 +770,11 @@ extension WebKit.RemoteMediaPlayerProxy {
 
     #if ENABLE_LEGACY_ENCRYPTED_MEDIA
     fileprivate func mediaPlayerKeyNeeded(_ message: WebCore.SharedBuffer) {
-        WebKit.sendMediaPlayerKeyNeeded(webProcessConnection, destinationID, message)
+        MediaPlayerPrivateRemoteMessages.mediaPlayerKeyNeeded(
+            on: webProcessConnection,
+            to: destinationID,
+            message: sharedBufferBytes(message)
+        )
     }
     #endif
 
@@ -987,7 +991,7 @@ private final class RemoteMediaPlayerSwiftState {
 }
 
 extension IPCTypes.MediaTime {
-    fileprivate init(_ time: WTF.MediaTime) {
+    init(_ time: WTF.MediaTime) {
         self.init(timeValue: time.timeValue(), timeScale: time.timeScale(), timeFlags: time.timeFlags())
     }
 }

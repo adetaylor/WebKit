@@ -26,6 +26,14 @@
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
 
+private typealias PlayerMessages = WebKit.RemoteMediaPlayerProxy.MediaPlayerPrivateRemoteMessages
+
+// FIXME: (rdar://186723514) Encode the buffer's span directly when a std::span of a SharedBuffer converts to a Swift Span, and the generated senders take one.
+func sharedBufferBytes(_ buffer: WebCore.SharedBuffer) -> [UInt8] {
+    let bytes = WebKit.remoteCDMBufferBytes(buffer)
+    return Array(copying: bytes.span())
+}
+
 // A media player's text track, which the web process makes its track from, and whose changes and cues it hears of
 // (MediaPlayerPrivateRemote.messages.in) on the player's connection.
 @MainActor
@@ -103,7 +111,14 @@ final class RemoteTextTrackProxy: InbandTextTrackPrivateClientDelegate {
     }
 
     func addDataCue(start: WTF.MediaTime, end: WTF.MediaTime, data: WebCore.SharedBuffer) {
-        WebKit.sendAddDataCue(connection, mediaPlayerIdentifier, track.id(), start, end, data)
+        PlayerMessages.addDataCue(
+            on: connection,
+            to: mediaPlayerIdentifier,
+            trackID: track.id(),
+            start: IPCTypes.MediaTime(start),
+            end: IPCTypes.MediaTime(end),
+            data: sharedBufferBytes(data)
+        )
     }
 
     #if ENABLE_DATACUE_VALUE
@@ -137,7 +152,7 @@ final class RemoteTextTrackProxy: InbandTextTrackPrivateClientDelegate {
     }
 
     func parseWebVTTCueData(_ data: WebCore.SharedBuffer) {
-        WebKit.sendParseWebVTTCueData(connection, mediaPlayerIdentifier, track.id(), data)
+        PlayerMessages.parseWebVTTCueData(on: connection, to: mediaPlayerIdentifier, trackID: track.id(), data: sharedBufferBytes(data))
     }
 
     func parseWebVTTCueData(_ cue: WebCore.ISOWebVTTCue) {

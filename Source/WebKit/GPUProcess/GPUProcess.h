@@ -255,11 +255,8 @@ private:
     void enableMicrophoneMuteStatusAPI();
     SWIFT_MAIN_ACTOR void updateCaptureOrigin(WebCore::SecurityOriginData, WebCore::ProcessIdentifier);
     void startCapturePreview(std::optional<WebCore::CaptureDevice>&& videoDevice, std::optional<WebCore::CaptureDevice>&& audioDevice, WebCore::PageIdentifier, WebCore::IntSize previewSize, WebCore::IntDegrees orientation, Vector<SandboxExtension::Handle>&&, String&& applicationBundleIdentifier, WebCore::SecurityOriginData&&, CompletionHandler<void(WebCore::HostingContext)>&&);
-    SWIFT_MAIN_ACTOR bool swiftCanStartCapturePreview(WebCore::PageIdentifier);
-    SWIFT_MAIN_ACTOR bool swiftPrepareCapturePreview(WebCore::PageIdentifier, bool hasCamera, String applicationBundleIdentifier, WebCore::SecurityOriginData);
-    SWIFT_MAIN_ACTOR WebCore::HostingContext swiftStartCapturePreviewForPage(WebCore::PageIdentifier, SampleBufferDisplayLayerHost* WTF_NULLABLE, String videoDeviceID, String videoDeviceLabel, bool videoDeviceIsDefault, String audioDeviceID, String audioDeviceLabel, bool audioDeviceIsDefault, WebCore::IntSize previewSize, WebCore::IntDegrees orientation);
+    SWIFT_MAIN_ACTOR WebCore::HostingContext swiftStartCapturePreviewForPage(WebCore::PageIdentifier, bool hasCamera, String videoDeviceID, String videoDeviceLabel, bool videoDeviceIsDefault, String audioDeviceID, String audioDeviceLabel, bool audioDeviceIsDefault, WebCore::IntSize previewSize, WebCore::IntDegrees orientation, GPUProcessSandboxExtensionsArgument, String applicationBundleIdentifier, WebCore::SecurityOriginData);
     SWIFT_MAIN_ACTOR void stopCapturePreview(WebCore::PageIdentifier, GPUProcessVoidReply* WTF_NONNULL);
-    void revokeCapturePreviewSandboxExtensions();
 #if PLATFORM(IOS_FAMILY)
     bool platformSetUpCapturePreviewEnvironment(WebCore::PageIdentifier, bool hasCamera);
 #endif
@@ -333,7 +330,6 @@ private:
     String m_uiProcessName;
 #endif
 #if ENABLE(MEDIA_STREAM)
-    Vector<Ref<SandboxExtension>> m_capturePreviewSandboxExtensions;
 #if PLATFORM(IOS_FAMILY) && USE(AUDIO_SESSION)
     std::optional<String> m_savedPreferredMicrophoneID;
 #endif

@@ -48,8 +48,6 @@
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/MakeString.h>
 
-static const Seconds CommandTimeTolerance = 50_ms;
-
 namespace WebCore {
 
 static uint64_t nextCoordinatorLogIdentifier()
@@ -133,28 +131,6 @@ void MediaSessionCoordinator::join(DOMPromiseDeferred<void>&& promise)
 
         promise.resolve();
     });
-}
-
-ExceptionOr<void> MediaSessionCoordinator::leave()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    if (m_state != MediaSessionCoordinatorState::Joined)
-        return Exception { ExceptionCode::InvalidStateError, makeString("Unable to leave when state is "_s, convertEnumerationToString(m_state)) };
-
-    close();
-
-    return { };
-}
-
-void MediaSessionCoordinator::close()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    coordinatorStateChanged(MediaSessionCoordinatorState::Closed);
-    if (!m_privateCoordinator)
-        return;
-
-    protect(m_privateCoordinator)->leave();
-    m_privateCoordinator = nullptr;
 }
 
 void MediaSessionCoordinator::seekTo(double time, DOMPromiseDeferred<void>&& promise)
@@ -332,130 +308,6 @@ void MediaSessionCoordinator::positionStateChanged(const std::optional<MediaPosi
     privateCoordinator->positionStateChanged(MediaPositionState { positionState->duration, positionState->playbackRate, positionState->position });
 }
 
-void MediaSessionCoordinator::playbackStateChanged(MediaSessionPlaybackState playbackState)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, m_state, ", ", playbackState);
-
-    if (m_state != MediaSessionCoordinatorState::Joined)
-        return;
-
-    if (!m_privateCoordinator)
-        return;
-
-    protect(m_privateCoordinator)->playbackStateChanged(playbackState);
-}
-
-void MediaSessionCoordinator::readyStateChanged(MediaSessionReadyState readyState)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, m_state, ", ", readyState);
-
-    if (m_state != MediaSessionCoordinatorState::Joined)
-        return;
-
-    if (!m_privateCoordinator)
-        return;
-
-    protect(m_privateCoordinator)->readyStateChanged(readyState);
-}
-
-void MediaSessionCoordinator::seekSessionToTime(double time, CompletionHandler<void(bool)>&& completionHandler)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, m_state, ", ", time);
-
-    if (m_state != MediaSessionCoordinatorState::Joined) {
-        completionHandler(false);
-        return;
-    }
-
-    RefPtr session = m_session.get();
-    if (!session) {
-        completionHandler(false);
-        return;
-    }
-
-    bool isPaused = session->playbackState() == MediaSessionPlaybackState::Paused;
-
-    if (isPaused && currentPositionApproximatelyEqualTo(time)) {
-        completionHandler(true);
-        return;
-    }
-
-    if (!isPaused)
-        session->callActionHandler({ .action = MediaSessionAction::Pause });
-
-    session->callActionHandler({ .action = MediaSessionAction::Seekto, .seekTime = time });
-    completionHandler(true);
-}
-
-void MediaSessionCoordinator::playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&& completionHandler)
-{
-    auto now = MonotonicTime::now();
-    auto delta = hostTime ? *hostTime - now : Seconds::nan();
-    ALWAYS_LOG(LOGIDENTIFIER, m_state, " time: ", atTime ? *atTime : -1, " hostTime: ", (hostTime ? *hostTime : MonotonicTime::nan()).secondsSinceEpoch().value(), " delta: ", delta.value());
-
-    if (m_state != MediaSessionCoordinatorState::Joined) {
-        completionHandler(false);
-        return;
-    }
-
-    RefPtr session = m_session.get();
-    if (!session) {
-        completionHandler(false);
-        return;
-    }
-
-    if (atTime && !currentPositionApproximatelyEqualTo(*atTime))
-        session->callActionHandler({ .action = MediaSessionAction::Seekto, .seekTime = *atTime });
-
-    m_currentPlaySessionCommand = { atTime, hostTime };
-    session->callActionHandler({ .action = MediaSessionAction::Play });
-    completionHandler(true);
-}
-
-void MediaSessionCoordinator::pauseSession(CompletionHandler<void(bool)>&& completionHandler)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, m_state);
-
-    if (m_state != MediaSessionCoordinatorState::Joined) {
-        completionHandler(false);
-        return;
-    }
-
-    RefPtr session = m_session.get();
-    if (!session) {
-        completionHandler(false);
-        return;
-    }
-
-    session->callActionHandler({ .action = MediaSessionAction::Pause });
-    completionHandler(true);
-}
-
-void MediaSessionCoordinator::setSessionTrack(const String& track, CompletionHandler<void(bool)>&& completionHandler)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, m_state, ", ", track);
-
-    if (m_state != MediaSessionCoordinatorState::Joined) {
-        completionHandler(false);
-        return;
-    }
-
-    RefPtr session = m_session.get();
-    if (!session) {
-        completionHandler(false);
-        return;
-    }
-
-    session->callActionHandler({ .action = MediaSessionAction::Settrack, .trackIdentifier = track });
-    completionHandler(true);
-}
-
-bool MediaSessionCoordinator::shouldFireEvents() const
-{
-    return m_hasCoordinatorsStateChangeEventListener && m_session;
-}
-
-
 void MediaSessionCoordinator::coordinatorStateChanged(MediaSessionCoordinatorState state)
 {
     if (m_state == state)
@@ -464,20 +316,6 @@ void MediaSessionCoordinator::coordinatorStateChanged(MediaSessionCoordinatorSta
     ALWAYS_LOG(LOGIDENTIFIER, m_state);
     if (shouldFireEvents())
         queueTaskToDispatchEvent(*this, TaskSource::MediaElement, Event::create(eventNames().coordinatorstatechangeEvent, Event::CanBubble::No, Event::IsCancelable::No));
-}
-
-bool MediaSessionCoordinator::currentPositionApproximatelyEqualTo(double time) const
-{
-    RefPtr session = m_session.get();
-    if (!session)
-        return false;
-
-    auto currentPosition = session->currentPosition();
-    if (!currentPosition)
-        return false;
-
-    auto delta = Seconds(std::abs(*currentPosition - time));
-    return delta <= CommandTimeTolerance;
 }
 
 WTFLogChannel& MediaSessionCoordinator::logChannel()

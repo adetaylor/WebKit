@@ -1728,36 +1728,36 @@ static void dumpCALayer(TextStream& ts, CALayer *layer, bool traverse, _WKCALaye
             [m_clientCoordinator setDelegate:m_coordinatorDelegate.get()];
         }
 
-        void seekSessionToTime(double time, CompletionHandler<void(bool)>&& callback) final
+        void seekSessionToTime(double time, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback) final
         {
             if (RefPtr coordinatorClient = client())
                 coordinatorClient->seekSessionToTime(time, WTF::move(callback));
             else
-                callback(false);
+                callback.take()(false);
         }
 
-        void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&& callback) final
+        void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback) final
         {
             if (RefPtr coordinatorClient = client())
                 coordinatorClient->playSession(WTF::move(atTime), WTF::move(hostTime), WTF::move(callback));
             else
-                callback(false);
+                callback.take()(false);
         }
 
-        void pauseSession(CompletionHandler<void(bool)>&& callback) final
+        void pauseSession(WebCore::MediaSessionCoordinatorBoolHandlerArgument callback) final
         {
             if (RefPtr coordinatorClient = client())
                 coordinatorClient->pauseSession(WTF::move(callback));
             else
-                callback(false);
+                callback.take()(false);
         }
 
-        void setSessionTrack(const String& trackIdentifier, CompletionHandler<void(bool)>&& callback) final
+        void setSessionTrack(String trackIdentifier, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback) final
         {
             if (RefPtr coordinatorClient = client())
-                coordinatorClient->setSessionTrack(trackIdentifier, WTF::move(callback));
+                coordinatorClient->setSessionTrack(WTF::move(trackIdentifier), WTF::move(callback));
             else
-                callback(false);
+                callback.take()(false);
         }
 
         void coordinatorStateChanged(WebCore::MediaSessionCoordinatorState state) final

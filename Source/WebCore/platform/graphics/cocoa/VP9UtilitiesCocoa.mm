@@ -66,6 +66,26 @@ void setVP9TestingSWDecodersAlwaysEnabled(bool enabled)
     VP9TestingOverrides::singleton().setSWVPDecodersAlwaysEnabled(enabled);
 }
 
+void setVP9TestingHardwareDecoderDisabled(std::optional<bool> disabled)
+{
+    VP9TestingOverrides::singleton().setHardwareDecoderDisabled(WTF::move(disabled));
+}
+
+void setVP9TestingDecoderDisabled(std::optional<bool> disabled)
+{
+    VP9TestingOverrides::singleton().setVP9DecoderDisabled(WTF::move(disabled));
+}
+
+void setVP9TestingScreenSizeAndScale(std::optional<ScreenDataOverrides> overrides)
+{
+    VP9TestingOverrides::singleton().setVP9ScreenSizeAndScale(WTF::move(overrides));
+}
+
+void resetVP9TestingOverridesToDefaultValues()
+{
+    VP9TestingOverrides::singleton().resetOverridesToDefaultValues();
+}
+
 VP9TestingOverrides& VP9TestingOverrides::singleton()
 {
     static NeverDestroyed<VP9TestingOverrides> instance;

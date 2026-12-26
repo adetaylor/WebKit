@@ -163,24 +163,24 @@ void RemoteMediaSessionCoordinatorProxy::trackIdentifierChanged(const String& id
     m_privateCoordinator->trackIdentifierChanged(identifier);
 }
 
-void RemoteMediaSessionCoordinatorProxy::seekSessionToTime(double time, CompletionHandler<void(bool)>&& callback)
+void RemoteMediaSessionCoordinatorProxy::seekSessionToTime(double time, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback)
 {
-    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::SeekSessionToTime { time }, WTF::move(callback), m_webPageProxy->webPageIDInMainFrameProcess());
+    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::SeekSessionToTime { time }, callback.take(), m_webPageProxy->webPageIDInMainFrameProcess());
 }
 
-void RemoteMediaSessionCoordinatorProxy::playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&& callback)
+void RemoteMediaSessionCoordinatorProxy::playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback)
 {
-    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::PlaySession { WTF::move(atTime), WTF::move(hostTime) }, WTF::move(callback), m_webPageProxy->webPageIDInMainFrameProcess());
+    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::PlaySession { WTF::move(atTime), WTF::move(hostTime) }, callback.take(), m_webPageProxy->webPageIDInMainFrameProcess());
 }
 
-void RemoteMediaSessionCoordinatorProxy::pauseSession(CompletionHandler<void(bool)>&& callback)
+void RemoteMediaSessionCoordinatorProxy::pauseSession(WebCore::MediaSessionCoordinatorBoolHandlerArgument callback)
 {
-    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::PauseSession { }, WTF::move(callback), m_webPageProxy->webPageIDInMainFrameProcess());
+    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::PauseSession { }, callback.take(), m_webPageProxy->webPageIDInMainFrameProcess());
 }
 
-void RemoteMediaSessionCoordinatorProxy::setSessionTrack(const String& trackId, CompletionHandler<void(bool)>&& callback)
+void RemoteMediaSessionCoordinatorProxy::setSessionTrack(String trackId, WebCore::MediaSessionCoordinatorBoolHandlerArgument callback)
 {
-    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::SetSessionTrack { trackId }, WTF::move(callback), m_webPageProxy->webPageIDInMainFrameProcess());
+    protect(protect(m_webPageProxy)->legacyMainFrameProcess())->sendWithAsyncReply(Messages::RemoteMediaSessionCoordinator::SetSessionTrack { WTF::move(trackId) }, callback.take(), m_webPageProxy->webPageIDInMainFrameProcess());
 }
 
 void RemoteMediaSessionCoordinatorProxy::coordinatorStateChanged(WebCore::MediaSessionCoordinatorState state)

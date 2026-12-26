@@ -124,6 +124,18 @@ final class GPUConnectionState {
     fileprivate var gpuOwners: [UInt64: IPC.SwiftReceiverOwner] = [:]
     #endif
 
+    #if HAVE_AUDIT_TOKEN
+    // The audit token of the application presenting each of the connection's pages, by page identifier.
+    fileprivate var presentingApplicationAuditTokens: [UInt64: WebKit.CoreIPCAuditToken] = [:]
+    #if WTF_PLATFORM_IOS_FAMILY
+    fileprivate var presentingApplicationAuditTokenList: [audit_token_t] = []
+    #endif
+    #endif
+    #if ENABLE_MEDIA_STREAM
+    // The origin that the capture attribution names, opaque until the UI process sets one.
+    fileprivate var captureOrigin = WebCore.SecurityOriginData.createOpaque()
+    #endif
+
     #if ENABLE_GPU_PROCESS_CORE_SWIFT
     // The Now Playing info of the connection's pages, by page identifier.
     fileprivate var nowPlayingInfos: [UInt64: WebCore.NowPlayingInfo] = [:]
@@ -356,6 +368,13 @@ final class GPUConnectionState {
         #if WTF_PLATFORM_IOS_FAMILY
         setMonitorsWirelessRoutes(false)
         #endif
+    }
+}
+
+extension GPUConnectionState: CustomReflectable {
+    // FIXME: Drop this when a mirror of a main-actor state no longer copies fields the main thread mutates.
+    nonisolated var customMirror: Mirror {
+        Mirror(self, children: [:])
     }
 }
 
@@ -616,6 +635,96 @@ extension WebKit.GPUConnectionToWebProcess {
     }
 
     @MainActor
+    func createRenderingBackend(
+        connection: IPC.Connection,
+        renderingBackendIdentifier: IPCTypes.RemoteRenderingBackendIdentifier,
+        connectionHandle: CxxDecodedArguments.GPUConnectionToWebProcess.CreateRenderingBackendConnectionHandle
+    ) throws(InvalidMessage) {
+        let identifier = renderingBackendIdentifier.rawValue
+        let isNew = state.renderingBackends[identifier] == nil
+        let created = createRenderingBackendForHandle(identifier, connectionHandle, isNew)
+        try messageCheck("Message check failed: streamConnection") { created }
+        try messageCheck("Message check failed: false") { isNew }
+    }
+
+    #if ENABLE_WEBGL
+    @MainActor
+    func createGraphicsContextGL(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteGraphicsContextGLIdentifier,
+        attributes attributesArgument: CxxDecodedArguments.GPUConnectionToWebProcess.CreateGraphicsContextGLAttributes,
+        renderingBackendIdentifier: IPCTypes.RemoteRenderingBackendIdentifier,
+        serverConnection: CxxDecodedArguments.GPUConnectionToWebProcess.CreateGraphicsContextGLServerConnection
+    ) throws(InvalidMessage) {
+        let attributes = IPC.takeDecoded(attributesArgument)
+        let contextIdentifier = identifier.rawValue
+        let backendIdentifier = renderingBackendIdentifier.rawValue
+        guard shouldCreateGraphicsContextGL(contextIdentifier, attributes.supportWebGLDraftExtensions, backendIdentifier) else { return }
+        let created = createGraphicsContextGLForHandle(contextIdentifier, backendIdentifier, serverConnection, attributes)
+        try messageCheck("Message check failed: streamConnection") { created }
+    }
+    #endif
+
+    @MainActor
+    func createGPU(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteGPUIdentifier,
+        renderingBackendIdentifier: IPCTypes.RemoteRenderingBackendIdentifier,
+        serverConnection: CxxDecodedArguments.GPUConnectionToWebProcess.CreateGPUServerConnection
+    ) throws(InvalidMessage) {
+        #if ENABLE_GPU_PROCESS_WEBGPU_SWIFT
+        guard shouldCreateGPU(identifier.rawValue, renderingBackendIdentifier.rawValue) else { return }
+        let created = createGPUForHandle(identifier.rawValue, renderingBackendIdentifier.rawValue, serverConnection)
+        #else
+        guard state.renderingBackends[renderingBackendIdentifier.rawValue] != nil else { return }
+        let created = discardStreamConnectionOfHandle(serverConnection)
+        #endif
+        try messageCheck("Message check failed: streamConnection") { created }
+    }
+
+    @MainActor
+    func setMediaOverridesForTesting(
+        connection: IPC.Connection,
+        configuration overrides: IPCTypes.MediaOverridesForTesting
+    ) throws(InvalidMessage) {
+        guard sharedPreferencesForWebProcess().value?.allowTestOnlyIPC == true else {
+            try messageCheck(
+                "Message check failed: !overrides.systemHasAC && !overrides.systemHasBattery && !overrides.vp9HardwareDecoderDisabled && !overrides.vp9DecoderDisabled && !overrides.vp9ScreenSizeAndScale"
+            ) {
+                overrides.systemHasAC == nil && overrides.systemHasBattery == nil && overrides.vp9HardwareDecoderDisabled == nil
+                    && overrides.vp9DecoderDisabled == nil && overrides.vp9ScreenSizeAndScale == nil
+            }
+            #if WTF_PLATFORM_COCOA
+            #if ENABLE_VP9
+            WebCore.resetVP9TestingOverridesToDefaultValues()
+            #endif
+            WebCore.SystemBatteryStatusTestingOverrides.singleton().resetOverridesToDefaultValues()
+            #endif
+            return
+        }
+        #if ENABLE_VP9 && WTF_PLATFORM_COCOA
+        WebCore.setVP9TestingHardwareDecoderDisabled(.init(optional: overrides.vp9HardwareDecoderDisabled))
+        WebCore.setVP9TestingDecoderDisabled(.init(optional: overrides.vp9DecoderDisabled))
+        let screenSizeAndScale = overrides.vp9ScreenSizeAndScale.map {
+            WebCore.ScreenDataOverrides(width: $0.width, height: $0.height, scale: $0.scale)
+        }
+        WebCore.setVP9TestingScreenSizeAndScale(.init(optional: screenSizeAndScale))
+        #endif
+        #if WTF_PLATFORM_COCOA
+        let battery = WebCore.SystemBatteryStatusTestingOverrides.singleton()
+        battery.setHasAC(consuming: .init(optional: overrides.systemHasAC))
+        battery.setHasBattery(consuming: .init(optional: overrides.systemHasBattery))
+        #endif
+    }
+
+    #if ENABLE_IPC_TESTING_API
+    @MainActor
+    func takeInvalidMessageStringForTesting(connection: IPC.Connection) -> String {
+        IPCCoding.WTFString.swiftString(connection.takeErrorString()) ?? ""
+    }
+    #endif
+
+    @MainActor
     func configureLoggingChannel(
         connection: IPC.Connection,
         channelName: String?,
@@ -639,48 +748,27 @@ extension WebKit.GPUConnectionToWebProcess {
 }
 
 extension WebKit.GPUConnectionToWebProcess {
-    @cxx
-    @implementation
     @MainActor
-    func swiftHasRenderingBackend(_ identifier: UInt64) -> Bool {
-        state.renderingBackends[identifier] != nil
+    private func videoFrameSources() -> GPUVideoFrameSources {
+        #if WTF_PLATFORM_COCOA && ENABLE_VIDEO
+        let identity = webProcessIdentityValue()
+        return GPUVideoFrameSources(heap: videoFrameObjectHeap().frames, webProcessIdentity: Bool(fromCxx: identity) ? identity : nil)
+        #else
+        return GPUVideoFrameSources()
+        #endif
     }
 
-    #if WTF_PLATFORM_COCOA && ENABLE_VIDEO
     // Before the backend receives messages, which its renderers' video frames are read from the heap for.
-    @cxx
-    @implementation
-    @MainActor
-    func swiftAddRenderingBackend(
-        _ identifier: UInt64,
-        _ renderingBackend: WebKit.RemoteRenderingBackend,
-        _ videoFrameHeap: WebKit.RemoteVideoFrameObjectHeap,
-        _ webProcessIdentity: WebCore.ProcessIdentity,
-        _ hasWebProcessIdentity: Bool
-    ) {
-        precondition(state.renderingBackends[identifier] == nil, "The rendering backend has been added")
-        #if ENABLE_GPU_PROCESS_RENDERING_BACKEND_SWIFT
-        let videoFrameSources = GPUVideoFrameSources(
-            heap: videoFrameHeap.frames,
-            webProcessIdentity: hasWebProcessIdentity ? webProcessIdentity : nil
-        )
-        renderingBackend.initializeSwiftState(videoFrameSources: videoFrameSources)
-        #endif
-        state.renderingBackends[identifier] = renderingBackend
-    }
-    #else
-    // Before the backend receives messages.
     @cxx
     @implementation
     @MainActor
     func swiftAddRenderingBackend(_ identifier: UInt64, _ renderingBackend: WebKit.RemoteRenderingBackend) {
         precondition(state.renderingBackends[identifier] == nil, "The rendering backend has been added")
         #if ENABLE_GPU_PROCESS_RENDERING_BACKEND_SWIFT
-        renderingBackend.initializeSwiftState(videoFrameSources: GPUVideoFrameSources())
+        renderingBackend.initializeSwiftState(videoFrameSources: videoFrameSources())
         #endif
         state.renderingBackends[identifier] = renderingBackend
     }
-    #endif
 
     @cxx
     @implementation
@@ -728,25 +816,18 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
-    func swiftAddGPU(
-        _ identifier: UInt64,
-        _ renderingBackendIdentifier: UInt64,
-        _ owner: IPC.SwiftReceiverOwner,
-        _ webProcessResourceOwner: WTF.MachSendRight,
-        _ videoFrameHeap: WebKit.RemoteVideoFrameObjectHeap,
-        _ webProcessIdentity: WebCore.ProcessIdentity,
-        _ hasWebProcessIdentity: Bool
-    ) {
+    func swiftAddGPU(_ identifier: UInt64, _ renderingBackendIdentifier: UInt64, _ owner: IPC.SwiftReceiverOwner) {
         guard let renderingBackend = renderingBackendForGPU(identifier, renderingBackendIdentifier, owner) else {
             return
         }
+        let identity = webProcessIdentityValue()
         RemoteGPU.create(
             owner,
             renderingBackend,
             identifier,
-            webProcessResourceOwner,
-            videoFrameHeap.frames,
-            hasWebProcessIdentity ? webProcessIdentity : nil,
+            webProcessResourceOwnerValue(),
+            videoFrameObjectHeap().frames,
+            Bool(fromCxx: identity) ? identity : nil,
             WebKit.makeGPUConnectionToWebProcessWeakRef(self)
         )
         state.gpuOwners[identifier] = owner
@@ -755,16 +836,17 @@ extension WebKit.GPUConnectionToWebProcess {
     @cxx
     @implementation
     @MainActor
-    func swiftAddGPU(
-        _ identifier: UInt64,
-        _ renderingBackendIdentifier: UInt64,
-        _ owner: IPC.SwiftReceiverOwner,
-        _ webProcessResourceOwner: WTF.MachSendRight
-    ) {
+    func swiftAddGPU(_ identifier: UInt64, _ renderingBackendIdentifier: UInt64, _ owner: IPC.SwiftReceiverOwner) {
         guard let renderingBackend = renderingBackendForGPU(identifier, renderingBackendIdentifier, owner) else {
             return
         }
-        RemoteGPU.create(owner, renderingBackend, identifier, webProcessResourceOwner, WebKit.makeGPUConnectionToWebProcessWeakRef(self))
+        RemoteGPU.create(
+            owner,
+            renderingBackend,
+            identifier,
+            webProcessResourceOwnerValue(),
+            WebKit.makeGPUConnectionToWebProcessWeakRef(self)
+        )
         state.gpuOwners[identifier] = owner
     }
     #endif
@@ -858,29 +940,41 @@ extension WebKit.GPUConnectionToWebProcess {
     }
 
     // The bounds of the media element's hosted video layer: its media player's, else its renderer's.
-    @cxx
-    @implementation
     @MainActor
-    func swiftHostedVideoLayerBoundsForTesting(_ mediaElementIdentifier: WebCore.MediaPlayerClientIdentifier) -> WebKit.OptionalFloatRect {
-        let bounds = self[.PlayerManager].hostedVideoLayerBoundsForTesting(mediaElementIdentifier)
-        if bounds.value != nil {
-            return bounds
+    func hostedVideoLayerBoundsForTesting(
+        connection: IPC.Connection,
+        mediaElementIdentifier: IPCTypes.MediaPlayerClientIdentifier
+    ) -> IPCTypes.FloatRect? {
+        let identifier = WebCore.MediaPlayerClientIdentifier(mediaElementIdentifier.rawValue)
+        var bounds = self[.PlayerManager].hostedVideoLayerBoundsForTesting(identifier).value
+        if bounds == nil {
+            bounds = audioVideoRendererProxyManager?.hostedVideoLayerBoundsForTesting(identifier).value
         }
-        if let rendererManager = audioVideoRendererProxyManager {
-            return rendererManager.hostedVideoLayerBoundsForTesting(mediaElementIdentifier)
+        return bounds.map {
+            IPCTypes.FloatRect(location: .init(x: $0.x(), y: $0.y()), size: .init(width: $0.width(), height: $0.height()))
         }
-        return WebKit.OptionalFloatRect()
     }
     #endif
 
     #if ENABLE_VIDEO
     // Whether a media engine of the GPU process supports the type.
-    @cxx
-    @implementation
-    func swiftCanDecodeExtendedType(_ platformType: WebCore.PlatformMediaDecodingType, _ contentType: WebCore.ContentType) -> Bool {
+    @MainActor
+    func canDecodeExtendedType(
+        connection: IPC.Connection,
+        platformType: IPCTypes.PlatformMediaDecodingType,
+        contentType: IPCTypes.ContentType
+    ) -> Bool {
         var parameters = WebCore.MediaEngineSupportParameters()
-        parameters.platformType = platformType
-        parameters.type = contentType
+        parameters.platformType =
+            switch platformType {
+            case .fileOrHLS: .FileOrHLS
+            case .mediaSource: .MediaSource
+            case .mediaStream: .MediaStream
+            }
+        parameters.type = WebCore.ContentType(
+            contentType.raw.map { WTF.String($0) } ?? WTF.String(),
+            contentType.typeWasInferredFromExtension
+        )
         var selection = WebCore.MediaPlayerEngineSelection()
         selection.scope = .init(.Supports)
         return WebCore.MediaPlayer.supportsType(parameters, selection) != .IsNotSupported
@@ -1068,10 +1162,8 @@ extension WebKit.GPUConnectionToWebProcess {
     #endif
 
     #if ENABLE_WEBGL
-    @cxx
-    @implementation
     @MainActor
-    func swiftShouldCreateGraphicsContextGL(
+    private func shouldCreateGraphicsContextGL(
         _ identifier: UInt64,
         _ supportsDraftExtensions: Bool,
         _ renderingBackendIdentifier: UInt64
@@ -1095,10 +1187,8 @@ extension WebKit.GPUConnectionToWebProcess {
     #endif
 
     #if ENABLE_GPU_PROCESS_WEBGPU_SWIFT
-    @cxx
-    @implementation
     @MainActor
-    func swiftShouldCreateGPU(_ identifier: UInt64, _ renderingBackendIdentifier: UInt64) -> Bool {
+    private func shouldCreateGPU(_ identifier: UInt64, _ renderingBackendIdentifier: UInt64) -> Bool {
         do {
             try messageCheck { sharedPreferencesForWebProcess().value?.webGPUEnabled == true }
         } catch {
@@ -1256,12 +1346,62 @@ extension WebKit.GPUConnectionToWebProcess {
     #if HAVE_AUDIT_TOKEN
     @cxx
     @implementation
+    @MainActor
     func presentingApplicationPID(_ pageIdentifier: WebCore.PageIdentifier) -> Int32 {
-        if let auditToken = Optional(fromCxx: presentingApplicationAuditToken(pageIdentifier)) {
-            return WTF.pidFromAuditToken(auditToken)
+        if let token = state.presentingApplicationAuditTokens[pageIdentifier.toUInt64()] {
+            return WTF.pidFromAuditToken(token.auditToken())
+        }
+        if let parent = process.parentProcessConnection(), let parentToken = Optional(fromCxx: parent.getAuditToken()) {
+            return WTF.pidFromAuditToken(parentToken)
         }
         return 0
     }
+
+    @cxx
+    @implementation
+    @MainActor
+    func setPresentingApplicationAuditToken(_ pageIdentifier: WebCore.PageIdentifier, _ auditToken: WebKit.OptionalCoreIPCAuditToken) {
+        state.presentingApplicationAuditTokens[pageIdentifier.toUInt64()] = Optional(fromCxx: auditToken)
+        #if WTF_PLATFORM_IOS_FAMILY
+        state.presentingApplicationAuditTokenList = state.presentingApplicationAuditTokens.values.map { $0.auditToken() }
+        #endif
+    }
+
+    #if WTF_PLATFORM_IOS_FAMILY
+    @cxx
+    @implementation
+    @MainActor
+    func hasPresentingApplicationAuditToken(_ pageIdentifier: WebCore.PageIdentifier) -> Bool {
+        state.presentingApplicationAuditTokens[pageIdentifier.toUInt64()] != nil
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func firstPresentingApplicationPID() -> Int32 {
+        let tokens = state.presentingApplicationAuditTokenList
+        guard let first = tokens.first else {
+            return 0
+        }
+        let pid = WTF.pidFromAuditToken(first)
+        assert(tokens.allSatisfy { WTF.pidFromAuditToken($0) == pid }, "The pages of a web process have different presenting applications")
+        return pid
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func presentingApplicationAuditTokenCount() -> Int {
+        state.presentingApplicationAuditTokenList.count
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func presentingApplicationAuditTokenAt(_ index: Int) -> audit_token_t {
+        state.presentingApplicationAuditTokenList[index]
+    }
+    #endif
     #endif
 
     @cxx
@@ -1305,7 +1445,18 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func updateCaptureOrigin(_ originData: WebCore.SecurityOriginData) {
-        m_captureOrigin = originData.securityOrigin()
+        state.captureOrigin = originData
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func setCaptureAttributionString() -> Bool {
+        #if WTF_PLATFORM_COCOA
+        process.setCaptureAttributionString(state.captureOrigin)
+        #else
+        false
+        #endif
     }
     #endif
 

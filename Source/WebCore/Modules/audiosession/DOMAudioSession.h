@@ -32,23 +32,27 @@
 #include <WebCore/ContextDestructionObserver.h>
 #include <WebCore/EventTarget.h>
 #include <WebCore/EventTargetInterfaces.h>
+#include <WebCore/ExceptionOr.h>
 #include <wtf/RefCounted.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
 
-template<typename> class ExceptionOr;
+class Document;
 
 enum class DOMAudioSessionType : uint8_t { Auto, Playback, Transient, TransientSolo, Ambient, PlayAndRecord };
 enum class DOMAudioSessionState : uint8_t { Inactive, Active, Interrupted };
 
-class DOMAudioSession final : public RefCounted<DOMAudioSession>, public ActiveDOMObject, public EventTarget, public AudioSessionInterruptionObserver {
+// FIXME: Remove this when Swift can name a C++ template specialization without a using declaration.
+using DOMAudioSessionExceptionOrVoid = ExceptionOr<void>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/DOMAudioSession.swift") DOMAudioSession final : public RefCounted<DOMAudioSession>, public ActiveDOMObject, public EventTarget, public AudioSessionInterruptionObserver {
     WTF_MAKE_TZONE_ALLOCATED(DOMAudioSession);
 public:
     USING_CAN_MAKE_WEAKPTR(EventTarget);
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     static Ref<DOMAudioSession> create(ScriptExecutionContext*);
     ~DOMAudioSession();
@@ -56,7 +60,7 @@ public:
     using Type = DOMAudioSessionType;
     using State = DOMAudioSessionState;
 
-    ExceptionOr<void> setType(Type);
+    DOMAudioSessionExceptionOrVoid setType(Type);
     Type type() const;
 
     // Applies the category override a type implies to this process's audio session. Called when the
@@ -85,8 +89,14 @@ private:
     void endAudioSessionInterruption(AudioSession::MayResume) final;
     void audioSessionActiveStateChanged() final;
 
-    void scheduleStateChangeEvent();
-    State currentState() const;
+    // FIXME: Downcast in Swift when Swift can downcast a reference-counted C++ class.
+    Document* document() const;
+
+    // FIXME: Queue the task from Swift when a Swift closure can be a WebCore task.
+    void queueStateChangeTask(State);
+    void runQueuedStateChange(State);
+    // FIXME: Dispatch the event from Swift when Swift can pass a Ref<Event> to the event dispatch.
+    void dispatchStateChangeEvent();
 
     bool m_hasScheduleStateChangeEvent { false };
     mutable std::optional<State> m_state;

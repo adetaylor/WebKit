@@ -38,16 +38,18 @@
 #include <wtf/Observer.h>
 #include <wtf/OptionSet.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
 class AudioTrack;
+class HTMLVideoElement;
 class MediaSession;
 class TextTrack;
 
-class PlaybackSessionModelMediaElement final
+class SWIFT_PRIVATE_FILEID("WebCore/PlaybackSessionModelMediaElement.swift") PlaybackSessionModelMediaElement final
     : public PlaybackSessionModel
     , public EventListener
     , public HTMLMediaElementClient
@@ -164,7 +166,22 @@ private:
     void captionsEnabledChanged() final;
     void seekableRangesChanged() final;
 
-    void updateSeekableRanges();
+    // FIXME: Call the clients and compare m_lastSeekableRanges from Swift directly when PlaybackSessionModelClient is imported into Swift and a std::optional can be borrowed without unsafe.
+    bool hasClients() const { return !m_clients.isEmpty(); }
+    bool isLastSeekableRanges(const PlatformTimeRanges& ranges) const { return m_lastSeekableRanges && *m_lastSeekableRanges == ranges; }
+    void notifyWirelessVideoPlaybackDisabledChanged(bool disabled)
+    {
+        for (auto& client : m_clients)
+            client->wirelessVideoPlaybackDisabledChanged(disabled);
+    }
+    void notifySeekableRangesChanged(const PlatformTimeRanges& ranges, double lastModifiedTime, double liveUpdateInterval)
+    {
+        for (auto& client : m_clients)
+            client->seekableRangesChanged(ranges, lastModifiedTime, liveUpdateInterval);
+    }
+
+    // FIXME: Downcast in Swift when Swift can downcast a reference-counted C++ class.
+    HTMLVideoElement* videoElement() const;
 
 #if !RELEASE_LOG_DISABLED
     uint64_t logIdentifier() const final;

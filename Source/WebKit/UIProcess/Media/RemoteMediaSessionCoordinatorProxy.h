@@ -82,10 +82,10 @@ private:
     void trackIdentifierChanged(const String&);
 
     // MediaSessionCoordinatorClient
-    void seekSessionToTime(double, CompletionHandler<void(bool)>&&) final;
-    void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&&) final;
-    void pauseSession(CompletionHandler<void(bool)>&&) final;
-    void setSessionTrack(const String&, CompletionHandler<void(bool)>&&) final;
+    void seekSessionToTime(double, WebCore::MediaSessionCoordinatorBoolHandlerArgument) final;
+    void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, WebCore::MediaSessionCoordinatorBoolHandlerArgument) final;
+    void pauseSession(WebCore::MediaSessionCoordinatorBoolHandlerArgument) final;
+    void setSessionTrack(String, WebCore::MediaSessionCoordinatorBoolHandlerArgument) final;
     void coordinatorStateChanged(WebCore::MediaSessionCoordinatorState) final;
 
 
