@@ -28,7 +28,7 @@ namespace WebCore {
 
 class SVGPathStringViewSource final : public SVGPathSource {
 public:
-    explicit SVGPathStringViewSource(StringView);
+    WEBCORE_EXPORT explicit SVGPathStringViewSource(StringView);
 
 private:
     bool hasMoreData() const final;

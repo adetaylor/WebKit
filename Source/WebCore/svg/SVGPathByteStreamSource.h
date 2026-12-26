@@ -29,7 +29,7 @@ namespace WebCore {
 
 class SVGPathByteStreamSource final : public SVGPathSource {
 public:
-    explicit SVGPathByteStreamSource(const SVGPathByteStream&);
+    WEBCORE_EXPORT explicit SVGPathByteStreamSource(const SVGPathByteStream&);
 
 private:
     bool hasMoreData() const final;

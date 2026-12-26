@@ -30,7 +30,7 @@ class Path;
 class SVGPathByteStream;
 
 // Path -> String
-String buildStringFromPath(const Path&);
+WEBCORE_EXPORT String buildStringFromPath(const Path&);
 
 // String/SVGPathByteStream -> Path
 WEBCORE_EXPORT Path buildPathFromString(StringView);
@@ -45,7 +45,7 @@ WEBCORE_EXPORT bool buildStringFromByteStream(const SVGPathByteStream&, String&,
 WEBCORE_EXPORT bool canBlendSVGPathByteStreams(const SVGPathByteStream& from, const SVGPathByteStream& to);
 
 WEBCORE_EXPORT bool buildAnimatedSVGPathByteStream(const SVGPathByteStream& from, const SVGPathByteStream& to, SVGPathByteStream& result, float progress);
-bool addToSVGPathByteStream(SVGPathByteStream& streamToAppendTo, const SVGPathByteStream& from, unsigned repeatCount = 1);
+WEBCORE_EXPORT bool addToSVGPathByteStream(SVGPathByteStream& streamToAppendTo, const SVGPathByteStream& from, unsigned repeatCount = 1);
 
 WEBCORE_EXPORT unsigned getSVGPathSegAtLengthFromSVGPathByteStream(const SVGPathByteStream&, float length);
 WEBCORE_EXPORT float getTotalLengthOfSVGPathByteStream(const SVGPathByteStream&);
@@ -53,6 +53,6 @@ WEBCORE_EXPORT FloatPoint getPointAtLengthOfSVGPathByteStream(const SVGPathByteS
 
 // Convert an SVG path byte stream containing a mixed of relative/absolute draw commands into another byte stream
 // such that all draw commands are absolute. Returns nullptr if an error occurs.
-std::optional<SVGPathByteStream> convertSVGPathByteStreamToAbsoluteCoordinates(const SVGPathByteStream&);
+WEBCORE_EXPORT std::optional<SVGPathByteStream> convertSVGPathByteStreamToAbsoluteCoordinates(const SVGPathByteStream&);
 
 } // namespace WebCore

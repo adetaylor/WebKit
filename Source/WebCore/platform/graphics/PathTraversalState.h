@@ -42,10 +42,10 @@ public:
         SegmentAtLength,
     };
 
-    NODELETE PathTraversalState(Action, float desiredLength = 0);
+    NODELETE WEBCORE_EXPORT PathTraversalState(Action, float desiredLength = 0);
 
 public:
-    bool processPathElement(PathElement::Type, std::span<const FloatPoint>);
+    WEBCORE_EXPORT bool processPathElement(PathElement::Type, std::span<const FloatPoint>);
     bool processPathElement(const PathElement& element) { return processPathElement(element.type, element.points); }
 
     Action action() const { return m_action; }

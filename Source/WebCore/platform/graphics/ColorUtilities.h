@@ -42,8 +42,8 @@ template<ColorTypeWithComponentType<float> ColorType> constexpr UnresolvedColorT
 template<ColorTypeWithComponentType<float> ColorType> constexpr ResolvedColorType<ColorType> unpremultiplied(const ResolvedPremultiplied<ColorType>&);
 
 NODELETE WEBCORE_EXPORT ResolvedPremultiplied<SRGBA<uint8_t>> premultipliedFlooring(SRGBA<uint8_t>);
-NODELETE ResolvedPremultiplied<SRGBA<uint8_t>> premultipliedCeiling(SRGBA<uint8_t>);
-NODELETE ResolvedColorType<SRGBA<uint8_t>> unpremultiplied(ResolvedPremultiplied<SRGBA<uint8_t>>);
+NODELETE WEBCORE_EXPORT ResolvedPremultiplied<SRGBA<uint8_t>> premultipliedCeiling(SRGBA<uint8_t>);
+NODELETE WEBCORE_EXPORT ResolvedColorType<SRGBA<uint8_t>> unpremultiplied(ResolvedPremultiplied<SRGBA<uint8_t>>);
 
 uint8_t convertPrescaledSRGBAFloatToSRGBAByte(float);
 

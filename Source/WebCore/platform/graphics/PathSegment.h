@@ -64,11 +64,11 @@ public:
     Data&& data() && { return WTF::move(m_data); }
     bool closesSubpath() const { return std::holds_alternative<PathCloseSubpath>(m_data) || std::holds_alternative<PathClosedArc>(m_data); }
 
-    FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
-    std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
+    WEBCORE_EXPORT FloatPoint calculateEndPoint(const FloatPoint& currentPoint, FloatPoint& lastMoveToPoint) const;
+    WEBCORE_EXPORT std::optional<FloatPoint> tryGetEndPointWithoutContext() const;
     WEBCORE_EXPORT PathEndPoint calculatedEndPoint(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint) const;
 
-    FloatRect fastBoundingRect() const;
+    WEBCORE_EXPORT FloatRect fastBoundingRect() const;
     void extendFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
     void extendBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, FloatRect& boundingRect) const;
     WEBCORE_EXPORT FloatRect extendedFastBoundingRect(const FloatPoint& currentPoint, const FloatPoint& lastMoveToPoint, const FloatRect& boundingRect) const;

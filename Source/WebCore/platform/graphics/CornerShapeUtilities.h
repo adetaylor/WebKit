@@ -49,9 +49,9 @@ enum class ContourStart : bool { FirstCorner, TopEdge };
 enum class ContourResult : bool { Contour, Empty };
 
 // https://drafts.csswg.org/css-borders-4/#contour-path
-ContourResult borderContourPath(Path&, const RectCorners<CornerInput>&, const FloatRect* targetRect = nullptr, ContourStart = ContourStart::FirstCorner);
+WEBCORE_EXPORT ContourResult borderContourPath(Path&, const RectCorners<CornerInput>&, const FloatRect* targetRect = nullptr, ContourStart = ContourStart::FirstCorner);
 
 // https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii
-double oppositeCornerScaleFactor(CornerInputs);
+WEBCORE_EXPORT double oppositeCornerScaleFactor(CornerInputs);
 
 } // namespace WebCore
