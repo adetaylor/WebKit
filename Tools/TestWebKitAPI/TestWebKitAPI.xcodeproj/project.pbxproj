@@ -995,6 +995,7 @@
 				WebCore/FormControlsWebCoreTests.mm,
 				WebCore/FormDataBuilderBench.cpp,
 				WebCore/GradientColorStopsTests.cpp,
+				WebCore/GraphicsValuesBench.cpp,
 				WebCore/GridPosition.cpp,
 				WebCore/H264UtilitiesTests.cpp,
 				WebCore/HEVCCodecStringsTests.cpp,
