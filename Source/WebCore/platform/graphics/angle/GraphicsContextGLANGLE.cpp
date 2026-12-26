@@ -157,19 +157,6 @@ static UTF8CString copyIslandString(GCGLint length, const Copy& copy)
     return UTF8CString { byteCast<char8_t>(buffer.span().first(std::min(copied, buffer.size()))) };
 }
 
-// A log or source whose length, with its NUL terminator, is maxLength, or nothing if the context isn't current.
-template<typename Get>
-static UTF8CString copyIslandLog(GCGLint maxLength, const Get& get)
-{
-    if (maxLength < 0)
-        return { };
-    if (!maxLength)
-        return ""_s;
-    Vector<uint8_t, 64> buffer(static_cast<size_t>(maxLength));
-    GCGLsizei length = get(lend(buffer.mutableSpan()).view());
-    return UTF8CString { byteCast<char8_t>(buffer.span().first(std::clamp<size_t>(length, 0, buffer.size()))) };
-}
-
 void GLContextCallbacks::forceContextLost(uint64_t contextID)
 {
     if (auto* context = GraphicsContextGLANGLE::contextForCallback(contextID))
@@ -345,6 +332,21 @@ void GraphicsContextGLANGLE::forceContextLost()
     GraphicsContextGL::forceContextLost();
 }
 
+EnumSet<GCGLExtension> GraphicsContextGLANGLE::knownActiveExtensions() const
+{
+    return m_knownActiveExtensions;
+}
+
+EnumSet<GCGLExtension> GraphicsContextGLANGLE::requestableExtensions() const
+{
+    return m_requestableExtensions;
+}
+
+void GraphicsContextGLANGLE::setKnownActiveExtensionsFromRaw(uint64_t raw)
+{
+    m_knownActiveExtensions = EnumSet<GCGLExtension>::fromRaw(raw);
+}
+
 RefPtr<PixelBuffer> GraphicsContextGLANGLE::createPixelBufferForPaintResults()
 {
     auto alphaFormat = contextAttributes().premultipliedAlpha ? AlphaPremultiplication::Premultiplied : AlphaPremultiplication::Unpremultiplied;
@@ -404,41 +406,13 @@ static void flipPixelBufferRows(PixelBuffer& pixelBuffer)
     }
 }
 
-RefPtr<NativeImage> GraphicsContextGLANGLE::copyNativeImage(SurfaceBuffer source)
+RefPtr<NativeImage> nativeImageFromFlippedPixelBuffer(const RefPtr<PixelBuffer>& pixelBuffer)
 {
-    if (!makeContextCurrent())
-        return nullptr;
-    if (getInternalFramebufferSize().isEmpty())
-        return nullptr;
-    RefPtr<PixelBuffer> pixelBuffer;
-    if (source == SurfaceBuffer::DrawingBuffer)
-        pixelBuffer = readRenderingResults();
-    else
-        pixelBuffer = readCompositedResults();
     if (!pixelBuffer)
         return nullptr;
     // The first row of the read results is the bottom row of the image.
     flipPixelBufferRows(*pixelBuffer);
-    return NativeImage::create(pixelBuffer.releaseNonNull());
-}
-
-RefPtr<PixelBuffer> GraphicsContextGLANGLE::readRenderingResultsForPainting()
-{
-    if (!makeContextCurrent())
-        return nullptr;
-    if (getInternalFramebufferSize().isEmpty())
-        return nullptr;
-    return readRenderingResults();
-}
-
-EnumSet<GCGLExtension> GraphicsContextGLANGLE::knownActiveExtensions() const
-{
-    return m_knownActiveExtensions;
-}
-
-EnumSet<GCGLExtension> GraphicsContextGLANGLE::requestableExtensions() const
-{
-    return m_requestableExtensions;
+    return NativeImage::create(Ref { *pixelBuffer });
 }
 
 bool GraphicsContextGLANGLE::enableExtensionsImpl(std::initializer_list<ASCIILiteral> names)
@@ -543,18 +517,6 @@ void GraphicsContextGLANGLE::getIntegerv(GCGLenum pname, std::span<GCGLint> valu
 void GraphicsContextGLANGLE::getIntegeri_v(GCGLenum pname, GCGLuint index, std::span<GCGLint, 4> value NOESCAPE) // NOLINT
 {
     islandCalls().getIntegeri_v(pname, index, lend(std::span<GCGLint> { value }).view());
-}
-
-UTF8CString GraphicsContextGLANGLE::getProgramInfoLog(PlatformGLObject program)
-{
-    auto context = islandCalls();
-    return copyIslandLog(context.programInfoLogLength(program), [&](auto& view) { return context.getProgramInfoLog(program, view); });
-}
-
-UTF8CString GraphicsContextGLANGLE::getShaderInfoLog(PlatformGLObject shader)
-{
-    auto context = islandCalls();
-    return copyIslandLog(context.shaderInfoLogLength(shader), [&](auto& view) { return context.getShaderInfoLog(shader, view); });
 }
 
 void GraphicsContextGLANGLE::getShaderPrecisionFormat(GCGLenum shaderType, GCGLenum precisionType, std::span<GCGLint, 2> range NOESCAPE, GCGLint* precision)
@@ -954,22 +916,9 @@ void GraphicsContextGLANGLE::multiDrawElementsInstancedANGLE(GCGLenum mode, GCGL
     islandCalls().multiDrawElementsInstancedANGLE(mode, lend(t.span<0>()).view(), lend(t.span<1>()).view(), lend(t.span<2>()).view(), type, t.bufSize);
 }
 
-bool GraphicsContextGLANGLE::enableExtension(GCGLExtension extension)
-{
-    bool result = islandCalls().enableExtension(std::to_underlying(extension));
-    m_knownActiveExtensions = EnumSet<GCGLExtension>::fromRaw(islandCalls().knownActiveExtensions());
-    return result;
-}
-
 void GraphicsContextGLANGLE::drawBuffersEXT(std::span<const GCGLenum> arg0 NOESCAPE)
 {
     islandCalls().drawBuffersEXT(lend(arg0).view());
-}
-
-UTF8CString GraphicsContextGLANGLE::getTranslatedShaderSourceANGLE(PlatformGLObject shader)
-{
-    auto context = islandCalls();
-    return copyIslandLog(context.translatedShaderSourceLength(shader), [&](auto& view) { return context.getTranslatedShaderSourceANGLE(shader, view); });
 }
 
 void GraphicsContextGLANGLE::multiDrawArraysInstancedBaseInstanceANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLint, const GCGLsizei, const GCGLsizei, const GCGLuint> firstsCountsInstanceCountsAndBaseInstances)

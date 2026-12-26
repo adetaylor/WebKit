@@ -219,6 +219,23 @@ private:
     std::span<const uint8_t> m_values;
 };
 
+// The bytes a C++ member lends to a Swift member to write, for one call (readPixels, getBufferSubData). Unlike the
+// views above it is move-only and its accessor is not const: Swift cannot take two MutableSpans of one lent view, so
+// it cannot write through two aliases of the same bytes.
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentMutableBytes {
+    explicit WebGLLentMutableBytes(std::span<uint8_t> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    WebGLLentMutableBytes(WebGLLentMutableBytes&&) = default;
+    WebGLLentMutableBytes(const WebGLLentMutableBytes&) = delete;
+
+    std::span<uint8_t> span() LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<uint8_t> m_values;
+};
+
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderingContextBase);
     friend class WebGLDefaultFramebuffer;
@@ -576,7 +593,7 @@ public:
     // currently latched into the context - without traversing all of
     // the latched objects to find the current one, which would be
     // prohibitively expensive.
-    NODELETE Lock& objectGraphLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_objectGraphLock);
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE WebGLObjectGraphLock& objectGraphLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_objectGraphLock);
 
     // Crashes unless held names this context's object graph lock. The extensions' Swift bodies, which own no
     // WebGLObject, call it on their context first.
@@ -639,20 +656,26 @@ protected:
     friend class ScopedWebGLRestoreTexture;
 
     // Returns false if the context is unusable, and must be lost.
-    bool initializeNewContext(Ref<GraphicsContextGL>);
-    virtual void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock());
-    virtual void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT bool initializeNewContext(Ref<GraphicsContextGL>);
+    // The four members that reset or tear down the context's state (the bound and default vertex array objects, the
+    // GraphicsContextGL) are not available to Swift: Swift's members that reach the bound vertex array object or the
+    // GraphicsContextGL rely on a context that is not lost having both.
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock());
     // Destroys m_defaultFramebuffer. Must be called while m_context is still the GraphicsContextGL
     // instance that the default framebuffer objects were created with.
-    void destroyDefaultFramebuffer();
-    virtual void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock());
+    SWIFT_UNAVAILABLE_IN_SWIFT void destroyDefaultFramebuffer();
+    SWIFT_UNAVAILABLE_IN_SWIFT virtual void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock());
 
     // ActiveDOMObject
     void stop() override;
     void suspend(ReasonForSuspension) override;
     void resume() override;
 
-    void destroyGraphicsContextGL();
+    SWIFT_UNAVAILABLE_IN_SWIFT void destroyGraphicsContextGL();
+    // Loses the context for good, as recycleContext does, and then destroys the GraphicsContextGL. It is the way
+    // Swift (stop) reaches destroyGraphicsContextGL, which only a lost context may have destroyed.
+    void loseAndDestroyGraphicsContextGL();
 
 public:
     // Public, not protected or private: Swift (ImportNonPublicCxxMembers) crashes serializing references to the
@@ -726,18 +749,28 @@ public:
 
 protected:
 
-    RefPtr<GraphicsContextGL> m_context;
-    Lock m_objectGraphLock;
+    // The four members below are not available to Swift, which could empty them (assign, set, move or releaseNonNull)
+    // and so leave a context that is not lost with no GraphicsContextGL, bound vertex array object or lost state, as the
+    // C++ that dereferences them without a check does not expect. Swift reads them through graphicsContextGL(),
+    // boundVertexArrayObject(), defaultVertexArrayObjectOrNull() and contextLostState().
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsContextGL> m_context;
+    WebGLObjectGraphLock m_objectGraphLock;
 
     EventLoopTimerHandle m_restoreTimer;
     GCGLErrorCodeSet m_errors;
 
     // List of bound VBO's. Used to maintain info about sizes for ARRAY_BUFFER and stored values for ELEMENT_ARRAY_BUFFER
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::ARRAY_BUFFER> m_boundArrayBuffer;
+    // Not available to Swift, like the graph state below: see arrayBufferBindingOrNull() and setArrayBufferBinding().
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::ARRAY_BUFFER> m_boundArrayBuffer;
 
-    std::unique_ptr<WebGLDefaultFramebuffer> m_defaultFramebuffer;
-    RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
-    WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<WebGLDefaultFramebuffer> m_defaultFramebuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
+
+    // Read-only views of the members above, for Swift.
+    WebGLVertexArrayObjectBase* boundVertexArrayObject() const { return m_boundVertexArrayObject.get(); }
+    WebGLVertexArrayObjectBase* defaultVertexArrayObjectOrNull() const { return m_defaultVertexArrayObject.get(); }
+    std::optional<ContextLostState> contextLostState() const { return m_contextLostState; }
 
     void setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase>);
     void setBoundVertexArrayObject(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, WebGLVertexArrayObjectBase* arrayObject)
@@ -746,6 +779,46 @@ protected:
         if (arrayObject)
             arrayObject->checkLinkableUnder(held);
         setBoundVertexArrayObject(held.locker(), RefPtr { arrayObject });
+    }
+
+    // Read-only views of the graph state below, and the setters that Swift changes it through, for Swift. A setter begins
+    // with checkObjectGraphLock(held) and checks that the object it stores can join the graph, as setBoundVertexArrayObject
+    // does. C++ keeps using the members directly. Only the state Swift writes has a setter.
+    SWIFT_UNAVAILABLE_IN_SWIFT void checkLinkableForGraph(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, const WebGLObject* object) const
+    {
+        checkObjectGraphLock(held);
+        if (object)
+            object->checkLinkableUnder(held);
+    }
+    WebGLBuffer* arrayBufferBindingOrNull() const { return m_boundArrayBuffer.get(); }
+    void setArrayBufferBinding(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundArrayBuffer = WTF::move(buffer);
+    }
+    RefPtr<WebGLProgram> currentProgramOrNull() const { return m_currentProgram; }
+    WebGLFramebuffer* framebufferBindingOrNull() const { return m_framebufferBinding.get(); }
+    WebGLRenderbuffer* renderbufferBindingOrNull() const { return m_renderbufferBinding.get(); }
+    size_t textureUnitCount() const { return m_textureUnits.size(); }
+    WebGLTexture* texture2DBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture2DBinding.get();
+    }
+    WebGLTexture* textureCubeMapBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].textureCubeMapBinding.get();
+    }
+    WebGLTexture* texture3DBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture3DBinding.get();
+    }
+    WebGLTexture* texture2DArrayBindingOnUnit(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_textureUnits.size());
+        return m_textureUnits[unit].texture2DArrayBinding.get();
     }
 
 public:
@@ -775,9 +848,12 @@ public:
 protected:
     Vector<VertexAttribValue> m_vertexAttribValue;
 
-    RefPtr<WebGLProgram> m_currentProgram;
-    WebGLBindingPoint<WebGLFramebuffer> m_framebufferBinding;
-    WebGLBindingPoint<WebGLRenderbuffer> m_renderbufferBinding;
+    // Graph state, which the collector reads under the object graph lock: not available to Swift, which could change it
+    // without the lock, or store an object of another context or a lost one. Swift reads it through the accessors
+    // after boundVertexArrayObject() above and changes it through the setters that take a WebGLObjectGraphLockHeld.
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLProgram> m_currentProgram;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLFramebuffer> m_framebufferBinding;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLRenderbuffer> m_renderbufferBinding;
 public:
     struct TextureUnitState {
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D> texture2DBinding;
@@ -786,7 +862,7 @@ public:
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D_ARRAY> texture2DArrayBinding;
     };
 protected:
-    Vector<TextureUnitState> m_textureUnits;
+    SWIFT_UNAVAILABLE_IN_SWIFT Vector<TextureUnitState> m_textureUnits;
     unsigned long m_activeTextureUnit;
 
     Vector<GCGLenum> m_compressedTextureFormats;
@@ -826,7 +902,7 @@ protected:
     bool m_unpackPremultiplyAlpha;
     GCGLenum m_unpackColorspaceConversion;
 
-    std::optional<ContextLostState>  m_contextLostState;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::optional<ContextLostState> m_contextLostState;
     WebGLContextAttributes m_attributes; // "actual context parameters" in WebGL 1 spec.
     WebGLContextAttributes m_creationAttributes; // "context creation parameters" in WebGL 1 spec.
 
@@ -936,13 +1012,10 @@ protected:
 
     // Helpers for getParameter and other similar functions.
     bool getBooleanParameter(GCGLenum);
-    Vector<bool> getBooleanArrayParameter(GCGLenum);
     float getFloatParameter(GCGLenum);
     int getIntParameter(GCGLenum);
     unsigned getUnsignedIntParameter(GCGLenum);
     virtual long long getInt64Parameter(GCGLenum) = 0;
-    RefPtr<Float32Array> getWebGLFloatArrayParameter(GCGLenum);
-    RefPtr<Int32Array> getWebGLIntArrayParameter(GCGLenum);
 
     // Clear the backbuffer if it was composited since the last operation.
     // clearMask is set to the bitfield of any clear that would happen anyway at this time
@@ -1133,6 +1206,12 @@ protected:
     virtual bool isDefaultFramebufferBoundForRead() const { return !m_framebufferBinding; }
     // Validates a read of the default framebuffer, which must fail when its READ_BUFFER is NONE.
     bool validateDefaultFramebufferRead(ASCIILiteral functionName);
+    // The default framebuffer's attributes, which getParameter reports when no framebuffer is bound.
+    // FIXME: Remove these when Swift can reach a noncopyable C++ type through a std::unique_ptr.
+    GCGLint defaultFramebufferDepthBits() const;
+    GCGLint defaultFramebufferStencilBits() const;
+    GCGLsizei defaultFramebufferSampleCount() const;
+    bool defaultFramebufferDrawBufferIsNone() const;
 
     // Restore the GL framebuffer bindings to the state recorded by the WebGL layer
     // (used by ScopedWebGLRestoreFramebuffer on scope exit).
@@ -1239,6 +1318,7 @@ private:
     void vertexAttrib4fvBody(GCGLuint index, WebGLLentFloats data);
     void bufferDataBody(GCGLenum target, WebGLLentBytes data, GCGLenum usage);
     void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
+    void readPixelsBody(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, WEBGL_NOESCAPE_VIEW WebGLLentMutableBytes data);
     void scheduleTaskToDispatchContextLostEvent();
     // Helper for restoration after context lost.
     void maybeRestoreContextSoon(Seconds timeout = 0_s);

@@ -28,10 +28,15 @@
 #if ENABLE(WEBGL)
 
 #include <WebCore/GraphicsTypesGL.h>
+#include <wtf/Atomics.h>
 #include <wtf/Forward.h>
+#include <wtf/Lock.h>
+#include <wtf/Locker.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
+#include <wtf/ThreadSafetyAnalysis.h>
+#include <wtf/Threading.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebCore {
@@ -73,7 +78,9 @@ public:
     T* operator->() const { return m_object.get(); }
     T& operator*() const { return *m_object; }
     operator RefPtr<T>() const { return m_object; }
-    Ref<T> releaseNonNull() { return m_object.releaseNonNull(); }
+    // Empties the binding point, which Swift must not do: a context's bound vertex array object is never null while the
+    // context is live.
+    SWIFT_UNSAFE Ref<T> releaseNonNull() { return m_object.releaseNonNull(); }
 
 private:
     void didBind(T& object)
@@ -101,16 +108,89 @@ ALWAYS_INLINE RefPtr<T> protect(const WebCore::WebGLBindingPoint<T, target>& bin
 
 namespace WebCore {
 
+// The object graph lock of a WebGL context: a Lock that also records which thread holds it. Lock::isHeld says that some
+// thread holds the lock, and a destructor must tell the thread that holds it, whose chain of destructors it is in, from
+// another thread, such as the collector's marker in addMembersToOpaqueRoots, that it must wait for. The record is the
+// uid of the holder, written after the lock is taken and cleared before it is released, so a thread reads its own uid
+// only while it holds the lock. Only a Locker<WebGLObjectGraphLock>, below, takes it, so no holder goes unrecorded: that
+// Locker has no constructor that adopts a lock already taken or that takes none. Swift cannot name it, so it cannot take or
+// release the lock.
+class SWIFT_UNAVAILABLE_IN_SWIFT WTF_CAPABILITY_LOCK WebGLObjectGraphLock {
+    WTF_MAKE_NONCOPYABLE(WebGLObjectGraphLock);
+public:
+    WebGLObjectGraphLock() = default;
+
+    WTF_IGNORES_THREAD_SAFETY_ANALYSIS void lock() WTF_ACQUIRES_LOCK()
+    {
+        m_lock.lock();
+        m_owner.storeRelaxed(Thread::currentSingleton().uid());
+    }
+
+    WTF_IGNORES_THREAD_SAFETY_ANALYSIS void unlock() WTF_RELEASES_LOCK()
+    {
+        m_owner.storeRelaxed(0);
+        m_lock.unlock();
+    }
+
+    // True only if the calling thread holds the lock: one load and one compare. The uid of a thread is never 0 and never
+    // reused, and a thread clears its own record before it unlocks, so a thread that does not hold the lock never reads
+    // its own uid here.
+    bool isHeldByCurrentThread() const { return m_owner.loadRelaxed() == Thread::currentSingleton().uid(); }
+
+private:
+    Lock m_lock;
+    Atomic<uint32_t> m_owner { 0 };
+};
+
+} // namespace WebCore
+
+namespace WTF {
+
+// Holds a WebGLObjectGraphLock for its scope, the same as Locker does for a Lock: `Locker locker { objectGraphLock() };`.
+// The generic Locker<T> carries no thread safety annotations, so a Locker deduced for this lock would let the analysis
+// see no lock held; this specialization is the scoped capability that WTF_REQUIRES_LOCK and WTF_GUARDED_BY check. It
+// takes the lock in its one constructor and releases it in its destructor, and has no other: none that adopts a lock
+// that is held already or one that takes none (NoLockingNecessary), since the lock records its holder, and none that
+// takes a pointer.
+template<>
+class SWIFT_UNAVAILABLE_IN_SWIFT WTF_CAPABILITY_SCOPED_LOCK Locker<WebCore::WebGLObjectGraphLock> : public AbstractLocker {
+public:
+    explicit Locker(WebCore::WebGLObjectGraphLock& lock) WTF_ACQUIRES_LOCK(lock)
+        : m_lock(lock)
+    {
+        m_lock.lock();
+    }
+
+    ~Locker() WTF_RELEASES_LOCK()
+    {
+        m_lock.unlock();
+    }
+
+    Locker(const Locker&) = delete;
+    Locker& operator=(const Locker&) = delete;
+
+private:
+    WebCore::WebGLObjectGraphLock& m_lock;
+};
+
+} // namespace WTF
+
+namespace WebCore {
+
+using WebGLObjectGraphLocker = WTF::Locker<WebGLObjectGraphLock>;
+
 // States that the caller holds the object graph lock of a WebGL context, for one call into Swift. Only C++ that holds
 // an AbstractLocker can make one, and Swift cannot store it or let it outlive the call it was given to. It names the
 // lock it proves, so that an object can check that the lock is its own context's. The form without a lock is for an
 // object that has no context, which is in no context's graph: it names no lock, so only an object without a context
-// accepts it as its own, and it never names a context's lock.
+// accepts it as its own, and it never names a context's lock. The AbstractLocker is a WebGLObjectGraphLocker, that is a
+// Locker<WebGLObjectGraphLock>, or the one made in WebGLObject::runDestructor for a thread that holds the lock already.
 struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLObjectGraphLockHeld {
-    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLObjectGraphLockHeld(const AbstractLocker& locker, const Lock& lock)
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLObjectGraphLockHeld(const AbstractLocker& locker, const WebGLObjectGraphLock& lock)
         : m_locker(locker)
         , m_lock(&lock)
     {
+        ASSERT(lock.isHeldByCurrentThread());
     }
     SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLObjectGraphLockHeld(const AbstractLocker& locker)
         : m_locker(locker)
@@ -118,7 +198,7 @@ struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLObjectGraphLockHeld {
     }
 
     const AbstractLocker& locker() const LIFETIME_BOUND { return m_locker; }
-    SWIFT_UNAVAILABLE_IN_SWIFT const Lock& lock() const LIFETIME_BOUND
+    SWIFT_UNAVAILABLE_IN_SWIFT const WebGLObjectGraphLock& lock() const LIFETIME_BOUND
     {
         RELEASE_ASSERT(m_lock);
         return *m_lock;
@@ -126,7 +206,7 @@ struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLObjectGraphLockHeld {
 
 private:
     const AbstractLocker& m_locker;
-    const Lock* m_lock { nullptr };
+    const WebGLObjectGraphLock* m_lock { nullptr };
 };
 
 class SWIFT_PRIVATE_FILEID("WebCore/WebGLObject.swift") WebGLObject : public RefCounted<WebGLObject> {
@@ -173,7 +253,7 @@ public:
     // FIXME: Remove isSameObject when Swift can compare references to foreign reference types.
     bool isSameObject(const WebGLObject& other) const { return this == &other; }
 
-    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE Lock& objectGraphLockForContext();
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE WebGLObjectGraphLock& objectGraphLockForContext();
 
     bool hasActiveInspectorCanvasCallTracer() const;
 
@@ -183,6 +263,8 @@ protected:
     SWIFT_UNAVAILABLE_IN_SWIFT WebGLObjectGraphLockHeld lockHeld(const AbstractLocker&) const;
     WebGLObject() = default;
 
+    // Deletes the object under the context's object graph lock: takes it, unless the calling thread holds it already,
+    // as in a chain of destructors that began under it. When another thread holds it, waits for that thread.
     void runDestructor();
 
     // deleteObjectImpl should be only called once to delete the OpenGL resource.

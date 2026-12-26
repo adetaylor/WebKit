@@ -41,6 +41,7 @@ Ref<WebGLTexture> WebGLTexture::createLost()
 
 Ref<WebGLTexture> WebGLTexture::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createTexture();
     if (!object)
         return createLost();

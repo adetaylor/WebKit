@@ -40,13 +40,23 @@ namespace WebCore {
 
 class GLIslandCalls;
 
-// A UTF8CString made from bytes Swift lends for the call.
+// A UTF8CString made from bytes Swift lends for the call: empty for no bytes, never null.
 // FIXME: Move to Swift when UTF8CString can be built from a Span.
-inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE) { return UTF8CString::fromUTF8(byteCast<char>(bytes)); }
+inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE)
+{
+    if (bytes.empty())
+        return ""_s;
+    return UTF8CString::fromUTF8(byteCast<char>(bytes));
+}
 
 // The result of maxViewportDims() and maxDrawingBufferSize(), named for their Swift implementations.
 // FIXME: Remove GCGLIntPair when WebKit's Swift can name std::array<GCGLint, 2> as a return type without a using declaration.
 using GCGLIntPair = std::array<GCGLint, 2>;
+
+// The image of the pixel buffer GL read, whose first row is the bottom row of the image: the buffer is flipped in place.
+// Null for a null buffer. For copyNativeImage in GraphicsContextGLANGLE.swift.
+// FIXME: Move to Swift when Swift can flip a PixelBuffer's rows and make a NativeImage of it.
+RefPtrNativeImage nativeImageFromFlippedPixelBuffer(const RefPtrPixelBuffer&);
 
 // Base class for GraphicsContextGL contexts that use ANGLE. Its GL logic is the WebGL island's (WebCoreWebGL); the members
 // that only call it are in GraphicsContextGLANGLE.swift.
@@ -366,9 +376,9 @@ public:
     void deleteTexture(PlatformGLObject) final;
     void simulateEventForTesting(SimulatedEventForTesting) override;
 
-    RefPtr<PixelBuffer> readRenderingResultsForPainting();
+    RefPtrPixelBuffer readRenderingResultsForPainting();
 
-    RefPtr<NativeImage> copyNativeImage(SurfaceBuffer) override;
+    RefPtrNativeImage copyNativeImage(SurfaceBuffer) override;
 
     // Returns the span of valid data read on success.
     bool getBufferSubDataWithStatus(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data);
@@ -406,16 +416,21 @@ protected:
 
     void forceContextLost() final;
 
+    // A Swift body of this class cannot name GraphicsContextGL's protected extension sets: the compiler reports them
+    // private. So this assigns the known active one from its raw bits.
+    // FIXME: Remove when a Swift body of a subclass can reach its C++ base class's protected fields.
+    void setKnownActiveExtensionsFromRaw(uint64_t);
+
     // Did the most recent drawing operation leave the GPU in an acceptable state?
     void checkGPUStatus();
     // Called when WebCoreWebGL makes the context current on a thread where another one was.
     virtual void platformDidMakeCurrent();
 
-    RefPtr<PixelBuffer> readRenderingResults();
-    virtual RefPtr<PixelBuffer> readCompositedResults() = 0;
-    RefPtr<PixelBuffer> readPixelsForPaintResults();
+    RefPtrPixelBuffer readRenderingResults();
+    virtual RefPtrPixelBuffer readCompositedResults() = 0;
+    RefPtrPixelBuffer readPixelsForPaintResults();
     // A pixel buffer of the drawing buffer's size and format, for the paint results to be read into.
-    RefPtr<PixelBuffer> createPixelBufferForPaintResults();
+    RefPtrPixelBuffer createPixelBufferForPaintResults();
 
     void LEGACY_NODELETE prepareTexture();
     virtual bool reshapeDrawingBuffer() = 0;

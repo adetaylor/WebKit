@@ -75,6 +75,13 @@ class ImageBuffer;
 class NativeImage;
 class PixelBuffer;
 
+// The optional references that GraphicsContextGL members return and that Swift implements. Swift cannot spell a C++
+// class template instantiation, and clang rejects SWIFT_RETURNS_RETAINED on a RefPtr return. Other headers declare
+// the same aliases; the redeclarations are identical.
+// FIXME: (rdar://170854276) Remove when Swift can spell a C++ class template instantiation.
+using RefPtrNativeImage = RefPtr<NativeImage>;
+using RefPtrPixelBuffer = RefPtr<PixelBuffer>;
+
 #if ENABLE(VIDEO)
 class MediaPlayer;
 class VideoFrame;
@@ -1706,7 +1713,7 @@ public:
     virtual void prepareForDisplay() = 0;
 
     using SurfaceBuffer = GraphicsContextGLSurfaceBuffer;
-    virtual RefPtr<NativeImage> copyNativeImage(SurfaceBuffer) = 0;
+    virtual RefPtrNativeImage copyNativeImage(SurfaceBuffer) = 0;
 #if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
     virtual RefPtr<VideoFrame> surfaceBufferToVideoFrame(SurfaceBuffer) = 0;
 #endif
@@ -1718,7 +1725,7 @@ public:
     // Like glCopyTextureCHROMIUM with the video frame as the source texture.
     // Returns false if the copy is not possible, in which case the texture is not modified.
     virtual bool copyTextureFromVideoFrame(VideoFrame&, PlatformGLObject texture, GCGLenum target, GCGLint level, GCGLenum internalFormat, GCGLenum type, bool unpackFlipY, bool unpackPremultiplyAlpha) = 0;
-    WEBCORE_EXPORT virtual RefPtr<NativeImage> videoFrameToNativeImage(VideoFrame&);
+    WEBCORE_EXPORT virtual RefPtrNativeImage videoFrameToNativeImage(VideoFrame&);
 
     // Test-only. The outcome of the last copyTextureFromVideoFrame() call. Recorded for every call, not
     // only in tests: the cost is a store, and tests read the record of default path uploads too.

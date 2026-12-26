@@ -62,6 +62,7 @@ Ref<WebGLProgram> WebGLProgram::createLost(WebGLRenderingContextBase& context)
 
 Ref<WebGLProgram> WebGLProgram::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createProgram();
     if (!object)
         return createLost(context);

@@ -42,17 +42,25 @@ class WebGLSync;
 class WebGLTransformFeedback;
 class WebGLVertexArrayObject;
 
-// FIXME: Remove once Swift can name a Vector of GL enums without an alias.
+// FIXME: Remove once Swift can name a Vector of GL enums, strings or bools without an alias.
 using WebGL2RenderingContextEnumVector = Vector<GCGLenum>;
 using WebGL2RenderingContextStringVector = Vector<String>;
 using WebGL2RenderingContextUTF8CStringVector = Vector<UTF8CString>;
+using WebGL2RenderingContextBoolVector = Vector<bool>;
 // FIXME: Remove once Swift can specialize Ref and RefPtr without an alias.
 using RefWebGLQuery = Ref<WebGLQuery>;
 using RefWebGLSampler = Ref<WebGLSampler>;
 using RefWebGLTransformFeedback = Ref<WebGLTransformFeedback>;
 using RefWebGLVertexArrayObject = Ref<WebGLVertexArrayObject>;
+using RefPtrWebGLActiveInfo = RefPtr<WebGLActiveInfo>;
 // FIXME: Remove once Swift can construct a std::optional without an alias.
 using WebGL2RenderingContextOptionalIntRect = std::optional<IntRect>;
+using WebGL2RenderingContextOptionalEnumVector = std::optional<Vector<GCGLenum>>;
+// A program's uniform indices, which WebGLProgram fills on first use. Swift imports the accessor as unsafe, since it
+// returns a reference into the program's map, so these two call it and return a value.
+// FIXME: Remove these when WebGLProgram has an accessor Swift imports as safe.
+inline void webGLLoadUniformIndices(WebGLProgram& program) { program.uniformIndices(); }
+inline GCGLuint webGLUniformIndex(WebGLProgram& program, const String& name) { return program.uniformIndices().getOptional(name).value_or(GraphicsContextGL::INVALID_INDEX); }
 
 class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGL2RenderingContext final : public WebGLRenderingContextBase {
     WTF_MAKE_TZONE_ALLOCATED(WebGL2RenderingContext);
@@ -307,16 +315,16 @@ private:
     void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
     bool isClientDataUploadAllowed(ASCIILiteral functionName);
     bool isClientData3DUploadAllowed(ASCIILiteral functionName, bool hasData);
-    void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     RefPtr<ArrayBufferView> arrayBufferViewSliceFactory(ASCIILiteral functionName, const ArrayBufferView& data, size_t startByte, size_t numElements);
     RefPtr<ArrayBufferView> sliceArrayBufferView(ASCIILiteral functionName, const ArrayBufferView& data, uint64_t srcOffset, GCGLuint length);
 
     long long getInt64Parameter(GCGLenum) final;
-    Vector<bool> getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index);
+    WebGL2RenderingContextBoolVector getIndexedBooleanArrayParameter(GCGLenum pname, GCGLuint index);
 
-    void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
-    void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     bool validateBufferTarget(ASCIILiteral functionName, GCGLenum target) final;
     bool validateBufferTargetCompatibility(ASCIILiteral, GCGLenum, WebGLBuffer&);
     RefPtr<WebGLBuffer> validateBufferDataParameters(ASCIILiteral functionName, GCGLenum target, GCGLenum usage) final;
@@ -372,21 +380,112 @@ private:
     void markBuffersClearOnDefaultFramebuffer(GCGLbitfield);
     bool readBufferIsNoneOnDefaultFramebuffer() const;
 
-    WebGLBindingPoint<WebGLFramebuffer> m_readFramebufferBinding;
-    WebGLBindingPoint<WebGLTransformFeedback> m_boundTransformFeedback;
-    RefPtr<WebGLTransformFeedback> m_defaultTransformFeedback;
+    // Graph state, which the collector reads under the object graph lock: not available to Swift, which could change it
+    // without the lock, or store an object of another context or a lost one. Swift reads it through the accessors below
+    // and changes it through the setters that take a WebGLObjectGraphLockHeld. C++ keeps using the members directly.
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLFramebuffer> m_readFramebufferBinding;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLTransformFeedback> m_boundTransformFeedback;
+    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<WebGLTransformFeedback> m_defaultTransformFeedback;
 
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::COPY_READ_BUFFER> m_boundCopyReadBuffer;
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::COPY_WRITE_BUFFER> m_boundCopyWriteBuffer;
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::PIXEL_PACK_BUFFER> m_boundPixelPackBuffer;
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::PIXEL_UNPACK_BUFFER> m_boundPixelUnpackBuffer;
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::TRANSFORM_FEEDBACK_BUFFER> m_boundTransformFeedbackBuffer;
-    WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::UNIFORM_BUFFER> m_boundUniformBuffer;
-    Vector<WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::UNIFORM_BUFFER>> m_boundIndexedUniformBuffers;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::COPY_READ_BUFFER> m_boundCopyReadBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::COPY_WRITE_BUFFER> m_boundCopyWriteBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::PIXEL_PACK_BUFFER> m_boundPixelPackBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::PIXEL_UNPACK_BUFFER> m_boundPixelUnpackBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::TRANSFORM_FEEDBACK_BUFFER> m_boundTransformFeedbackBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::UNIFORM_BUFFER> m_boundUniformBuffer;
+    SWIFT_UNAVAILABLE_IN_SWIFT Vector<WebGLBindingPoint<WebGLBuffer, GraphicsContextGL::UNIFORM_BUFFER>> m_boundIndexedUniformBuffers;
 
-    std::array<RefPtr<WebGLQuery>, ActiveQueryKey::NumKeys> m_activeQueries;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::array<RefPtr<WebGLQuery>, ActiveQueryKey::NumKeys> m_activeQueries;
 
-    Vector<RefPtr<WebGLSampler>> m_boundSamplers;
+    SWIFT_UNAVAILABLE_IN_SWIFT Vector<RefPtr<WebGLSampler>> m_boundSamplers;
+
+    WebGLFramebuffer* readFramebufferBindingOrNull() const { return m_readFramebufferBinding.get(); }
+    void setReadFramebufferBinding(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLFramebuffer> framebuffer)
+    {
+        checkLinkableForGraph(held, framebuffer.get());
+        m_readFramebufferBinding = WTF::move(framebuffer);
+    }
+    WebGLTransformFeedback* boundTransformFeedbackOrNull() const { return m_boundTransformFeedback.get(); }
+    void setBoundTransformFeedback(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLTransformFeedback> feedback)
+    {
+        checkLinkableForGraph(held, feedback.get());
+        m_boundTransformFeedback = WTF::move(feedback);
+    }
+    WebGLTransformFeedback* defaultTransformFeedbackOrNull() const { return m_defaultTransformFeedback.get(); }
+
+    WebGLBuffer* boundCopyReadBufferOrNull() const { return m_boundCopyReadBuffer.get(); }
+    void setBoundCopyReadBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundCopyReadBuffer = WTF::move(buffer);
+    }
+    WebGLBuffer* boundCopyWriteBufferOrNull() const { return m_boundCopyWriteBuffer.get(); }
+    void setBoundCopyWriteBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundCopyWriteBuffer = WTF::move(buffer);
+    }
+    WebGLBuffer* boundPixelPackBufferOrNull() const { return m_boundPixelPackBuffer.get(); }
+    void setBoundPixelPackBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundPixelPackBuffer = WTF::move(buffer);
+    }
+    WebGLBuffer* boundPixelUnpackBufferOrNull() const { return m_boundPixelUnpackBuffer.get(); }
+    void setBoundPixelUnpackBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundPixelUnpackBuffer = WTF::move(buffer);
+    }
+    WebGLBuffer* boundTransformFeedbackBufferOrNull() const { return m_boundTransformFeedbackBuffer.get(); }
+    void setBoundTransformFeedbackBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundTransformFeedbackBuffer = WTF::move(buffer);
+    }
+    WebGLBuffer* boundUniformBufferOrNull() const { return m_boundUniformBuffer.get(); }
+    void setBoundUniformBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        m_boundUniformBuffer = WTF::move(buffer);
+    }
+    size_t boundIndexedUniformBufferCount() const { return m_boundIndexedUniformBuffers.size(); }
+    WebGLBuffer* boundIndexedUniformBufferOrNull(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_boundIndexedUniformBuffers.size());
+        return m_boundIndexedUniformBuffers[index].get();
+    }
+    void setBoundIndexedUniformBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, size_t index, RefPtr<WebGLBuffer> buffer)
+    {
+        checkLinkableForGraph(held, buffer.get());
+        RELEASE_ASSERT(index < m_boundIndexedUniformBuffers.size());
+        m_boundIndexedUniformBuffers[index] = WTF::move(buffer);
+    }
+
+    WebGLQuery* activeQueryOrNull(size_t key) const
+    {
+        RELEASE_ASSERT(key < m_activeQueries.size());
+        return m_activeQueries[key].get();
+    }
+    void setActiveQuery(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, size_t key, RefPtr<WebGLQuery> query)
+    {
+        checkLinkableForGraph(held, query.get());
+        RELEASE_ASSERT(key < m_activeQueries.size());
+        m_activeQueries[key] = WTF::move(query);
+    }
+
+    size_t boundSamplerCount() const { return m_boundSamplers.size(); }
+    WebGLSampler* boundSamplerOrNull(size_t unit) const
+    {
+        RELEASE_ASSERT(unit < m_boundSamplers.size());
+        return m_boundSamplers[unit].get();
+    }
+    void setBoundSampler(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, size_t unit, RefPtr<WebGLSampler> sampler)
+    {
+        checkLinkableForGraph(held, sampler.get());
+        RELEASE_ASSERT(unit < m_boundSamplers.size());
+        m_boundSamplers[unit] = WTF::move(sampler);
+    }
 
     GCGLint m_uniformBufferOffsetAlignment { 0 };
     GCGLuint m_maxTransformFeedbackSeparateAttribs { 0 };

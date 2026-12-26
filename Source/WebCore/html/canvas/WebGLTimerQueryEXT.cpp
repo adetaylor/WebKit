@@ -39,6 +39,7 @@ Ref<WebGLTimerQueryEXT> WebGLTimerQueryEXT::createLost()
 
 Ref<WebGLTimerQueryEXT> WebGLTimerQueryEXT::create(WebGLRenderingContextBase& context)
 {
+    RELEASE_ASSERT(context.graphicsContextGL());
     auto object = protect(context.graphicsContextGL())->createQueryEXT();
     if (!object)
         return createLost();

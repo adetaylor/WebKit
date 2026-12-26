@@ -266,7 +266,7 @@ void WebGLRenderingContext::addMembersToOpaqueRoots(JSC::AbstractSlotVisitor& vi
 {
     WebGLRenderingContextBase::addMembersToOpaqueRoots(visitor);
 
-    Locker locker { objectGraphLock() };
+    WebGLObjectGraphLocker locker { objectGraphLock() };
     SUPPRESS_UNCHECKED_LOCAL addWebCoreOpaqueRoot(visitor, m_activeQuery.get());
 }
 

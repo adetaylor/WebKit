@@ -57,12 +57,22 @@ public:
 protected:
     friend class EXTDisjointTimerQuery;
 
-    WebGLBindingPoint<WebGLTimerQueryEXT, GraphicsContextGL::TIME_ELAPSED_EXT> m_activeQuery;
+    // Graph state, which the collector reads under the object graph lock: not available to Swift, which could change it
+    // without the lock, or store an object of another context or a lost one. Swift reads it through activeTimerQueryOrNull()
+    // and changes it through setActiveTimerQuery(). C++ keeps using the member directly.
+    SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLTimerQueryEXT, GraphicsContextGL::TIME_ELAPSED_EXT> m_activeQuery;
+
+    WebGLTimerQueryEXT* activeTimerQueryOrNull() const { return m_activeQuery.get(); }
+    void setActiveTimerQuery(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLTimerQueryEXT> query)
+    {
+        checkLinkableForGraph(held, query.get());
+        m_activeQuery = WTF::move(query);
+    }
 
 private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
-    void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
-    void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     // EXTDisjointTimerQuery's bodies, which reach m_activeQuery. Each that takes a WebGLObjectGraphLockHeld begins
     // with checkObjectGraphLock(held) in Swift; EXTDisjointTimerQuery's C++ members take the lock and make held.
@@ -71,7 +81,6 @@ private:
     // Ends the active query and returns it, for the entry to make its result available from a microtask, or null
     // after an error.
     RefPtr<WebGLTimerQueryEXT> endQueryEXTBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target);
-    WebGLAny getQueryObjectEXTBody(WebGLTimerQueryEXT&, GCGLenum pname);
 };
 
 NODELETE WebCoreOpaqueRoot root(const WebGLExtension<WebGLRenderingContext>*);
