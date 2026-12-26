@@ -289,6 +289,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSMarkupTest.cpp
         Tests/WebCore/CSSOMBench.cpp
         Tests/WebCore/CDMClearKeyTests.cpp
+        Tests/WebCore/CGDrawBench.cpp
         Tests/WebCore/CSSParser.cpp
         Tests/WebCore/CSSParserFastPaths.cpp
         Tests/WebCore/CSSRulesBench.cpp
