@@ -96,12 +96,12 @@ public:
     WEBCORE_EXPORT const Vector<PathSegment>* segmentsIfExists() const;
     WEBCORE_EXPORT Vector<PathSegment> segments() const;
 
-    float length() const;
+    WEBCORE_EXPORT float length() const;
     bool isClosed() const;
     bool hasSubpaths() const;
     FloatPoint currentPoint() const;
-    PathTraversalState traversalStateAtLength(float length) const;
-    FloatPoint pointAtLength(float length) const;
+    WEBCORE_EXPORT PathTraversalState traversalStateAtLength(float length) const;
+    WEBCORE_EXPORT FloatPoint pointAtLength(float length) const;
 
     // Precomputes an arc-length table for O(log n) repeated point-at-length queries (e.g. SVG <textPath>).
     PathArcLengthMapper arcLengthMapper() const;

@@ -33,23 +33,23 @@ class SVGPathByteStream;
 String buildStringFromPath(const Path&);
 
 // String/SVGPathByteStream -> Path
-Path buildPathFromString(StringView);
-Path buildPathFromByteStream(const SVGPathByteStream&);
+WEBCORE_EXPORT Path buildPathFromString(StringView);
+WEBCORE_EXPORT Path buildPathFromByteStream(const SVGPathByteStream&);
 
 // String -> SVGPathByteStream
-bool buildSVGPathByteStreamFromString(StringView, SVGPathByteStream&, PathParsingMode);
+WEBCORE_EXPORT bool buildSVGPathByteStreamFromString(StringView, SVGPathByteStream&, PathParsingMode);
 
 // SVGPathByteStream -> String
-bool buildStringFromByteStream(const SVGPathByteStream&, String&, PathParsingMode, bool checkForInitialMoveTo = true);
+WEBCORE_EXPORT bool buildStringFromByteStream(const SVGPathByteStream&, String&, PathParsingMode, bool checkForInitialMoveTo = true);
 
-bool canBlendSVGPathByteStreams(const SVGPathByteStream& from, const SVGPathByteStream& to);
+WEBCORE_EXPORT bool canBlendSVGPathByteStreams(const SVGPathByteStream& from, const SVGPathByteStream& to);
 
-bool buildAnimatedSVGPathByteStream(const SVGPathByteStream& from, const SVGPathByteStream& to, SVGPathByteStream& result, float progress);
+WEBCORE_EXPORT bool buildAnimatedSVGPathByteStream(const SVGPathByteStream& from, const SVGPathByteStream& to, SVGPathByteStream& result, float progress);
 bool addToSVGPathByteStream(SVGPathByteStream& streamToAppendTo, const SVGPathByteStream& from, unsigned repeatCount = 1);
 
-unsigned getSVGPathSegAtLengthFromSVGPathByteStream(const SVGPathByteStream&, float length);
-float getTotalLengthOfSVGPathByteStream(const SVGPathByteStream&);
-FloatPoint getPointAtLengthOfSVGPathByteStream(const SVGPathByteStream&, float length);
+WEBCORE_EXPORT unsigned getSVGPathSegAtLengthFromSVGPathByteStream(const SVGPathByteStream&, float length);
+WEBCORE_EXPORT float getTotalLengthOfSVGPathByteStream(const SVGPathByteStream&);
+WEBCORE_EXPORT FloatPoint getPointAtLengthOfSVGPathByteStream(const SVGPathByteStream&, float length);
 
 // Convert an SVG path byte stream containing a mixed of relative/absolute draw commands into another byte stream
 // such that all draw commands are absolute. Returns nullptr if an error occurs.

@@ -883,8 +883,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     platform/generic/ScrollbarsControllerGeneric.h
 
-    platform/graphics/ColorInterpolation.h
-    platform/graphics/ColorNormalization.h
     platform/graphics/Damage.h
     platform/graphics/FloatPolygon.h
     platform/graphics/FontFamilySpecificationNull.h
