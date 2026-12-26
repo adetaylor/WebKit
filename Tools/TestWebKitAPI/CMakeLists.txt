@@ -331,6 +331,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/FormDataBuilderBench.cpp
         Tests/WebCore/GPUProcessBench.cpp
         Tests/WebCore/GradientColorStopsTests.cpp
+        Tests/WebCore/GraphicsValuesBench.cpp
         Tests/WebCore/GridPosition.cpp
         Tests/WebCore/H264UtilitiesTests.cpp
         Tests/WebCore/HEVCCodecStringsTests.cpp
