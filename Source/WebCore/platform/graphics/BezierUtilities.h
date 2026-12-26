@@ -27,6 +27,7 @@
 #include <WebCore/FloatPoint.h>
 #include <WebCore/FloatRect.h>
 #include <optional>
+#include <span>
 #include <wtf/Vector.h>
 
 namespace WebCore {
@@ -62,5 +63,15 @@ NODELETE WEBCORE_EXPORT FloatPoint pointOnBezierAtParameter(BezierSegment curve,
 
 // Appends a polyline approximation of `curve` that stays within `tolerance` of it, excluding curve.start.
 WEBCORE_EXPORT void appendFlattenedBezier(Vector<FloatPoint>&, const BezierSegment& curve, float tolerance);
+
+// The Vector-taking functions above call the Swift entries declared in WebCore-Swift.h, which take and modify spans.
+using BezierSegmentSpan = std::span<const BezierSegment>;
+using BezierSegmentOutputSpan = std::span<BezierSegment>;
+
+// FIXME: Return std::optional<BezierCurvesIntersection> from the Swift entry and delete this struct, once the Optional that C++ receives from Swift no longer allocates on each call.
+struct MonotonicIntersectionResult {
+    bool found { false };
+    BezierCurvesIntersection intersection;
+};
 
 } // namespace WebCore

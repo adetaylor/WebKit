@@ -88,18 +88,6 @@ public:
     struct WeightedColor {
         Components weightedValues;
         Components weights;
-
-        WeightedColor& operator+=(const WeightedColor& other)
-        {
-            weightedValues += other.weightedValues;
-            weights += other.weights;
-            return *this;
-        }
-
-        friend WeightedColor weighted(const WeightedColor& color, float weight)
-        {
-            return { color.weightedValues * weight, color.weights * weight };
-        }
     };
     // The Metal renderer reads the control values as bytes: eight floats, the weighted values then the weights.
     static_assert(sizeof(Components) == 4 * sizeof(float));
@@ -150,21 +138,11 @@ public:
     }
 
 private:
-    // The value at (u, v) is the sum of `controlValue(i, j) * B_i(v) * B_j(u)`, where B are the cubic Bernstein
+    // The value at (u, v) is the sum of `controlValues[4 * i + j] * B_i(v) * B_j(u)`, where B are the cubic Bernstein
     // polynomials. Rows run along u. The first row is the top edge (v = 0), and the last is the bottom edge (v = 1).
     //
     // https://en.wikipedia.org/wiki/B%C3%A9zier_surface
     template<typename T> struct BicubicBezierPatch {
-        // Makes the bicubic patch equal to the Coons patch with these four cubic Bézier edges. The top and bottom
-        // edges run along u, and the left and right edges run along v.
-        static BicubicBezierPatch coonsPatch(const std::array<T, 4>& top, const std::array<T, 4>& right, const std::array<T, 4>& bottom, const std::array<T, 4>& left);
-
-        // `basisU` and `basisV` are the cubic Bernstein polynomials at u and at v.
-        T evaluate(const std::array<float, 4>& basisU, const std::array<float, 4>& basisV) const;
-
-        T& controlValue(unsigned row, unsigned column) LIFETIME_BOUND { return controlValues[4 * row + column]; }
-        const T& controlValue(unsigned row, unsigned column) const LIFETIME_BOUND { return controlValues[4 * row + column]; }
-
         std::array<T, 16> controlValues;
     };
 
@@ -175,14 +153,6 @@ private:
     MeshGradient(ColorInterpolationMethod, unsigned rows, unsigned columns, Vector<Point>&&, const Color& backgroundColor);
 
     unsigned index(unsigned row, unsigned column) const { return row * m_columns + column; }
-
-    PositionPatch makePositionPatch(unsigned row, unsigned column) const;
-    ColorPatch makeColorPatch(unsigned row, unsigned column, const Vector<WeightedColor>&) const;
-
-    std::pair<Components, Components> weightedMean(uint32_t patchIndex, float u, float v) const;
-    Components interpolatedColor(uint32_t patchIndex, float u, float v) const;
-
-    unsigned subdivisions(const PositionPatch&, float scale) const;
 
     ColorInterpolationMethod m_colorInterpolationMethod;
     unsigned m_rows;

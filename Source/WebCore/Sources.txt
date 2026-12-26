@@ -3492,16 +3492,11 @@ svg/SVGMaskElement.cpp @header:RenderStyleGetters
 svg/SVGMetadataElement.cpp
 svg/SVGNumberList.cpp
 svg/SVGParserUtilities.cpp
-svg/SVGPathAbsoluteConverter.cpp
-svg/SVGPathBlender.cpp
 svg/SVGPathBuilder.cpp
-svg/SVGPathByteStreamBuilder.cpp
 svg/SVGPathByteStreamSource.cpp
 svg/SVGPathElement.cpp @header:RenderStyleGetters
 svg/SVGPathParser.cpp
 svg/SVGPathStringBuilder.cpp
-svg/SVGPathStringViewSource.cpp
-svg/SVGPathTraversalStateBuilder.cpp
 svg/SVGPathUtilities.cpp
 svg/SVGPatternElement.cpp
 svg/SVGPointList.cpp

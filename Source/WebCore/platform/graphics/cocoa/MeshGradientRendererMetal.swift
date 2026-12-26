@@ -79,7 +79,7 @@ private let meshGradientShaderSource = #"""
     // The weights of a cubic Bezier curve's four control points. The 3s are the binomial coefficients of (s + t)^3.
     static float4 cubicBernsteinPolynomialsAt(float t)
     {
-        // Equivalent to cubicBernsteinPolynomialsAt() in MeshGradient.cpp.
+        // Equivalent to cubicBernsteinPolynomialsAt() in MeshGradient.swift.
 
         float s = 1 - t;
         return float4(s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t);
@@ -88,7 +88,7 @@ private let meshGradientShaderSource = #"""
     // `basisU` and `basisV` are the cubic Bernstein polynomials at u and at v.
     static WeightedColor evaluate(constant WeightedColor* controlValues, float4 basisU, float4 basisV)
     {
-        // Equivalent to MeshGradient::BicubicBezierPatch::evaluate() in MeshGradient.cpp.
+        // Equivalent to evaluateColor() in MeshGradient.swift.
 
         WeightedColor result = { float4(0), float4(0) };
         for (uint row = 0; row < 4; ++row) {
@@ -104,7 +104,7 @@ private let meshGradientShaderSource = #"""
 
     static WeightedMean weightedMean(constant WeightedColor* controlValues, constant WeightedColor* controlValuesMissingAlpha, bool hasPointsMissingAlpha, float u, float v)
     {
-        // Equivalent to MeshGradient::weightedMean() in MeshGradient.cpp.
+        // Equivalent to weightedMean() in MeshGradient.swift.
 
         float4 basisU = cubicBernsteinPolynomialsAt(u);
         float4 basisV = cubicBernsteinPolynomialsAt(v);
@@ -122,7 +122,7 @@ private let meshGradientShaderSource = #"""
 
     static float4 interpolatedColor(constant WeightedColor* controlValues, constant WeightedColor* controlValuesMissingAlpha, bool hasPointsMissingAlpha, float u, float v)
     {
-        // Equivalent to MeshGradient::interpolatedColor() in MeshGradient.cpp.
+        // Equivalent to interpolatedColor() in MeshGradient.swift.
 
         WeightedMean mean = weightedMean(controlValues, controlValuesMissingAlpha, hasPointsMissingAlpha, u, v);
 
@@ -149,7 +149,7 @@ private let meshGradientShaderSource = #"""
 
     static float4 toPremultipliedColor(float4 components, constant ColorConversionUniforms& colorConversion)
     {
-        // Equivalent to toPremultipliedColor() in MeshGradient.cpp.
+        // Equivalent to meshConvertedColor() in MeshGradient.swift, followed by premultipliedComponents() in MeshGradient.cpp.
 
         components.a = saturate(components.a);
 

@@ -43,9 +43,6 @@ std::optional<float> parseNumber(StringView, SuffixSkippingPolicy = SuffixSkippi
 
 std::optional<std::pair<float, float>> parseNumberOptionalNumber(StringView);
 
-NODELETE std::optional<bool> parseArcFlag(StringParsingBuffer<Latin1Character>&);
-NODELETE std::optional<bool> parseArcFlag(StringParsingBuffer<char16_t>&);
-
 std::optional<FloatPoint> parsePoint(StringView);
 std::optional<FloatRect> parseRect(StringView);
 

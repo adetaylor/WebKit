@@ -62,34 +62,6 @@ std::optional<FloatPoint> findIntersection(const FloatPoint& p1, const FloatPoin
     return FloatPoint(p1.x() + param * pxLength, p1.y() + param * pyLength);
 }
 
-std::optional<FloatPoint> findLineIntersection(const FloatPoint& firstOrigin, const FloatSize& firstDirection, const FloatPoint& secondOrigin, const FloatSize& secondDirection, float parallelTolerance)
-{
-    auto firstUnitDirection = firstDirection.normalized();
-    auto secondUnitDirection = secondDirection.normalized();
-
-    if (std::abs(firstUnitDirection.cross(secondUnitDirection)) < parallelTolerance)
-        return std::nullopt;
-
-    return findIntersection(firstOrigin, firstOrigin + firstUnitDirection, secondOrigin, secondOrigin + secondUnitDirection);
-}
-
-std::optional<FloatPoint> findSegmentLineIntersection(const FloatPoint& segmentStart, const FloatPoint& segmentEnd, const FloatPoint& lineA, const FloatPoint& lineB)
-{
-    auto intersection = findIntersection(segmentStart, segmentEnd, lineA, lineB);
-    if (!intersection)
-        return std::nullopt;
-
-    auto segment = segmentEnd - segmentStart;
-    float lengthSquared = segment.diagonalLengthSquared();
-    if (!lengthSquared)
-        return std::nullopt;
-
-    float position = dotProduct(*intersection - segmentStart, segment) / lengthSquared;
-    if (position < 0 || position > 1)
-        return std::nullopt;
-    return intersection;
-}
-
 IntRect unionRect(const Vector<IntRect>& rects)
 {
     IntRect result;
@@ -235,29 +207,14 @@ bool ellipseContainsPoint(const FloatPoint& center, const FloatSize& radii, cons
     return std::abs(transformedPoint.x()) + std::abs(transformedPoint.y()) <= transformedRadius || transformedPoint.lengthSquared() <= transformedRadius * transformedRadius;
 }
 
-float eccentricAngle(FloatPoint point, FloatPoint center, float radiusX, float radiusY)
-{
-    return atan2((point.y() - center.y()) / radiusY, (point.x() - center.x()) / radiusX);
-}
-
 FloatPoint midPoint(const FloatPoint& first, const FloatPoint& second)
 {
     return { std::midpoint(first.x(), second.x()), std::midpoint(first.y(), second.y()) };
 }
 
-FloatPoint linearInterpolation(const FloatPoint& from, const FloatPoint& to, float t)
-{
-    return { from.x() + (to.x() - from.x()) * t, from.y() + (to.y() - from.y()) * t };
-}
-
 float dotProduct(const FloatSize& u, const FloatSize& v)
 {
     return u.width() * v.width() + u.height() * v.height();
-}
-
-float signedDistanceToLine(const FloatPoint& point, const FloatPoint& lineStart, const FloatPoint& lineEnd)
-{
-    return dotProduct(point - lineStart, (lineEnd - lineStart).perpendicular());
 }
 
 NODELETE static float angleBetweenVectors(const FloatSize& u, const FloatSize& v)

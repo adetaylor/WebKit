@@ -172,39 +172,6 @@ std::optional<float> parseNumber(StringView string, SuffixSkippingPolicy skip)
     });
 }
 
-// only used to parse largeArcFlag and sweepFlag which must be a "0" or "1"
-// and might not have any whitespace/comma after it
-template <typename CharacterType> NODELETE std::optional<bool> genericParseArcFlag(StringParsingBuffer<CharacterType>& buffer)
-{
-    if (buffer.atEnd())
-        return std::nullopt;
-
-    const CharacterType flagChar = *buffer;
-    ++buffer;
-
-    bool flag;
-    if (flagChar == '0')
-        flag = false;
-    else if (flagChar == '1')
-        flag = true;
-    else
-        return std::nullopt;
-
-    skipOptionalSVGSpacesOrDelimiter(buffer);
-    
-    return flag;
-}
-
-std::optional<bool> parseArcFlag(StringParsingBuffer<Latin1Character>& buffer)
-{
-    return genericParseArcFlag(buffer);
-}
-
-std::optional<bool> parseArcFlag(StringParsingBuffer<char16_t>& buffer)
-{
-    return genericParseArcFlag(buffer);
-}
-
 std::optional<std::pair<float, float>> parseNumberOptionalNumber(StringView string)
 {
     if (string.isEmpty())

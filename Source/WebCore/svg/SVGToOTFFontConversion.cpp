@@ -34,8 +34,7 @@
 #include "SVGFontFaceElement.h"
 #include "SVGHKernElement.h"
 #include "SVGNames.h"
-#include "SVGPathParser.h"
-#include "SVGPathStringViewSource.h"
+#include "SVGPathUtilities.h"
 #include "SVGVKernElement.h"
 #include <ranges>
 #include <wtf/CheckedRef.h>
@@ -1256,9 +1255,7 @@ Vector<char> SVGToOTFFontConverter::transcodeGlyphPaths(float width, const SVGEl
         horizontalOriginY = scaleUnitsPerEm(protect(m_fontFaceElement)->horizontalOriginY());
 
     CFFBuilder builder(result, width, FloatPoint(horizontalOriginX, horizontalOriginY), static_cast<float>(s_outputUnitsPerEm) / m_inputUnitsPerEm);
-    SVGPathStringViewSource source(dAttribute);
-
-    ok = SVGPathParser::parse(source, builder);
+    ok = parseSVGPathString(dAttribute, builder, NormalizedParsing);
     if (!ok)
         return { };
 
