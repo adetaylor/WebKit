@@ -27,6 +27,7 @@
 
 #include "Logging.h"
 #include "ProcessAssertion.h"
+#include <wtf/CheckedRef.h>
 #include <wtf/ProcessID.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RefCounter.h>
@@ -190,7 +191,7 @@ private:
 
     // FIXME: Remove SWIFT_UNSAFE from m_assertionCache below when Swift refuses to assign it in an extension in the type's own file.
     SWIFT_UNSAFE const UniqueRef<ProcessAssertionCache> m_assertionCache;
-    WeakRef<AuxiliaryProcessProxy> m_process;
+    CheckedRef<AuxiliaryProcessProxy> m_process;
     RefPtr<ProcessAssertion> m_assertion;
     RefPtr<ProcessAssertion> m_assertionToClearAfterPrepareToDropLastAssertion;
     RunLoop::Timer m_prepareToSuspendTimeoutTimer;

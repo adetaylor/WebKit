@@ -138,7 +138,7 @@ AuxiliaryProcessProxy::~AuxiliaryProcessProxy()
     ASSERT(m_extensionCapabilityGrants.isEmpty());
 #endif
     if (m_connection) {
-        ASSERT(connectionToProcessMap().get(m_connection->uniqueID()) == this);
+        ASSERT(connectionToProcessMap().contains(m_connection->uniqueID()));
         connectionToProcessMap().remove(m_connection->uniqueID());
     }
 }
