@@ -55,9 +55,9 @@ func feImageApplyCoreImage(
     case .nativeImage(let nativeImage):
         let imageRect = context.scaledByFilterScale(sourceImageRect)
 
-        image = WebCore.feImageCopyNativeImagePlatformImage(nativeImage).map { CIImage(cgImage: $0) }
+        image = WebCore.nativeImageCopyPlatformImage(nativeImage).map { CIImage(cgImage: $0) }
 
-        let sourceRect = WebCore.FloatRect(WebCore.FloatPoint(), WebCore.FloatSize(WebCore.feImageNativeImageSize(nativeImage)))
+        let sourceRect = WebCore.FloatRect(WebCore.FloatPoint(), WebCore.FloatSize(nativeImage.size()))
         let destinationRect = context.flippedRectRelativeToAbsoluteEnclosingFilterRegion(WebCore.roundedIntRect(imageRect))
 
         let transform = WebCore.makeMapBetweenRects(sourceRect, destinationRect)

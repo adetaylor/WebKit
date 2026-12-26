@@ -65,15 +65,6 @@ Vector<PathSegment> PathImpl::segments() const
     return segments;
 }
 
-void PathImpl::addLinesForRect(const FloatRect& rect)
-{
-    add(PathMoveTo { rect.minXMinYCorner() });
-    add(PathLineTo { rect.maxXMinYCorner() });
-    add(PathLineTo { rect.maxXMaxYCorner() });
-    add(PathLineTo { rect.minXMaxYCorner() });
-    add(PathCloseSubpath { });
-}
-
 Vector<PathSegment, 10> PathImpl::beziersForRoundedRect(const FloatRoundedRect& roundedRect)
 {
     const auto& radii = roundedRect.radii();
@@ -167,12 +158,6 @@ bool PathImpl::isClosed() const
     });
 
     return lastElementIsClosed;
-}
-
-bool PathImpl::hasSubpaths() const
-{
-    auto rect = fastBoundingRect();
-    return rect.height() || rect.width();
 }
 
 void PathImpl::addObserver(WeakRef<RenderingResourceObserver> observer) const

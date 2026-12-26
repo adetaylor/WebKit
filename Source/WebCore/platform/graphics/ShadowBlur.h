@@ -42,6 +42,11 @@ class GraphicsContext;
 struct DropShadow;
 class ImageBuffer;
 
+// Swift implements these (FilterWrites.swift): ShadowBlur.cpp's conversions of its C++ geometry for the Swift that plans
+// and draws the shadow.
+ShadowBlurSize shadowBlurSize(FloatSize);
+ShadowBlurRect shadowBlurRect(FloatRect);
+
 // The Swift (ShadowBlurGeometry.swift, ShadowBlurDrawing.swift) plans and draws the shadow.
 class WEBCORE_EXPORT ShadowBlur {
     WTF_MAKE_NONCOPYABLE(ShadowBlur);

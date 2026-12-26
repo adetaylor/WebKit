@@ -37,6 +37,7 @@
 
 namespace WebCore {
 
+#if !USE(CG)
 // JPEG stores 8 bits per component. Extended-range color spaces cannot be used with 8 bits per component, and linear ones would
 // lose too much precision, so extended-range images are encoded in the standard-range, non-linear version of their color space.
 static ColorSpace colorSpaceForJPEGEncoding(const ColorSpace& colorSpace)
@@ -84,7 +85,9 @@ Vector<uint8_t> encodeData(RefPtr<ImageBuffer> buffer, String mimeType, std::opt
         return { };
     return encodeData(buffer->copyNativeImage(), mimeType, quality);
 }
+#endif
 
+#if !USE(CG)
 String encodeDataURL(const NativeImage& image, String mimeType, std::optional<double> quality)
 {
     auto encodedData = encodeData(image, mimeType, quality);
@@ -106,5 +109,6 @@ String encodeDataURL(RefPtr<ImageBuffer> buffer, String mimeType, std::optional<
         return "data:,"_s;
     return encodeDataURL(buffer->copyNativeImage(), mimeType, quality);
 }
+#endif
 
 }

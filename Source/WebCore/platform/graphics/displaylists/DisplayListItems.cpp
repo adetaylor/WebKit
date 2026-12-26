@@ -31,6 +31,7 @@
 #include "Filter.h"
 #include "FilterResults.h"
 #include "FontCascade.h"
+#include "GraphicsContextSwiftBridge.h"
 #include "ImageBuffer.h"
 #include "MediaPlayer.h"
 #include "SharedBuffer.h"
@@ -38,6 +39,10 @@
 
 #if USE(SKIA)
 #include "GraphicsContextSkia.h"
+#endif
+
+#if ENABLE(WEBCORE_SWIFT)
+#include "WebCore-Swift.h"
 #endif
 
 namespace WebCore::DisplayList {
@@ -123,12 +128,11 @@ void SetInlineFillColor::dump(TextStream& ts, OptionSet<AsTextFlag>) const
     ts.dumpProperty("color"_s, color());
 }
 
+// The body is in DisplayListRecorder.swift, which takes each value with a flag for whether the item has it.
 void SetInlineStroke::apply(GraphicsContext& context) const
 {
-    if (auto color = this->color())
-        context.setStrokeColor(*color);
-    if (auto thickness = this->thickness())
-        context.setStrokeThickness(*thickness);
+    auto color = this->color();
+    setInlineStrokeApply(GraphicsContextView { context }, color.has_value(), color.value_or(Color { }), m_thickness.has_value(), m_thickness.value_or(0));
 }
 
 void SetInlineStroke::dump(TextStream& ts, OptionSet<AsTextFlag>) const

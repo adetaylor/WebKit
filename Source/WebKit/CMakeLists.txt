@@ -1926,7 +1926,18 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/WebProcess/GPU/GPUProcessConnection.swift
     ${WEBKIT_DIR}/GPUProcess/RemoteSharedResourceCache.swift
     ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshot.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshotPDFDrawingTask.swift
     ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshotDisplayLists.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/RemoteSnapshotPrintDataBuilder.swift
+    ${WEBKIT_DIR}/Shared/WebImage.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/ImageBufferBackends.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/PrepareBackingStoreBuffersData.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteImageBufferProxy.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteNativeImageProxy.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteImageBufferSetProxy.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteRenderingBackendProxy.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteGraphicsContextProxy.swift
+    ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteResourceCacheProxy.swift
     ${WebKit_DERIVED_SOURCES_DIR}/GPUConnectionToWebProcessMessageReceiver.swift
     ${WebKit_DERIVED_SOURCES_DIR}/GPUProcessMessageReceiver.swift
     ${WEBKIT_DIR}/GPUProcess/media/GPUConnectionAudioSessionObserver.swift
@@ -2364,6 +2375,7 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/GPUProcess/graphics/RemoteImageBuffer.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteImageBufferMessageReceiver.swift
         ${WEBKIT_DIR}/GPUProcess/graphics/RemoteImageBufferSet.swift
+        ${WEBKIT_DIR}/GPUProcess/graphics/RemoteImageBufferSetExternalRead.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteImageBufferSetMessageReceiver.swift
         ${WEBKIT_DIR}/GPUProcess/graphics/ScopedRenderingResourcesRequest.swift
     )

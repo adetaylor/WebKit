@@ -34,6 +34,7 @@
 #include "IntRect.h"
 #include "NativeImage.h"
 #include "PixelBuffer.h"
+#include "WebCore-Swift.h"
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/MallocSpan.h>
@@ -41,22 +42,6 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferCGBitmapBackend);
-
-NODELETE static CGBitmapInfo bitmapInfoForPixelFormat(PixelFormat pixelFormat)
-{
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    if (pixelFormat == PixelFormat::RGBA16F)
-        return static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedLast) | static_cast<CGBitmapInfo>(kCGBitmapByteOrder16Host) | static_cast<CGBitmapInfo>(kCGBitmapFloatComponents);
-#endif
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    if (pixelFormat == PixelFormat::RGBA16)
-        return static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedLast) | static_cast<CGBitmapInfo>(kCGBitmapByteOrder16Little);
-#endif
-#if !ENABLE(PIXEL_FORMAT_RGBA16F) && !ENABLE(PIXEL_FORMAT_RGBA16)
-    UNUSED_PARAM(pixelFormat);
-#endif
-    return static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst) | static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Host);
-}
 
 std::unique_ptr<ImageBufferCGBitmapBackend> ImageBufferCGBitmapBackend::create(const ImageBufferParameters& parameters, const ImageBufferCreationContext&)
 {
@@ -123,26 +108,6 @@ ImageBufferCGBitmapBackend::~ImageBufferCGBitmapBackend() = default;
 GraphicsContext& ImageBufferCGBitmapBackend::context()
 {
     return *m_context;
-}
-
-unsigned ImageBufferCGBitmapBackend::bytesPerRow() const
-{
-    return calculateBytesPerRow(size(), pixelFormat());
-}
-
-bool ImageBufferCGBitmapBackend::canMapBackingStore() const
-{
-    return true;
-}
-
-RefPtr<NativeImage> ImageBufferCGBitmapBackend::copyNativeImage()
-{
-    return NativeImage::create(m_core.createImage());
-}
-
-RefPtr<NativeImage> ImageBufferCGBitmapBackend::createNativeImageReference()
-{
-    return NativeImage::create(m_core.createImageReference());
 }
 
 void ImageBufferCGBitmapBackend::getPixelBuffer(const IntRect& srcRect, PixelBuffer& destination)

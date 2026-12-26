@@ -78,11 +78,6 @@ ImageBufferShareableMappedIOSurfaceBitmapBackend::~ImageBufferShareableMappedIOS
     m_core.moveSurfaceToPool();
 }
 
-bool ImageBufferShareableMappedIOSurfaceBitmapBackend::canMapBackingStore() const
-{
-    return true;
-}
-
 std::optional<ImageBufferBackendHandle> ImageBufferShareableMappedIOSurfaceBitmapBackend::createBackendHandle(SharedMemory::Protection) const
 {
     return ImageBufferBackendHandle(m_surface->createSendRight());
@@ -129,24 +124,6 @@ unsigned ImageBufferShareableMappedIOSurfaceBitmapBackend::bytesPerRow() const
     return m_surface->bytesPerRow();
 }
 
-RefPtr<NativeImage> ImageBufferShareableMappedIOSurfaceBitmapBackend::copyNativeImage()
-{
-    ASSERT_NOT_REACHED(); // Not applicable for LayerBacking.
-    return nullptr;
-}
-
-RefPtr<NativeImage> ImageBufferShareableMappedIOSurfaceBitmapBackend::createNativeImageReference()
-{
-    ASSERT_NOT_REACHED(); // Not applicable for LayerBacking.
-    return nullptr;
-}
-
-RefPtr<NativeImage> ImageBufferShareableMappedIOSurfaceBitmapBackend::sinkIntoNativeImage()
-{
-    ASSERT_NOT_REACHED(); // Not applicable for LayerBacking.
-    return nullptr;
-}
-
 bool ImageBufferShareableMappedIOSurfaceBitmapBackend::isInUse() const
 {
     return m_surface->isInUse();
@@ -156,26 +133,6 @@ void ImageBufferShareableMappedIOSurfaceBitmapBackend::releaseGraphicsContext()
 {
     m_context = nullptr;
     m_lock = std::nullopt;
-}
-
-bool ImageBufferShareableMappedIOSurfaceBitmapBackend::setVolatile()
-{
-    return m_core.setVolatile();
-}
-
-SetNonVolatileResult ImageBufferShareableMappedIOSurfaceBitmapBackend::setNonVolatile()
-{
-    return m_core.setNonVolatile();
-}
-
-VolatilityState ImageBufferShareableMappedIOSurfaceBitmapBackend::volatilityState() const
-{
-    return m_core.volatilityState();
-}
-
-void ImageBufferShareableMappedIOSurfaceBitmapBackend::setVolatilityState(VolatilityState volatilityState)
-{
-    m_core.setVolatilityState(volatilityState);
 }
 
 void ImageBufferShareableMappedIOSurfaceBitmapBackend::transferToNewContext(const ImageBufferCreationContext&)

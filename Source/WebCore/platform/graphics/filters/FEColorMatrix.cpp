@@ -26,7 +26,6 @@
 
 #include "ColorMatrix.h"
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 #if ENABLE(WEBCORE_SWIFT)
 #include "WebCore-Swift.h"
@@ -56,59 +55,6 @@ bool FEColorMatrix::operator==(const FEColorMatrix& other) const
     return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
 }
 
-bool FEColorMatrix::setType(ColorMatrixType type)
-{
-    if (m_parameters.type == type)
-        return false;
-    m_parameters.type = type;
-    return true;
-}
-
-bool FEColorMatrix::setValues(const Vector<float>& values)
-{
-    if (m_parameters.values == values)
-        return false;
-    m_parameters.values = values;
-    return true;
-}
-
-bool FEColorMatrix::areValuesValidForType(ColorMatrixType type, const Vector<float>& values)
-{
-    switch (type) {
-    case ColorMatrixType::FECOLORMATRIX_TYPE_MATRIX:
-        return values.size() == 20;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_SATURATE:
-    case ColorMatrixType::FECOLORMATRIX_TYPE_HUEROTATE:
-        return values.size() == 1;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_LUMINANCETOALPHA:
-        return true;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_UNKNOWN:
-        return false;
-    }
-
-    ASSERT_NOT_REACHED();
-    return false;
-}
-
-OptionSet<FilterRenderingMode> FEColorMatrix::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    if (feColorMatrixSupportsCoreImage(m_parameters.type))
-        modes.add(FilterRenderingMode::Accelerated);
-#endif
-#if USE(SKIA)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
-    if (m_parameters.type == ColorMatrixType::FECOLORMATRIX_TYPE_MATRIX
-        || m_parameters.type == ColorMatrixType::FECOLORMATRIX_TYPE_SATURATE
-        || m_parameters.type == ColorMatrixType::FECOLORMATRIX_TYPE_HUEROTATE)
-        modes.add(FilterRenderingMode::GraphicsContext);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 std::optional<GraphicsStyle> FEColorMatrix::createGraphicsStyle(GraphicsContext&, const Filter&) const
 {
     auto& values = m_parameters.values;
@@ -131,51 +77,6 @@ std::optional<GraphicsStyle> FEColorMatrix::createGraphicsStyle(GraphicsContext&
     }
 
     return { };
-}
-
-static TextStream& operator<<(TextStream& ts, const ColorMatrixType& type)
-{
-    switch (type) {
-    case ColorMatrixType::FECOLORMATRIX_TYPE_UNKNOWN:
-        ts << "UNKNOWN"_s;
-        break;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_MATRIX:
-        ts << "MATRIX"_s;
-        break;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_SATURATE:
-        ts << "SATURATE"_s;
-        break;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_HUEROTATE:
-        ts << "HUEROTATE"_s;
-        break;
-    case ColorMatrixType::FECOLORMATRIX_TYPE_LUMINANCETOALPHA:
-        ts << "LUMINANCETOALPHA"_s;
-        break;
-    }
-    return ts;
-}
-
-TextStream& FEColorMatrix::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feColorMatrix"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " type=\"" << m_parameters.type << '"';
-    if (!m_parameters.values.isEmpty()) {
-        ts << " values=\""_s;
-        bool isFirst = true;
-        for (auto value : m_parameters.values) {
-            if (isFirst)
-                isFirst = false;
-            else
-                ts << ' ';
-            ts << value;
-        }
-        ts << '"';
-    }
-
-    ts << "]\n"_s;
-    return ts;
 }
 
 } // namespace WebCore

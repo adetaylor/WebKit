@@ -59,6 +59,7 @@ using PlatformDisplayID = uint32_t;
 struct IOSurfaceSwiftDescription;
 
 class IOSurface;
+using RetainPtrID = RetainPtr<id>;
 using IOSurfaceUniquePtrArgument = WTF::MoveOnlyArgument<std::unique_ptr<IOSurface>>;
 using IOSurfaceConversionCallbackArgument = WTF::MoveOnlyArgument<Function<void(std::unique_ptr<IOSurface>)>>;
 
@@ -209,7 +210,7 @@ public:
 #ifdef __OBJC__
     id asLayerContents() const { return (__bridge id)m_surface.get(); }
 #endif
-    WEBCORE_EXPORT RetainPtr<id> asCAIOSurfaceLayerContents() const;
+    WEBCORE_EXPORT RetainPtrID asCAIOSurfaceLayerContents() const;
 
     IOSurfaceRef surface() const { return m_surface.get(); }
 
@@ -296,7 +297,9 @@ private:
     // IOSurfacePoolCore, or 0. The functions that return a Core Foundation object other than swiftStateSurface() return a
     // +1 reference, which the caller adopts. Those that take a swiftState or a poolState are unsafe in Swift: each must be one
     // that a create function made and that its destroy function has not released.
-    SWIFT_UNSAFE static uintptr_t createSwiftState(uintptr_t poolState, IntSize, CGColorSpaceRef, Name, Format, UseLosslessCompression, bool hasAlphaPremultiplication, AlphaPremultiplication);
+    // createSwiftState() takes the ColorSpace by value, not by const reference: a C++ reference parameter of a function that
+    // Swift implements makes it unsafe to implement without @unsafe, and the copy is one retain.
+    SWIFT_UNSAFE static uintptr_t createSwiftState(uintptr_t poolState, IntSize, ColorSpace, Name, Format, UseLosslessCompression, IOSurfaceOptions);
     SWIFT_UNSAFE static uintptr_t createSwiftStateFromImage(uintptr_t poolState, CGImageRef);
     static uintptr_t createSwiftStateFromSendRight(mach_port_t, bool untrustedUncompressed);
     static uintptr_t createSwiftStateFromSurface(IOSurfaceRef, CGColorSpaceRef);
@@ -328,13 +331,17 @@ private:
 #endif
     SWIFT_UNSAFE static void swiftSetOwnershipIdentity(uintptr_t swiftState, mach_port_t taskIdToken);
     static void swiftSetSurfaceOwnershipIdentity(IOSurfaceRef, mach_port_t taskIdToken);
+    static mach_port_t taskIdToken(ProcessIdentity);
 
     static uintptr_t createPoolSwiftState();
     SWIFT_UNSAFE static void destroyPoolSwiftState(uintptr_t poolState);
     SWIFT_UNSAFE static uintptr_t takePoolSurface(uintptr_t poolState, IntSize, CGColorSpaceRef, Format, UseLosslessCompression);
     SWIFT_UNSAFE static void addPoolSurface(uintptr_t poolState, uintptr_t swiftState);
-    SWIFT_UNSAFE static void discardAllPoolSurfaces(uintptr_t poolState);
-    SWIFT_UNSAFE static void setPoolSize(uintptr_t poolState, size_t);
+
+    // The swiftStates of the ImageBufferSurface cores over a surface (ImageBufferSurface.h), made here because only
+    // IOSurface.swift turns a swiftState into the surface's core.
+    SWIFT_UNSAFE static uintptr_t createImageBufferSurfaceState(uintptr_t swiftState, IOSurfacePool*, Format, UseLosslessCompression, PlatformDisplayID, bool useWebKitBehavior, bool shouldClear);
+    SWIFT_UNSAFE static uintptr_t createMappedBitmapImageBufferSurfaceState(uintptr_t swiftState, IOSurfacePool*);
 
     // Unavailable in Swift, which would write them through the file id: m_totalBytes and m_size bound the surface's memory.
     SWIFT_UNAVAILABLE_IN_SWIFT RetainPtr<IOSurfaceRef> m_surface;

@@ -421,8 +421,8 @@ struct FilterEngine {
         }
         #if USE_CORE_IMAGE
         if rendersResult {
-            WebCore.FilterCoreImageSwiftBridge.beginFilterResultRender()
-            defer { WebCore.FilterCoreImageSwiftBridge.endFilterResultRender() }
+            WTF.tracePoint(CoreImageRenderStart, 0, 0, 0, 0)
+            defer { WTF.tracePoint(CoreImageRenderEnd, 0, 0, 0, 0) }
             return renderedFilterResultImageBuffer(
                 &image,
                 absoluteFilterRegion: context.absoluteEnclosingFilterRegion,

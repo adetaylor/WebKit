@@ -29,6 +29,7 @@
 #if USE(CG)
 #include <CoreGraphics/CGImage.h>
 #endif
+#include <WebCore/GraphicsContext.h>
 #include <WebCore/ShareableBitmap.h>
 
 #if OS(DARWIN)
@@ -103,6 +104,28 @@ TEST(ShareableBitmap, DISABLED_ensureCOWBothMapsROSenderWrite)
     expectTestPattern(bitmap->mutableSpan(), 1);
     expectTestPattern(bitmap2->mutableSpan(), 0);
 }
+
+#if USE(CG)
+// The Swift state's initializer traps unless height * bytesPerRow fits sizeInBytes and the memory, and
+// create(configuration, memory) refuses the geometries that don't fit before it gets there.
+TEST(ShareableBitmap, contextDrawsInsideTheMemory)
+{
+    WebCore::ShareableBitmapConfiguration configuration = { WebCore::IntSize(100, 100) };
+    auto bitmap = WebCore::ShareableBitmap::create(configuration);
+    ASSERT_TRUE(bitmap);
+    EXPECT_EQ(bitmap->bytesPerRow() * 100u, bitmap->sizeInBytes());
+    EXPECT_LE(bitmap->sizeInBytes(), bitmap->span().size());
+    EXPECT_TRUE(bitmap->createGraphicsContext());
+}
+
+TEST(ShareableBitmap, refusesMemoryTooSmallForItsRows)
+{
+    WebCore::ShareableBitmapConfiguration configuration = { WebCore::IntSize(100, 100) };
+    RefPtr smallMemory = WebCore::SharedMemory::allocate(16);
+    ASSERT_TRUE(smallMemory);
+    EXPECT_FALSE(WebCore::ShareableBitmap::create(configuration, smallMemory.releaseNonNull()));
+}
+#endif
 
 }
 

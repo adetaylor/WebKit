@@ -70,7 +70,7 @@ public:
 
     bool applyElements(NOESCAPE const PathElementApplier&) const final;
 
-    bool transform(const AffineTransform&) final;
+    bool transform(AffineTransform) final;
 
     bool contains(const FloatPoint&, WindRule) const;
     bool strokeContains(const FloatPoint&, NOESCAPE const Function<void(GraphicsContext&)>& strokeStyleApplier) const;

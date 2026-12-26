@@ -32,6 +32,7 @@ import WebCore_Private.Core.FilterSwiftBridge
 import WebCore_Private.Core.FloatPoint
 import WebCore_Private.Core.FloatRect
 import WebCore_Private.Core.ImageBuffer
+import WebCore_Private.Core.NativeImage
 import WebCore_Private.Core.SourceGraphicParameters
 
 // SourceGraphicCoreImageApplier::apply(): the input's Core Image result, or else its image buffer, moved to the
@@ -64,6 +65,18 @@ func sourceGraphicApplyCoreImage(
     }
     result.setCIImage(image)
     return true
+}
+
+extension WebCore.SourceGraphicBridge {
+    /// The CGImage of a copy of the image buffer's pixels, nothing if they cannot be copied.
+    @cxx
+    @implementation
+    public static func copyPlatformImage(_ imageBuffer: WebCore.ImageBuffer) -> CGImage? {
+        guard let nativeImage = imageBuffer.copyNativeImage().get() else {
+            return nil
+        }
+        return WebCore.nativeImageCopyPlatformImage(nativeImage)
+    }
 }
 
 #endif // USE_CORE_IMAGE

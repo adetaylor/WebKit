@@ -38,7 +38,7 @@ func sourceAlphaApplySoftware(_ input: inout FilterImageImpl, _ result: inout Fi
     let drawing = WebCore.ImageBufferDrawing(resultImage)
     let context = drawing.context()
     context.fillRect(imageRect, WebCore.GraphicsContextSwiftBridge.blackColor())
-    context.drawImageBuffer(inputImage, WebCore.FloatPoint(), .DestinationIn)
+    context.drawImageBuffer(inputImage, WebCore.FloatPoint(), WebCore.GraphicsContextSwiftBridge.rasterOptions(.DestinationIn))
     return true
 }
 

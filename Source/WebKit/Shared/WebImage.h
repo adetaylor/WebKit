@@ -28,6 +28,7 @@
 #include "APIObject.h"
 #include "ImageBufferBackendHandle.h"
 #include "ImageOptions.h"
+#include <WebCore/ImageBuffer.h>
 #include <WebCore/ShareableBitmap.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCountable.h>
@@ -45,7 +46,7 @@ namespace WebKit {
 
 // WebImage - An image type suitable for vending to an API.
 
-class WebImage final : public API::ObjectImpl<API::Object::Type::Image> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebImage.swift") WebImage final : public API::ObjectImpl<API::Object::Type::Image> {
 public:
     using ParametersAndHandle = std::pair<WebCore::ImageBufferParameters, WebCore::ShareableBitmap::Handle>;
     using ParametersAndHandleArgument = WTF::MoveOnlyArgument<std::optional<ParametersAndHandle>>;
@@ -58,8 +59,11 @@ public:
     virtual ~WebImage();
 
     WebCore::IntSize size() const;
-    NODELETE const WebCore::ImageBufferParameters* parameters() const LIFETIME_BOUND;
-    std::optional<ParametersAndHandle> parametersAndHandle() const;
+    using OptionalImageBufferParameters = std::optional<WebCore::ImageBufferParameters>;
+    using OptionalShareableBitmapHandle = std::optional<WebCore::ShareableBitmap::Handle>;
+    OptionalImageBufferParameters parameters() const;
+    using OptionalParametersAndHandle = std::optional<ParametersAndHandle>;
+    OptionalParametersAndHandle parametersAndHandle() const;
     bool isEmpty() const { return !m_buffer; }
 
     WebCore::GraphicsContext* context() const LIFETIME_BOUND;
@@ -77,8 +81,32 @@ public:
 private:
     WebImage(RefPtr<WebCore::ImageBuffer>&&);
 
-    const RefPtr<WebCore::ImageBuffer> m_buffer;
+    // The Swift factory for the images that no client makes, and the calls it makes that Swift cannot: the buffers
+    // need C++ templates, and the empty image stands for a buffer that could not be made.
+    static Ref<WebImage> createWithoutClient(WebCore::FloatSize, ImageOptions, WebCore::ColorSpace, WebCore::PixelFormat);
+    static RefPtr<WebCore::ImageBuffer> createShareableBuffer(WebCore::FloatSize, WebCore::ColorSpace, WebCore::PixelFormat);
+    static RefPtr<WebCore::ImageBuffer> createHandleBuffer(ParametersAndHandleArgument);
+    static Ref<WebImage> createWithBuffer(RefPtr<WebCore::ImageBuffer>);
+    static RefPtr<WebCore::ShareableBitmap> bitmapOfBuffer(WebCore::ImageBuffer&);
+    static std::optional<ImageBufferBackendHandle> backendHandleOfBuffer(WebCore::ImageBuffer&, WebCore::SharedMemory::Protection);
+    static OptionalParametersAndHandle pairParametersAndHandle(WebCore::ImageBufferParameters, OptionalShareableBitmapHandle&&);
+    static std::optional<WebCore::ShareableBitmap::Handle> shareableHandleOf(std::optional<ImageBufferBackendHandle>&&);
+
+    // A by-value reader of m_buffer for the Swift members. The field is SWIFT_UNSAFE because the file that
+    // SWIFT_PRIVATE_FILEID names may otherwise write a const field.
+    RefPtr<WebCore::ImageBuffer> storedBuffer() const { return m_buffer; }
+    // The parameters of the buffer, which the image must have; RefPtr checks the pointer only in debug builds.
+    WebCore::ImageBufferParameters storedParameters() const
+    {
+        RELEASE_ASSERT(m_buffer);
+        return m_buffer->parameters();
+    }
+
+    SWIFT_UNSAFE const RefPtr<WebCore::ImageBuffer> m_buffer;
 };
+
+// The image that WebImage's Swift factories return.
+using RefWebImage = Ref<WebImage>;
 
 } // namespace WebKit
 

@@ -57,9 +57,10 @@ private:
     // FEImage results are always in ColorSpace::SRGB()
     void setOperatingColorSpace(const ColorSpace&) override { }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
-
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const final;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     SourceImage m_sourceImage;
     FEImageParameters m_parameters;

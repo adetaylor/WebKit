@@ -26,72 +26,37 @@
 #include "config.h"
 #include "PixelBuffer.h"
 
-#include <JavaScriptCore/TypedArrayInlines.h>
+#include "PixelBufferSwiftBridge.h"
 #include <wtf/StdLibExtras.h>
+#include <wtf/Vector.h>
 #include <wtf/text/TextStream.h>
+
+#if ENABLE(WEBCORE_SWIFT)
+#include "WebCore-Swift.h"
+#endif
 
 namespace WebCore {
 
-bool PixelBuffer::supportedPixelFormat(PixelFormat pixelFormat)
+// The tests call this one, so it stays a C++ export of WebCore; bytesPerPixelComponent and componentsPerPixel are in PixelBuffer.swift.
+uint32_t PixelBuffer::bytesPerPixel(PixelFormat pixelFormat)
 {
-    switch (pixelFormat) {
-    case PixelFormat::RGBX8:
-    case PixelFormat::RGBA8:
-    case PixelFormat::BGRX8:
-    case PixelFormat::BGRA8:
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    case PixelFormat::RGBA16F:
-#endif
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    case PixelFormat::RGBA16:
-#endif
-        return true;
-
-#if ENABLE(PIXEL_FORMAT_RGB10)
-    case PixelFormat::RGB10:
-        return false;
-#endif
-#if ENABLE(PIXEL_FORMAT_RGB10A8)
-    case PixelFormat::RGB10A8:
-        return false;
-#endif
-    }
-
-    ASSERT_NOT_REACHED();
-    return false;
+    return bytesPerPixelComponent(pixelFormat) * componentsPerPixel(pixelFormat);
 }
 
-NODELETE static CheckedUint32 mustFitInInt32(CheckedUint32 uint32)
-{
-    if (!uint32.hasOverflowed() && !isInBounds<int32_t>(uint32.value()))
-        uint32.overflowed();
-    return uint32;
-}
-
-NODELETE static CheckedUint32 computeRawPixelCount(const IntSize& size)
-{
-    return CheckedUint32 { size.width() } * size.height();
-}
-
-NODELETE static CheckedUint32 computeRawPixelComponentCount(PixelFormat pixelFormat, const IntSize& size)
-{
-    ASSERT(PixelBuffer::supportedPixelFormat(pixelFormat));
-    return computeRawPixelCount(size) * PixelBuffer::componentsPerPixel(pixelFormat);
-}
-
+// The bodies are in PixelBuffer.swift, which reports the sum or product as plain data.
 CheckedUint32 PixelBuffer::computePixelCount(const IntSize& size)
 {
-    return mustFitInInt32(computeRawPixelCount(size));
+    return shareableBitmapCheckedSize(pixelBufferComputePixelCount(size.width(), size.height()));
 }
 
 CheckedUint32 PixelBuffer::computePixelComponentCount(PixelFormat pixelFormat, const IntSize& size)
 {
-    return mustFitInInt32(computeRawPixelComponentCount(pixelFormat, size));
+    return shareableBitmapCheckedSize(pixelBufferComputePixelComponentCount(pixelFormat, size.width(), size.height()));
 }
 
 CheckedUint32 PixelBuffer::computeBufferSize(PixelFormat pixelFormat, const IntSize& size)
 {
-    return mustFitInInt32(computeRawPixelComponentCount(pixelFormat, size) * bytesPerPixelComponent(pixelFormat));
+    return shareableBitmapCheckedSize(pixelBufferComputeBufferSize(pixelFormat, size.width(), size.height()));
 }
 
 PixelBuffer::PixelBuffer(const PixelBufferFormat& format, const IntSize& size, std::span<uint8_t> bytes)
@@ -102,34 +67,33 @@ PixelBuffer::PixelBuffer(const PixelBufferFormat& format, const IntSize& size, s
     RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(computeBufferSize(format.pixelFormat, size).value() <= bytes.size());
 }
 
+// The bodies are in PixelBuffer.swift, which receives the buffer's bytes as a view.
 bool PixelBuffer::setRange(std::span<const uint8_t> data, size_t byteOffset)
 {
-    if (!isSumSmallerThanOrEqual(byteOffset, data.size(), m_bytes.size()))
-        return false;
-
-    memmoveSpan(m_bytes.subspan(byteOffset), data);
-    return true;
+    MutablePixelBytes destination { m_bytes };
+    // Swift assumes that the bytes it reads don't overlap the bytes it writes: a source that does is copied first.
+    if (pixelBytesOverlap(data, m_bytes)) {
+        Vector<uint8_t> sourceCopy(data);
+        return pixelBufferSetRange(destination, PixelBytes { sourceCopy.span() }, byteOffset);
+    }
+    return pixelBufferSetRange(destination, PixelBytes { data }, byteOffset);
 }
 
 bool PixelBuffer::zeroRange(size_t byteOffset, size_t rangeByteLength)
 {
-    if (!isSumSmallerThanOrEqual(byteOffset, rangeByteLength, m_bytes.size()))
-        return false;
-
-    zeroSpan(m_bytes.subspan(byteOffset, rangeByteLength));
-    return true;
+    MutablePixelBytes destination { m_bytes };
+    return pixelBufferZeroRange(destination, byteOffset, rangeByteLength);
 }
 
 uint8_t PixelBuffer::item(size_t index) const
 {
-    RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(index < m_bytes.size());
-    return m_bytes[index];
+    return pixelBufferItem(PixelBytes { m_bytes }, index);
 }
 
 void PixelBuffer::set(size_t index, double value)
 {
-    RELEASE_ASSERT_WITH_SECURITY_IMPLICATION(index < m_bytes.size());
-    m_bytes[index] = JSC::Uint8ClampedAdaptor::toNativeFromDouble(value);
+    MutablePixelBytes destination { m_bytes };
+    pixelBufferSet(destination, index, value);
 }
 
 } // namespace WebCore

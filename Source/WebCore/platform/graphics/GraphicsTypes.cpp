@@ -72,36 +72,8 @@ static constexpr std::array blendOperatorNames {
     "plus-darker"_s,
     "plus-lighter"_s
 };
-const uint8_t numCompositeOperatorNames = std::size(compositeOperatorNames);
-const uint8_t numBlendOperatorNames = std::size(blendOperatorNames);
-
-OptionalBlendMode parseBlendMode(String s)
-{
-    for (unsigned i = 0; i < numBlendOperatorNames; i++) {
-        if (s == blendOperatorNames[i])
-            return static_cast<BlendMode>(i + static_cast<unsigned>(BlendMode::Normal));
-    }
-    
-    return std::nullopt;
-}
-
-OptionalCompositeAndBlendOperator parseCompositeAndBlendOperator(String s)
-{
-    for (int i = 0; i < numCompositeOperatorNames; i++) {
-        // "darker" is a legacy, non-standard name for PlusDarker and is not a valid <composite-mode>, so don't accept it.
-        if (static_cast<CompositeOperator>(i) == CompositeOperator::PlusDarker)
-            continue;
-        if (s == compositeOperatorNames[i])
-            return std::pair { static_cast<CompositeOperator>(i), BlendMode::Normal };
-    }
-    
-    if (auto blendMode = parseBlendMode(s)) {
-        // For now, blending will always assume source-over. This will be fixed in the future
-        return std::pair { CompositeOperator::SourceOver, *blendMode };
-    }
-    
-    return std::nullopt;
-}
+[[maybe_unused]] const uint8_t numCompositeOperatorNames = std::size(compositeOperatorNames);
+[[maybe_unused]] const uint8_t numBlendOperatorNames = std::size(blendOperatorNames);
 
 // FIXME: when we support blend modes in combination with compositing other than source-over
 // this routine needs to be updated.

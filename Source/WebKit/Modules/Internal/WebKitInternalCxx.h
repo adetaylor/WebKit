@@ -241,12 +241,23 @@
 #endif
 
 #if ENABLE(GPU_PROCESS)
+// The web process's image buffer backends, whose members ImageBufferBackends.swift implements.
+#include "ImageBufferShareableBitmapBackend.h"
 // GPUConnectionToWebProcess.swift holds the connection's rendering backends on every port with the GPU process.
 #include "RemoteRenderingBackend.h"
 // The web process's proxies of the GPU process's image buffers and rendering backend, for Swift that holds them.
 #include "RemoteImageBufferProxy.h"
+#include "RemoteImageBufferSetProxy.h"
+#include "RemoteNativeImageProxy.h"
 #include "RemoteRenderingBackendProxy.h"
+#if HAVE(IOSURFACE)
+#include "ImageBufferRemoteIOSurfaceBackend.h"
+#include "ImageBufferShareableMappedIOSurfaceBitmapBackend.h"
 #endif
+#endif
+
+// The API image, whose members WebImage.swift implements.
+#include "WebImage.h"
 
 // The headers both renderers' Swift uses.
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT) || ENABLE(GPU_PROCESS_RENDERING_BACKEND_SWIFT)

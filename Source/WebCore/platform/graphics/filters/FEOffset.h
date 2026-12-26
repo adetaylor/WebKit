@@ -27,13 +27,14 @@
 
 namespace WebCore {
 
-class FEOffset final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEOffset.swift") FEOffset final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEOffset);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEOffset);
 public:
     WEBCORE_EXPORT static Ref<FEOffset> create(float dx, float dy, ColorSpace = ColorSpace::SRGB());
 
-    bool operator==(const FEOffset&) const;
+    bool operator==(const FEOffset& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEOffset&) const;
 
     float dx() const { return m_parameters.dx; }
     NODELETE bool setDx(float);
@@ -41,7 +42,7 @@ public:
     float dy() const { return m_parameters.dy; }
     NODELETE bool setDy(float);
 
-    static IntOutsets calculateOutsets(const FloatSize& offset);
+    static IntOutsets calculateOutsets(FloatSize offset);
 
     const FEOffsetParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -50,9 +51,10 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEOffset>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEOffsetParameters m_parameters;
 };

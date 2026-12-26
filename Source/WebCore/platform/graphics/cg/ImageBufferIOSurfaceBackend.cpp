@@ -109,26 +109,6 @@ private:
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferIOSurfaceBackend);
 
-IntSize ImageBufferIOSurfaceBackend::calculateSafeBackendSize(const ImageBufferParameters& parameters)
-{
-    IntSize backendSize = parameters.backendSize();
-    if (backendSize.isEmpty())
-        return { };
-
-    IntSize maxSize = IOSurface::maximumSize();
-    if (backendSize.width() > maxSize.width() || backendSize.height() > maxSize.height())
-        return { };
-
-    return backendSize;
-}
-
-unsigned ImageBufferIOSurfaceBackend::calculateBytesPerRow(const IntSize& backendSize, PixelFormat imageBufferPixelFormat)
-{
-    unsigned bytesPerRow = ImageBufferCGBackend::calculateBytesPerRow(backendSize, imageBufferPixelFormat);
-    size_t alignmentMask = IOSurface::bytesPerRowAlignment() - 1;
-    return (bytesPerRow + alignmentMask) & ~alignmentMask;
-}
-
 std::unique_ptr<ImageBufferIOSurfaceBackend> ImageBufferIOSurfaceBackend::create(const ImageBufferParameters& parameters, const ImageBufferCreationContext& creationContext)
 {
     IntSize backendSize = calculateSafeBackendSize(parameters);
@@ -195,14 +175,9 @@ ImageBufferIOSurfaceBackend::~ImageBufferIOSurfaceBackend()
     m_core.moveSurfaceToPool();
 }
 
-RenderingMode ImageBufferIOSurfaceBackend::renderingMode() const
+uintptr_t ImageBufferIOSurfaceBackend::surfaceState() const
 {
-    return RenderingMode::Accelerated;
-}
-
-size_t ImageBufferIOSurfaceBackend::memoryCost() const
-{
-    return ImageBufferBackend::calculateMemoryCost(size(), calculateBytesPerRow(size(), pixelFormat()));
+    return ImageBufferCGBackend::surfaceState();
 }
 
 GraphicsContext& ImageBufferIOSurfaceBackend::context()
@@ -214,49 +189,16 @@ GraphicsContext& ImageBufferIOSurfaceBackend::context()
     return *m_context;
 }
 
-void ImageBufferIOSurfaceBackend::flushContext()
-{
-    flushContextDraws();
-}
-
-void ImageBufferIOSurfaceBackend::submitDrawingCommands()
-{
-    m_core.submitDrawingCommands();
-}
-
 bool ImageBufferIOSurfaceBackend::consumeContextHasDrawn()
 {
     return m_context && m_context->consumeHasDrawn();
 }
 
-bool ImageBufferIOSurfaceBackend::flushContextDraws()
-{
-    return m_core.flushContextDraws(consumeContextHasDrawn());
-}
-
-unsigned ImageBufferIOSurfaceBackend::bytesPerRow() const
-{
-    return m_surface->bytesPerRow();
-}
-
 void ImageBufferIOSurfaceBackend::transferToNewContext(const ImageBufferCreationContext& creationContext)
 {
-    m_core.setSurfacePool(RefPtr { creationContext.surfacePool }.get());
+    setCoreSurfacePool(RefPtr { creationContext.surfacePool }.get());
     if (creationContext.resourceOwner)
         m_surface->setOwnershipIdentity(creationContext.resourceOwner);
-}
-
-RefPtr<NativeImage> ImageBufferIOSurfaceBackend::copyNativeImage()
-{
-    return NativeImage::create(m_core.createImage());
-}
-
-RefPtr<NativeImage> ImageBufferIOSurfaceBackend::createNativeImageReference()
-{
-    // The destination backend needs to read the actual pixels. Returning non-refence will
-    // copy the pixels and but still cache the image to the context. This means we must
-    // return the reference or cleanup later if we return the non-reference.
-    return NativeImage::create(m_core.createImageReference());
 }
 
 RefPtr<NativeImage> ImageBufferIOSurfaceBackend::sinkIntoNativeImage()
@@ -280,20 +222,10 @@ void ImageBufferIOSurfaceBackend::putPixelBuffer(const PixelBufferSourceView& pi
         ImageBufferBackend::putPixelBuffer(pixelBuffer, srcRect, destPoint, destFormat, lock->surfaceSpan());
 }
 
-bool ImageBufferIOSurfaceBackend::canMapBackingStore() const
-{
-    return true;
-}
-
 IOSurface* ImageBufferIOSurfaceBackend::surface()
 {
     prepareForExternalWrite(); // This is conservative. At the time of writing this is not used.
     return m_surface.get();
-}
-
-bool ImageBufferIOSurfaceBackend::isInUse() const
-{
-    return m_surface->isInUse();
 }
 
 void ImageBufferIOSurfaceBackend::releaseGraphicsContext()
@@ -305,47 +237,6 @@ void ImageBufferIOSurfaceBackend::releaseGraphicsContext()
 bool ImageBufferIOSurfaceBackend::hasGraphicsContext() const
 {
     return !!m_context;
-}
-
-bool ImageBufferIOSurfaceBackend::setVolatile()
-{
-    return m_core.setVolatile();
-}
-
-SetNonVolatileResult ImageBufferIOSurfaceBackend::setNonVolatile()
-{
-    return m_core.setNonVolatile();
-}
-
-VolatilityState ImageBufferIOSurfaceBackend::volatilityState() const
-{
-    return m_core.volatilityState();
-}
-
-void ImageBufferIOSurfaceBackend::setVolatilityState(VolatilityState volatilityState)
-{
-    m_core.setVolatilityState(volatilityState);
-}
-
-void ImageBufferIOSurfaceBackend::ensureNativeImagesHaveCopiedBackingStore()
-{
-    // FIXME: This will be removed. This was needed when putImageData was not properly accounting
-    // for outstanding reads.
-    if (!m_core.mayHaveOutstandingBackingStoreReferences())
-        return;
-    prepareForExternalWrite();
-}
-
-void ImageBufferIOSurfaceBackend::prepareForExternalRead()
-{
-    // Ensure that there are no pending draws to this surface. This is ensured by flushing the context
-    // through which the draws may have come.
-    flushContextDraws();
-}
-
-void ImageBufferIOSurfaceBackend::prepareForExternalWrite()
-{
-    m_core.prepareForExternalWrite(consumeContextHasDrawn());
 }
 
 } // namespace WebCore

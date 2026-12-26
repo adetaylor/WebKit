@@ -49,11 +49,6 @@ RefPtr<ImageBuffer> createNullImageBuffer()
 
 NullImageBufferBackend::~NullImageBufferBackend() = default;
 
-size_t NullImageBufferBackend::memoryCost() const
-{
-    return 0;
-}
-
 NullGraphicsContext& NullImageBufferBackend::context()
 {
     if (!m_context)
@@ -71,16 +66,6 @@ bool NullImageBufferBackend::hasGraphicsContext() const
     return !!m_context;
 }
 
-RefPtr<NativeImage> NullImageBufferBackend::copyNativeImage()
-{
-    return nullptr;
-}
-
-RefPtr<NativeImage> NullImageBufferBackend::createNativeImageReference()
-{
-    return nullptr;
-}
-
 void NullImageBufferBackend::getPixelBuffer(const IntRect&, PixelBuffer& destination)
 {
     destination.zeroFill();
@@ -88,21 +73,6 @@ void NullImageBufferBackend::getPixelBuffer(const IntRect&, PixelBuffer& destina
 
 void NullImageBufferBackend::putPixelBuffer(const PixelBufferSourceView&, const IntRect&, const IntPoint&, AlphaPremultiplication)
 {
-}
-
-unsigned NullImageBufferBackend::bytesPerRow() const
-{
-    return 0;
-}
-
-bool NullImageBufferBackend::isNullImageBufferBackend() const
-{
-    return true;
-}
-
-bool NullImageBufferBackend::canMapBackingStore() const
-{
-    return false;
 }
 
 String NullImageBufferBackend::debugDescription() const

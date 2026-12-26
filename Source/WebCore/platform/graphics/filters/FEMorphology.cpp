@@ -27,7 +27,6 @@
 #include "FEMorphology.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -42,73 +41,10 @@ FEMorphology::FEMorphology(MorphologyOperatorType type, float radiusX, float rad
 {
 }
 
-bool FEMorphology::operator==(const FEMorphology& other) const
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEMorphology::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    return FilterEffect::operator==(other)
-        && m_parameters == other.m_parameters;
-}
-
-bool FEMorphology::setMorphologyOperator(MorphologyOperatorType type)
-{
-    if (m_parameters.type == type)
-        return false;
-    m_parameters.type = type;
-    return true;
-}
-
-bool FEMorphology::setRadiusX(float radiusX)
-{
-    radiusX = std::max(0.0f, radiusX);
-    if (m_parameters.radiusX == radiusX)
-        return false;
-    m_parameters.radiusX = radiusX;
-    return true;
-}
-
-bool FEMorphology::setRadiusY(float radiusY)
-{
-    radiusY = std::max(0.0f, radiusY);
-    if (m_parameters.radiusY == radiusY)
-        return false;
-    m_parameters.radiusY = radiusY;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FEMorphology::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-static TextStream& operator<<(TextStream& ts, const MorphologyOperatorType& type)
-{
-    switch (type) {
-    case MorphologyOperatorType::Unknown:
-        ts << "UNKNOWN"_s;
-        break;
-    case MorphologyOperatorType::Erode:
-        ts << "ERODE"_s;
-        break;
-    case MorphologyOperatorType::Dilate:
-        ts << "DILATE"_s;
-        break;
-    }
-    return ts;
-}
-
-TextStream& FEMorphology::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feMorphology"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " operator=\""_s << morphologyOperator() << '"';
-    ts << " radius=\""_s << radiusX() << ", "_s << radiusY() << '"';
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

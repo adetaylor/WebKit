@@ -66,9 +66,8 @@ void RemoteSnapshotRecorderProxy::drawPDFPage(RenderingResourceIdentifier docume
 {
     sendPendingDrawsIfNecessary();
     appendStateChangeItemIfNecessary();
-    std::optional<RenderingResourceIdentifier> fallbackImageIdentifier;
-    if (fallbackImage && recordResourceUse(*fallbackImage))
-        fallbackImageIdentifier = fallbackImage->renderingResourceIdentifier();
+    // fallbackImage is not moved: it is alive until the send, which names it, has been made.
+    auto fallbackImageIdentifier = recordFallbackImageUse(fallbackImage);
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
     send(Messages::RemoteCGRenderer::DrawPDFPage(documentIdentifier, WTF::move(data), pageIndex, pageRect, fallbackImageIdentifier));
 #else

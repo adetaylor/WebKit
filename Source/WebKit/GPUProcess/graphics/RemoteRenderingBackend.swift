@@ -27,6 +27,7 @@
 #if !hasFeature(Embedded)
 import Dispatch
 #endif
+import CoreGraphics
 import Synchronization
 #if ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT
 @_spi(WebKitGPU) internal import WebCore
@@ -675,7 +676,7 @@ extension WebKit.RemoteRenderingBackend {
             let context = drawing.context()
             context.save()
             context.setImageInterpolationQuality(.DoNotInterpolate)
-            context.drawNativeImage(nativeImage, canvasRect, imageRect, .Copy)
+            context.drawNativeImage(nativeImage, canvasRect, imageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.Copy))
             context.restore()
             imageBuffer.flushDrawingContext()
         }
@@ -904,6 +905,20 @@ extension WebKit.RemoteRenderingBackend {
         try messageCheck("NativeImage already exists") {
             image.map { putNativeImageInCache($0, WebCore.RenderingResourceIdentifier(imageIdentifier.rawValue), false) } ?? false
         }
+    }
+
+    /// An image that CG doesn't cache.
+    @cxx
+    @implementation
+    static func createTransientNativeImage(_ image: CGImage?) -> WebKit.RefPtrNativeImage {
+        guard let image else {
+            return WebKit.RefPtrNativeImage()
+        }
+        let nativeImage = WebCore.NativeImage.create(WebKit.RemoteRenderingBackend.retainPlatformImage(image))
+        if nativeImage.get() != nil {
+            CGImageSetCachingFlags(image, CGImageCachingFlags(kCGImageCachingTransient))
+        }
+        return nativeImage
     }
 
     @cxx

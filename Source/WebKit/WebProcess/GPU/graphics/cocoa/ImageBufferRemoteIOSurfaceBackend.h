@@ -34,12 +34,12 @@
 
 namespace WebKit {
 
-class ImageBufferRemoteIOSurfaceBackend final : public WebCore::ImageBufferBackend, public ImageBufferBackendHandleSharing {
+class SWIFT_PRIVATE_FILEID("WebKit/ImageBufferBackends.swift") ImageBufferRemoteIOSurfaceBackend final : public WebCore::ImageBufferBackend, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferRemoteIOSurfaceBackend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferRemoteIOSurfaceBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferRemoteIOSurfaceBackend);
 public:
-    static WebCore::IntSize calculateSafeBackendSize(const WebCore::ImageBufferParameters&);
+    static WebCore::IntSize calculateSafeBackendSize(WebCore::ImageBufferParameters);
 
     // The GPU process owns the surface. The handle is fetched from it later, and
     // only if something needs to share the surface onward.
@@ -54,9 +54,12 @@ public:
 
     WebCore::RenderingMode renderingMode() const final { return WebCore::RenderingMode::Accelerated; }
     size_t memoryCost() const final { return WebCore::ImageBufferBackend::calculateMemoryCost(size(), bytesPerRow()); }
+
+    // The first virtual member declared out of line is the class's key function, whose definition emits the vtable and
+    // typeinfo: it stays one the C++ defines, so canMapBackingStore() below can be Swift's.
+    WebCore::GraphicsContext& context() final;
     bool canMapBackingStore() const final;
 
-    WebCore::GraphicsContext& context() final;
     std::optional<ImageBufferBackendHandle> createBackendHandle(WebCore::SharedMemory::Protection = WebCore::SharedMemory::Protection::ReadWrite) const final;
     std::optional<ImageBufferBackendHandle> takeBackendHandle(WebCore::SharedMemory::Protection = WebCore::SharedMemory::Protection::ReadWrite) final;
 
@@ -80,9 +83,13 @@ private:
 
     String debugDescription() const final;
 
-    MachSendRight m_handle;
+    // For clearBackendHandle() in ImageBufferBackends.swift.
+    void clearHandle() { m_handle = { }; }
 
-    WebCore::VolatilityState m_volatilityState { WebCore::VolatilityState::NonVolatile };
+    // Unavailable in Swift, which would write them through the file id: the handle names the surface's memory.
+    SWIFT_UNAVAILABLE_IN_SWIFT MachSendRight m_handle;
+
+    SWIFT_UNAVAILABLE_IN_SWIFT WebCore::VolatilityState m_volatilityState { WebCore::VolatilityState::NonVolatile };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit

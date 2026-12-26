@@ -39,18 +39,9 @@
 namespace WebKit {
 using namespace WebCore;
 
-static PlatformImagePtr placeholderPlatformImage()
+PlatformImagePtr RemoteNativeImageProxy::placeholderPlatformImage()
 {
-    static NeverDestroyed<PlatformImagePtr> image = [] {
-        // Currently we return a placeholder that does not match the NativeImage
-        // size, colorspace, isAlpha properties.
-        RefPtr buffer = ImageBuffer::create(FloatSize { 1, 1 }, RenderingMode::Unaccelerated, RenderingPurpose::Unspecified, 1, ColorSpace::SRGB(), ImageBufferFormat { PixelFormat::BGRA8 });
-        RELEASE_ASSERT(buffer);
-        buffer->context().fillRect({ 0, 0, 1, 1 }, Color::black);
-        RefPtr nativeImage = ImageBuffer::sinkIntoNativeImage(WTF::move(buffer));
-        RELEASE_ASSERT(nativeImage);
-        return nativeImage->platformImage();
-    }();
+    static NeverDestroyed<PlatformImagePtr> image = createPlaceholderPlatformImage();
     return image;
 }
 
@@ -64,6 +55,11 @@ Ref<RemoteNativeImageProxy> RemoteNativeImageProxy::create(const IntSize& size, 
 Ref<RemoteNativeImageProxy> RemoteNativeImageProxy::create(const IntSize& size, PlatformColorSpace&& colorSpace, bool hasAlpha, Ref<RemoteSharedResourceCacheProxy>&& sharedResourceCache)
 {
     return adoptRef(*new RemoteNativeImageProxy(size, WTF::move(colorSpace), hasAlpha, nullptr, WTF::move(sharedResourceCache)));
+}
+
+void RemoteNativeImageProxy::attachResourceCache(WeakRef<RemoteResourceCacheProxy>&& resourceCache)
+{
+    storeResourceCache(RemoteResourceCacheProxyWeakPtr(WTF::move(resourceCache)));
 }
 
 RemoteNativeImageProxy::RemoteNativeImageProxy(const IntSize& size, PlatformColorSpace&& colorSpace, bool hasAlpha, WeakPtr<RemoteResourceCacheProxy>&& resourceCache, RefPtr<RemoteSharedResourceCacheProxy>&& sharedResourceCache)
@@ -85,50 +81,6 @@ RemoteNativeImageProxy::~RemoteNativeImageProxy()
         resourceCache->willDestroyRemoteNativeImageProxy(*this);
     if (m_sharedResourceCache)
         m_sharedResourceCache->releaseNativeImage(*this);
-}
-
-void RemoteNativeImageProxy::attachResourceCache(WeakRef<RemoteResourceCacheProxy> resourceCache)
-{
-    ASSERT(isSharedNativeImage());
-    ASSERT(!m_resourceCache);
-    m_resourceCache = WTF::move(resourceCache);
-}
-
-PlatformImagePtr RemoteNativeImageProxy::platformImage() const
-{
-    {
-        Locker locker { m_lock };
-        if (m_platformImage)
-            return m_platformImage;
-    }
-    PlatformImagePtr platformImage;
-    // Currently calls made here are always to a cache that is local to the thread.
-    if (CheckedPtr resourceCache = m_resourceCache.get())
-        platformImage = resourceCache->platformImage(*this);
-    // The callers do not expect !platformImage().
-    if (!platformImage)
-        platformImage = placeholderPlatformImage();
-    Locker locker { m_lock };
-    if (m_platformImage)
-        return m_platformImage;
-    m_platformImage = WTF::move(platformImage);
-    return m_platformImage;
-}
-
-IntSize RemoteNativeImageProxy::size() const
-{
-    return m_size;
-}
-
-bool RemoteNativeImageProxy::hasAlpha() const
-{
-    return m_hasAlpha;
-}
-
-ColorSpace RemoteNativeImageProxy::colorSpace() const
-{
-    // FIXME: Images are not in destination color space, they are in any color space.
-    return ColorSpace { m_colorSpace };
 }
 
 }

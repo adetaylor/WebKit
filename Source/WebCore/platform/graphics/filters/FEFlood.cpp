@@ -25,7 +25,6 @@
 #include "FEFlood.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -50,41 +49,10 @@ bool FEFlood::operator==(const FEFlood& other) const
     return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
 }
 
-bool FEFlood::setFloodColor(const Color& color)
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEFlood::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    if (m_parameters.floodColor == color)
-        return false;
-    m_parameters.floodColor = color;
-    return true;
-}
-
-bool FEFlood::setFloodOpacity(float floodOpacity)
-{
-    if (m_parameters.floodOpacity == floodOpacity)
-        return false;
-    m_parameters.floodOpacity = floodOpacity;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FEFlood::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-TextStream& FEFlood::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feFlood"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " flood-color=\"" << floodColor() << '"';
-    ts << " flood-opacity=\"" << floodOpacity() << '"';
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

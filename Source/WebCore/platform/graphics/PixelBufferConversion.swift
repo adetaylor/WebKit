@@ -77,6 +77,8 @@ func pixelConversionConvertInPlace(
     )
 }
 
+/// copyRows() after its checks, and after a copy of the source if it overlaps the destination: copies `rows` rows
+/// of `copyBytesPerRow` bytes.
 @_expose(Cxx)
 func pixelConversionCopyRows(
     _ sourceBytesPerRow: UInt32,

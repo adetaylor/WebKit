@@ -38,6 +38,7 @@
 #include "PixelBuffer.h"
 #include "UTIRegistry.h"
 #include "UTIUtilities.h"
+#include "WebCore-Swift.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <ImageIO/ImageIO.h>
 #include <WebCore/ShareableBitmap.h>
@@ -62,86 +63,14 @@ WorkQueue& sharedImageTranscodingQueueSingleton()
     return queue.get();
 }
 
-static String transcodeImage(const String& path, const String& destinationUTI, const String& destinationExtension)
+std::pair<String, FileSystem::FileHandle> openTemporaryFileWithDotSuffix(const String& prefix, const String& extension)
 {
-    auto sourceURL = adoptCF(CFURLCreateWithFileSystemPath(kCFAllocatorDefault, path.createCFString().get(), kCFURLPOSIXPathStyle, false));
-    auto source = adoptCF(CGImageSourceCreateWithURL(sourceURL.get(), nullptr));
-    if (!source)
-        return nullString();
-
-    auto sourceUTI = String(CGImageSourceGetType(source.get()));
-    if (!sourceUTI || sourceUTI == destinationUTI)
-        return nullString();
-
-    // It is important to add the appropriate file extension to the temporary file path.
-    // The File object depends solely on the extension to know the MIME type of the file.
-    // Extract the original filename (without extension) to preserve it in the transcoded file.
-    auto originalFilename = FileSystem::pathFileName(path);
-    auto dotPosition = originalFilename.reverseFind('.');
-    auto baseName = (dotPosition != notFound) ? originalFilename.left(dotPosition) : originalFilename;
-    if (baseName.isEmpty())
-        baseName = "image"_s;
-    auto suffix = makeString('.', destinationExtension);
-    auto [destinationPath, destinationFileHandle] = FileSystem::openTemporaryFile(baseName, suffix);
-    if (!destinationFileHandle) {
-        RELEASE_LOG_ERROR(Images, "transcodeImage: Destination image could not be created: %s %s\n", makeUTF8CString(path), makeUTF8CString(destinationUTI));
-        return nullString();
-    }
-
-    CGDataConsumerCallbacks callbacks = {
-        [](void* info, const void* buffer, size_t count) -> size_t {
-            auto& handle = *static_cast<FileSystem::FileHandle*>(info);
-            return handle.write(unsafeMakeSpan(static_cast<const uint8_t*>(buffer), count)).value_or(0);
-        },
-        nullptr
-    };
-
-    auto consumer = adoptCF(CGDataConsumerCreate(&destinationFileHandle, &callbacks));
-    auto destination = adoptCF(CGImageDestinationCreateWithDataConsumer(consumer.get(), destinationUTI.createCFString().get(), 1, nullptr));
-
-    CGImageDestinationAddImageFromSource(destination.get(), source.get(), 0, nullptr);
-
-    if (!CGImageDestinationFinalize(destination.get())) {
-        RELEASE_LOG_ERROR(Images, "transcodeImage: Image transcoding fails: %s %s\n", makeUTF8CString(path), makeUTF8CString(destinationUTI));
-        destinationFileHandle = { };
-        FileSystem::deleteFile(destinationPath);
-        return nullString();
-    }
-
-    return destinationPath;
+    return FileSystem::openTemporaryFile(prefix, makeString('.', extension));
 }
 
-Vector<String> findImagesForTranscoding(Vector<String> paths, Vector<String> allowedMIMETypes)
+String mimeTypeForImagePath(const String& path)
 {
-    bool allowAllImages = allowedMIMETypes.contains("image/*"_s);
-
-    bool needsTranscoding = false;
-    auto transcodingPaths = paths.map([&](auto& path) {
-        auto mimeType = WebCore::MIMETypeRegistry::mimeTypeForPath(path);
-
-        if (allowAllImages && mimeType.startsWith("image/"_s))
-            return nullString();
-
-        if (!allowedMIMETypes.contains(mimeType)) {
-            needsTranscoding = true;
-            return path;
-        }
-        return nullString();
-    });
-
-    // If none of the files needs image transcoding, return an empty Vector.
-    return needsTranscoding ? transcodingPaths : Vector<String>();
-}
-
-Vector<String> transcodeImages(Vector<String> paths, String destinationUTI, String destinationExtension)
-{
-    ASSERT(!destinationUTI.isNull());
-    ASSERT(!destinationExtension.isNull());
-
-    return paths.map([&](auto& path) {
-        // Append the transcoded path if the image needs transcoding. Otherwise append a null string.
-        return path.isNull() ? nullString() : transcodeImage(path, destinationUTI, destinationExtension);
-    });
+    return MIMETypeRegistry::mimeTypeForPath(path);
 }
 
 void transcodeImagesInBackgroundQueue(Vector<String>&& paths, String&& destinationUTI, String&& destinationExtension, CompletionHandler<void(Vector<String>&&)>&& completion)
@@ -157,20 +86,6 @@ void transcodeImagesInBackgroundQueue(Vector<String>&& paths, String&& destinati
             completion(WTF::move(replacementPaths));
         });
     });
-}
-
-String descriptionString(ImageDecodingError error)
-{
-    switch (error) {
-    case ImageDecodingError::Internal:
-        return "Internal error"_s;
-    case ImageDecodingError::BadData:
-        return "Bad data"_s;
-    case ImageDecodingError::UnsupportedType:
-        return "Unsupported image type"_s;
-    }
-
-    return "Unkown error"_s;
 }
 
 std::expected<std::pair<String, Vector<IntSize>>, ImageDecodingError> utiAndAvailableSizesFromImageData(std::span<const uint8_t> data)
@@ -232,116 +147,7 @@ std::expected<Vector<std::pair<String, float>>, ImageDecodingError> imageMetadat
     return WTF::move(metadata);
 }
 
-RefPtr<SharedBuffer> createIconDataFromBitmaps(Vector<Ref<ShareableBitmap>> bitmaps)
-{
-    if (bitmaps.isEmpty())
-        return nullptr;
-
-    constexpr auto icoUTI = "com.microsoft.ico"_s;
-    RetainPtr cfUTI = icoUTI.createCFString();
-    RetainPtr colorSpace = adoptCF(CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
-    RetainPtr destinationData = adoptCF(CFDataCreateMutable(0, 0));
-    RetainPtr destination = adoptCF(CGImageDestinationCreateWithData(destinationData.get(), cfUTI.get(), bitmaps.size(), nullptr));
-
-    for (Ref bitmap : bitmaps) {
-        RetainPtr cgImage = bitmap->createPlatformImage();
-        if (!cgImage) {
-            RELEASE_LOG_ERROR(Images, "createIconDataFromBitmaps: Fails to create CGImage with size { %d , %d }", bitmap->size().width(), bitmap->size().height());
-            return nullptr;
-        }
-
-        CGImageDestinationAddImage(destination.get(), cgImage.get(), nullptr);
-    }
-
-    if (!CGImageDestinationFinalize(destination.get()))
-        return nullptr;
-
-    return SharedBuffer::create(destinationData.get());
-}
-
 using PutBytesCallback = size_t(std::span<const uint8_t>);
-
-uint8_t verifyImageBufferIsBigEnough(std::span<const uint8_t> buffer)
-{
-    RELEASE_ASSERT(!buffer.empty());
-
-    uintptr_t lastByte;
-    bool isSafe = WTF::safeAdd((uintptr_t)buffer.data(), buffer.size() - 1, lastByte);
-    RELEASE_ASSERT(isSafe);
-
-    return *(uint8_t*)lastByte;
-}
-
-CFStringRef jpegUTI()
-{
-ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-#if PLATFORM(IOS_FAMILY)
-    static const CFStringRef kUTTypeJPEG = CFSTR("public.jpeg");
-#endif
-    return kUTTypeJPEG;
-ALLOW_DEPRECATED_DECLARATIONS_END
-}
-
-RetainPtr<CFStringRef> utiFromImageBufferMIMEType(String mimeType)
-{
-ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-    // FIXME: Why doesn't iOS use the CoreServices version?
-#if PLATFORM(MAC)
-    return UTIFromMIMEType(mimeType).createCFString();
-#else
-    // FIXME: Add Windows support for all the supported UTIs when a way to convert from MIMEType to UTI reliably is found.
-    // For now, only support PNG, JPEG, and GIF. See <rdar://problem/6095286>.
-    if (equalLettersIgnoringASCIICase(mimeType, "image/png"_s))
-        return CFSTR("public.png");
-    if (equalLettersIgnoringASCIICase(mimeType, "image/jpeg"_s) || equalLettersIgnoringASCIICase(mimeType, "image/jpg"_s))
-        return jpegUTI();
-    if (equalLettersIgnoringASCIICase(mimeType, "image/gif"_s))
-        return CFSTR("com.compuserve.gif");
-
-    ASSERT_NOT_REACHED();
-    return CFSTR("public.png");
-#endif
-ALLOW_DEPRECATED_DECLARATIONS_END
-}
-
-static RetainPtr<CFDictionaryRef> imagePropertiesForDestinationUTIAndQuality(CFStringRef destinationUTI, std::optional<double> quality)
-{
-    if (CFEqual(destinationUTI, jpegUTI()) && quality && *quality >= 0.0 && *quality <= 1.0) {
-        // Apply the compression quality to the JPEG image destination.
-        auto compressionQuality = adoptCF(CFNumberCreate(kCFAllocatorDefault, kCFNumberDoubleType, &*quality));
-        const void* key = kCGImageDestinationLossyCompressionQuality;
-        const void* value = compressionQuality.get();
-        return adoptCF(CFDictionaryCreate(0, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
-    }
-    return nullptr;
-
-    // FIXME: Setting kCGImageDestinationBackgroundColor to black for JPEG images in imageProperties would save some math
-    // in the calling functions, but it doesn't seem to work.
-}
-
-// When given an extended-range image to encode as PNG, CG converts it to a standard-range color space itself, and writes
-// 8 bits per component, which loses precision from float16 canvases.
-// So give it the same pixels in the standard-range version of the image's color space instead, which it encodes with
-// 16 bits per component.
-static RetainPtr<CGImageRef> createStandardRangeImageForPNGEncoding(CGImageRef image)
-{
-    RetainPtr colorSpace = CGImageGetColorSpace(image);
-    if (!CGColorSpaceUsesExtendedRange(colorSpace.get()))
-        return image;
-
-    RetainPtr standardRangeColorSpace = adoptCF(CGColorSpaceCreateCopyWithStandardRange(colorSpace.get()));
-    if (!standardRangeColorSpace)
-        return image;
-
-    RetainPtr dataProvider = CGImageGetDataProvider(image);
-    if (!dataProvider)
-        return image;
-
-    if (RetainPtr standardRangeImage = adoptCF(CGImageCreate(CGImageGetWidth(image), CGImageGetHeight(image), CGImageGetBitsPerComponent(image), CGImageGetBitsPerPixel(image), CGImageGetBytesPerRow(image), standardRangeColorSpace.get(), CGImageGetBitmapInfo(image), dataProvider.get(), CGImageGetDecode(image), CGImageGetShouldInterpolate(image), CGImageGetRenderingIntent(image))))
-        return standardRangeImage;
-
-    return image;
-}
 
 static bool encode(CGImageRef image, const String& mimeType, std::optional<double> quality, NOESCAPE const ScopedLambda<PutBytesCallback>& function)
 {
@@ -363,10 +169,10 @@ static bool encode(CGImageRef image, const String& mimeType, std::optional<doubl
     auto consumer = adoptCF(CGDataConsumerCreate(const_cast<ScopedLambda<PutBytesCallback>*>(&function), &callbacks));
     auto destination = adoptCF(CGImageDestinationCreateWithDataConsumer(consumer.get(), destinationUTI.get(), 1, nullptr));
 
-    auto imageProperties = imagePropertiesForDestinationUTIAndQuality(destinationUTI.get(), quality);
+    RetainPtr imageProperties = adoptCF(imagePropertiesForDestinationUTIAndQuality(destinationUTI.get(), quality));
     RetainPtr imageToEncode = image;
     if (CFEqual(destinationUTI.get(), CFSTR("public.png")))
-        imageToEncode = createStandardRangeImageForPNGEncoding(image);
+        imageToEncode = adoptCF(createStandardRangeImageForPNGEncoding(image));
     CGImageDestinationAddImage(destination.get(), imageToEncode.get(), imageProperties.get());
 
     return CGImageDestinationFinalize(destination.get());
@@ -385,7 +191,7 @@ static bool encode(const PixelBuffer& source, const String& mimeType, std::optio
 
     Vector<uint8_t> premultipliedData;
 
-    if (CFEqual(destinationUTI.get(), jpegUTI())) {
+    if (CFEqual(destinationUTI.get(), adoptCF(jpegUTI()).get())) {
         // FIXME: Use PixelBufferConversion for this once it supports RGBX.
 
         // JPEGs don't have an alpha channel, so we have to manually composite on top of black.

@@ -164,63 +164,6 @@ void RemoteSnapshotPrintDataBuilder::addFont(uint64_t key, SharedFont& font)
     m_data->recordings.last().fonts.append({ RenderingResourceIdentifier { key }, m_fonts->index(font) });
 }
 
-void RemoteSnapshotPrintDataBuilder::addGradient(uint64_t key, Gradient& gradient)
-{
-    m_data->recordings.last().gradients.append({ RemoteGradientIdentifier { key }, gradient });
-}
-
-void RemoteSnapshotPrintDataBuilder::addPath(uint64_t key, PathImpl& pathImpl)
-{
-    m_data->recordings.last().paths.append({ RemotePathImplIdentifier { key }, pathImpl });
-}
-
-void RemoteSnapshotPrintDataBuilder::addFreeformGradient(uint64_t key, FreeformGradient& gradient)
-{
-    m_data->recordings.last().freeformGradients.append({ RemoteFreeformGradientIdentifier { key }, gradient });
-}
-
-void RemoteSnapshotPrintDataBuilder::addMeshGradient(uint64_t key, MeshGradient& gradient)
-{
-    m_data->recordings.last().meshGradients.append({ RemoteMeshGradientIdentifier { key }, gradient });
-}
-
-// The snapshot's images copy each image's pixels once, and each recording names them by key.
-bool RemoteSnapshotPrintDataBuilder::addNativeImage(uint64_t key, NativeImage& image)
-{
-    if (!m_images->add(image))
-        return false;
-    m_data->recordings.last().nativeImages.append({ RenderingResourceIdentifier { key }, image.renderingResourceIdentifier() });
-    return true;
-}
-
-bool RemoteSnapshotPrintDataBuilder::addImageBuffer(uint64_t key, ImageBuffer& imageBuffer)
-{
-    if (!m_images->add(imageBuffer))
-        return false;
-    m_data->recordings.last().imageBuffers.append({ RenderingResourceIdentifier { key }, imageBuffer.renderingResourceIdentifier() });
-    return true;
-}
-
-void RemoteSnapshotPrintDataBuilder::addDisplayList(uint64_t key, uint64_t index)
-{
-    m_data->recordings.last().displayLists.append({ key, index });
-}
-
-void RemoteSnapshotPrintDataBuilder::addPDFDocument(uint64_t key, SharedBuffer& data)
-{
-    m_data->recordings.last().pdfDocuments.append({ RenderingResourceIdentifier { key }, data });
-}
-
-void RemoteSnapshotPrintDataBuilder::addFrame(uint64_t key, uint64_t index)
-{
-    m_data->frames.append({ key, index });
-}
-
-void RemoteSnapshotPrintDataBuilder::addAbandonedFrame(uint64_t key)
-{
-    m_data->frames.append({ key, std::nullopt });
-}
-
 RemoteSnapshotPrintData RemoteSnapshotPrintDataBuilder::takeData()
 {
     m_data->customFonts = m_fonts->takeCustomFonts();
@@ -244,15 +187,6 @@ bool RemoteSnapshotSink::drawRootFrame(GraphicsContext& context) const
         isDrawn = frames.draw(rootFrameIdentifier().toUInt64(), state);
     });
     return isDrawn;
-}
-
-std::optional<RemoteSnapshotPrintData> RemoteSnapshotSink::createPrintData() const
-{
-    ASSERT(m_succeeded);
-    Ref builder = RemoteSnapshotPrintDataBuilder::create(rootFrameIdentifier().toUInt64());
-    if (!RemoteCGRendererSnapshotFrames::forSink(const_cast<RemoteSnapshotSink*>(this)).encode(builder.ptr()))
-        return std::nullopt;
-    return builder->takeData();
 }
 
 #else

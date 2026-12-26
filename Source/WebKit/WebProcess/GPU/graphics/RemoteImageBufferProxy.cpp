@@ -150,11 +150,6 @@ RemoteImageBufferProxy::~RemoteImageBufferProxy()
     renderingBackend->releaseImageBuffer(*this);
 }
 
-void RemoteImageBufferProxy::assertDispatcherIsCurrent() const
-{
-    ASSERT(!m_renderingBackend || m_renderingBackend->isCurrent());
-}
-
 template<typename T>
 ALWAYS_INLINE void RemoteImageBufferProxy::send(T&& message) const
 {
@@ -184,49 +179,29 @@ ALWAYS_INLINE auto RemoteImageBufferProxy::sendSync(T&& message) const
     return result;
 }
 
-ALWAYS_INLINE RefPtr<IPC::StreamClientConnection> RemoteImageBufferProxy::connection() const
+void RemoteImageBufferProxy::logSendFailure(IPC::MessageName name, IPC::Error error) const
 {
-    RefPtr backend = m_renderingBackend.get();
-    if (!backend) [[unlikely]]
-        return nullptr;
-    return backend->connection();
+    RELEASE_LOG(RemoteLayerBuffers, "RemoteImageBufferProxy::send - failed, name:%" PUBLIC_LOG_STRING ", error:%" PUBLIC_LOG_STRING, IPC::description(name).characters(), IPC::errorAsString(error).characters());
 }
 
-void RemoteImageBufferProxy::didBecomeUnresponsive() const
+void RemoteImageBufferProxy::logSyncSendFailure(IPC::MessageName name) const
 {
-    RefPtr backend = m_renderingBackend.get();
-    if (!backend) [[unlikely]]
-        return;
-    backend->didBecomeUnresponsive();
+    // The generated sender of a synchronous message returns whether it succeeded, not the error. The text is the
+    // sendSync() template's, class name included.
+    RELEASE_LOG(RemoteLayerBuffers, "RemoteGraphicsContextProxy::sendSync - failed, name:%" PUBLIC_LOG_STRING, IPC::description(name).characters());
 }
 
-void RemoteImageBufferProxy::backingStoreWillChange()
-{
-    prepareForBackingStoreChange();
-}
-
-void RemoteImageBufferProxy::didFailToCreateBackend()
-{
-    m_context.abandon();
-    if (RefPtr renderingBackend = m_renderingBackend.get()) {
-        m_renderingBackend = nullptr;
-        renderingBackend->releaseImageBuffer(*this);
-    }
-}
-
-// The backing store of a backend this process cannot map lives in the GPU process,
-// which hands out its handle on request. Everything else was built in the constructor.
-void RemoteImageBufferProxy::ensureBackendHandle()
+bool RemoteImageBufferProxy::awaitsBackendHandle() const
 {
     auto* backend = ImageBuffer::backend();
-    if (!backend || backend->canMapBackingStore())
-        return;
+    if (!backend)
+        return false;
     auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing());
-    if (!sharing || sharing->hasBackendHandle())
-        return;
-    // The handle describes the backing store the GPU process is drawing into, so let
-    // it see the buffered draws before it answers.
-    sendPendingDrawsIfNecessary();
+    return sharing && !sharing->hasBackendHandle();
+}
+
+void RemoteImageBufferProxy::requestBackendHandle()
+{
     auto sendResult = sendSync(Messages::RemoteImageBuffer::GetBackendHandle());
     if (!sendResult.succeeded())
         return;
@@ -240,13 +215,17 @@ void RemoteImageBufferProxy::ensureBackendHandle()
             setBackend(WTF::move(bitmapBackend));
         return;
     }
-    sharing->setBackendHandle(WTF::move(*handle));
+    auto* backend = ImageBuffer::backend();
+    if (!backend)
+        return;
+    if (auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing()))
+        sharing->setBackendHandle(WTF::move(*handle));
 }
 
-std::optional<ImageBufferBackendHandle> RemoteImageBufferProxy::takeBackendHandleForSerialization()
+OptionalImageBufferBackendHandle RemoteImageBufferProxy::takeSharedBackendHandle()
 {
     auto* backend = ImageBuffer::backend();
-    if (!backend || !backend->canMapBackingStore())
+    if (!backend)
         return std::nullopt;
     auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing());
     if (!sharing)
@@ -260,11 +239,11 @@ ImageBufferBackendSharing* RemoteImageBufferProxy::toBackendSharing()
     return ImageBuffer::toBackendSharing();
 }
 
-std::optional<ImageBufferBackendHandle> RemoteImageBufferProxy::createBackingStoreHandleForGPUProcess() const
+OptionalImageBufferBackendHandle RemoteImageBufferProxy::createSharedBackendHandle() const
 {
     // Only backing store this process allocated travels to the GPU process.
     auto* backend = ImageBuffer::backend();
-    if (!backend || !backend->canMapBackingStore())
+    if (!backend)
         return std::nullopt;
     auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing());
     if (!sharing)
@@ -272,17 +251,10 @@ std::optional<ImageBufferBackendHandle> RemoteImageBufferProxy::createBackingSto
     return sharing->createBackendHandle();
 }
 
-void RemoteImageBufferProxy::prepareForDisplay()
-{
 #if PLATFORM(COCOA)
+void RemoteImageBufferProxy::requestDisplayBuffer()
+{
     RefPtr displayDelegate = m_displayDelegate;
-    if (!displayDelegate) {
-        // The backend here does not hold the drawing results, so there is nothing to show yet.
-        flushDrawingContextAsync();
-        return;
-    }
-    // The GPU process copies the drawing results to a display surface, so let it see the buffered draws.
-    sendPendingDrawsIfNecessary();
     IPC::Semaphore finishedSignal;
     auto sendResult = sendSync(Messages::RemoteImageBuffer::PrepareForDisplay(finishedSignal));
     MachSendRight displayBuffer;
@@ -295,102 +267,52 @@ void RemoteImageBufferProxy::prepareForDisplay()
     Ref displayBufferFence = DisplayBufferFence::create(WTF::move(finishedSignal));
     m_displayBufferFence = displayBufferFence.copyRef();
     displayDelegate->setDisplayBuffer(WTF::move(displayBuffer), WTF::move(displayBufferFence));
-#else
-    flushDrawingContextAsync();
-#endif
 }
 
-#if PLATFORM(COCOA)
-RefPtr<GraphicsLayerContentsDisplayDelegate> RemoteImageBufferProxy::layerContentsDisplayDelegate()
+void RemoteImageBufferProxy::makeDisplayDelegate()
 {
-    if (!m_displayDelegate) {
-        Ref displayDelegate = DisplayBufferDisplayDelegate::create(false, GraphicsLayerCA::defaultContentsOrientation);
-        displayDelegate->setContentsFormat(convertToContentsFormat(pixelFormat()));
-        m_displayDelegate = WTF::move(displayDelegate);
-        // The buffer may already have been prepared for display this frame.
-        prepareForDisplay();
-    }
+    Ref displayDelegate = DisplayBufferDisplayDelegate::create(false, GraphicsLayerCA::defaultContentsOrientation);
+    displayDelegate->setContentsFormat(convertToContentsFormat(pixelFormat()));
+    m_displayDelegate = WTF::move(displayDelegate);
+}
+
+RefPtr<GraphicsLayerContentsDisplayDelegate> RemoteImageBufferProxy::currentDisplayDelegate() const
+{
     return m_displayDelegate;
 }
 
-void RemoteImageBufferProxy::releaseLayerContentsDisplayDelegate()
+void RemoteImageBufferProxy::clearDisplayDelegate()
 {
     m_displayDelegate = nullptr;
 }
+
+void RemoteImageBufferProxy::forceSignalDisplayBufferFence()
+{
+    if (RefPtr displayBufferFence = std::exchange(m_displayBufferFence, nullptr))
+        displayBufferFence->forceSignal();
+}
 #endif
 
-std::optional<RenderingMode> RemoteImageBufferProxy::getEffectiveRenderingModeForTesting() const
+RefPtr<NativeImage> RemoteImageBufferProxy::copyMappedNativeImage() const
 {
-    auto sendResult = sendSync(Messages::RemoteImageBuffer::GetEffectiveRenderingModeForTesting());
-    if (!sendResult.succeeded())
-        return std::nullopt;
-    auto [renderingMode] = sendResult.takeReply();
-    return renderingMode;
+    return ImageBuffer::copyNativeImage();
 }
 
-RefPtr<NativeImage> RemoteImageBufferProxy::copyNativeImage() const
+RefPtr<NativeImage> RemoteImageBufferProxy::createNativeImageForCopy(RemoteRenderingBackendProxy& renderingBackend) const
 {
-    auto* backend = ImageBuffer::backend();
-    if (!backend)
-        return nullptr;
-    if (backend->canMapBackingStore()) {
-        flushDrawingContextImpl();
-        return ImageBuffer::copyNativeImage();
-    }
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]]
-        return nullptr;
     bool hasAlpha = !pixelFormatIsOpaque(pixelFormat());
-    Ref nativeImage = renderingBackend->remoteResourceCacheProxy().createNativeImage(backendSize(), colorSpace().platformColorSpace(), hasAlpha);
-    // This read-back bypasses flushDrawingContext(), so send any buffered line
-    // strokes into the stream before the (in-order) CopyNativeImage message.
-    sendPendingDrawsIfNecessary();
-    send(Messages::RemoteImageBuffer::CopyNativeImage(nativeImage->renderingResourceIdentifier()));
-    return nativeImage;
+    return renderingBackend.remoteResourceCacheProxy().createNativeImage(backendSize(), colorSpace().platformColorSpace(), hasAlpha);
 }
 
-RefPtr<NativeImage> RemoteImageBufferProxy::createNativeImageReference() const
+RefPtr<NativeImage> RemoteImageBufferProxy::sinkIntoNativeImageOf(RemoteRenderingBackendProxy& renderingBackend)
 {
-    auto* backend = ImageBuffer::backend();
-    if (!backend)
-        return { };
-    if (backend->canMapBackingStore()) {
-        flushDrawingContextImpl();
-        return ImageBuffer::createNativeImageReference();
-    }
-    return copyNativeImage();
-}
-
-RefPtr<NativeImage> RemoteImageBufferProxy::sinkIntoNativeImage()
-{
-    auto* backend = ImageBuffer::backend();
-    if (!backend)
-        return nullptr;
-    // Mappable buffers keep a local copy, so that readers in this process do not need to fetch the
-    // pixels and images cached in this process survive a GPU process relaunch.
-    if (backend->canMapBackingStore() || !hasOneRef())
-        return copyNativeImage();
-    RefPtr renderingBackend = m_renderingBackend;
-    if (!renderingBackend) [[unlikely]]
-        return nullptr;
-    sendPendingDrawsIfNecessary();
     m_context.abandon();
-    Ref nativeImage = renderingBackend->sinkIntoNativeImage(*this);
-    disconnect();
-    m_renderingBackend = nullptr;
-    return nativeImage;
+    return renderingBackend.sinkIntoNativeImage(*this);
 }
 
-RefPtr<ImageBuffer> RemoteImageBufferProxy::sinkIntoBufferForDifferentThread()
+void RemoteImageBufferProxy::drawSelfCopyInto(ImageBuffer& copy)
 {
-    ASSERT(hasOneRef());
-    // We can't use these on a different thread, so make a local clone instead.
-    auto copyBuffer = ImageBuffer::create(logicalSize(), RenderingMode::Unaccelerated, renderingPurpose(), resolutionScale(), colorSpace(), pixelFormat());
-    if (!copyBuffer)
-        return nullptr;
-
-    copyBuffer->context().drawImageBuffer(*this, FloatPoint { }, { CompositeOperator::Copy });
-    return copyBuffer;
+    copy.context().drawImageBuffer(*this, FloatPoint { }, { CompositeOperator::Copy });
 }
 
 RefPtr<PixelBuffer> RemoteImageBufferProxy::getPixelBuffer(const PixelBufferFormat& destinationFormat, const IntRect& sourceRect, const ImageBufferAllocator& allocator) const
@@ -416,28 +338,18 @@ RefPtr<PixelBuffer> RemoteImageBufferProxy::getPixelBuffer(const PixelBufferForm
     return pixelBuffer;
 }
 
-void RemoteImageBufferProxy::disconnect()
+void RemoteImageBufferProxy::clearPendingFlush()
 {
-    m_context.consumeHasDrawn();
-    m_context.disconnect();
-    prepareForBackingStoreChange();
     m_pendingFlush = nullptr;
-#if PLATFORM(COCOA)
-    if (RefPtr displayBufferFence = std::exchange(m_displayBufferFence, nullptr))
-        displayBufferFence->forceSignal();
-#endif
-    // The backend stays: it is where this buffer's properties come from, and a backing
-    // store this process allocated outlives the GPU process. A handle to a GPU process
-    // backing store does not, so drop it and ask again if it is needed.
-    if (auto* backend = ImageBuffer::backend(); backend && !backend->canMapBackingStore()) {
-        if (auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing()))
-            sharing->clearBackendHandle();
-    }
 }
 
-bool RemoteImageBufferProxy::isValid() const
+void RemoteImageBufferProxy::clearSharedBackendHandle()
 {
-    return m_renderingBackend.get();
+    auto* backend = ImageBuffer::backend();
+    if (!backend)
+        return;
+    if (auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(backend->toBackendSharing()))
+        sharing->clearBackendHandle();
 }
 
 GraphicsContext& RemoteImageBufferProxy::context() const
@@ -476,44 +388,26 @@ void RemoteImageBufferProxy::putPixelBuffer(const PixelBufferSourceView& pixelBu
     }
 }
 
-void RemoteImageBufferProxy::convertToLuminanceMask()
+bool RemoteImageBufferProxy::sendFlushContextSync() const
 {
-    sendPendingDrawsIfNecessary();
-    send(Messages::RemoteImageBuffer::ConvertToLuminanceMask());
+    if (!m_context.consumeHasDrawn())
+        return false;
+    m_pendingFlush = nullptr;
+    TraceScope tracingScope(FlushRemoteImageBufferStart, FlushRemoteImageBufferEnd);
+    sendSync(Messages::RemoteImageBuffer::FlushContextSync());
+    return true;
 }
 
-void RemoteImageBufferProxy::transformToColorSpace(const ColorSpace& colorSpace)
+void RemoteImageBufferProxy::waitForPendingFlush() const
 {
-    sendPendingDrawsIfNecessary();
-    send(Messages::RemoteImageBuffer::TransformToColorSpace(colorSpace));
-}
-
-void RemoteImageBufferProxy::flushDrawingContext()
-{
-    flushDrawingContextImpl();
-}
-
-void RemoteImageBufferProxy::flushDrawingContextImpl() const
-{
-    if (!m_renderingBackend) [[unlikely]]
-        return;
-    if (m_context.consumeHasDrawn()) {
-        m_pendingFlush = nullptr;
-        TraceScope tracingScope(FlushRemoteImageBufferStart, FlushRemoteImageBufferEnd);
-        sendSync(Messages::RemoteImageBuffer::FlushContextSync());
-        return;
-    }
     if (RefPtr pendingFlush = std::exchange(m_pendingFlush, nullptr)) {
         bool success = pendingFlush->waitFor(RemoteRenderingBackendProxy::defaultTimeout);
         ASSERT_UNUSED(success, success); // Currently there is nothing to be done on a timeout.
     }
 }
 
-bool RemoteImageBufferProxy::flushDrawingContextAsync()
+bool RemoteImageBufferProxy::sendFlushContext()
 {
-    if (!m_renderingBackend) [[unlikely]]
-        return false;
-
     if (!m_context.consumeHasDrawn())
         return m_pendingFlush;
 
@@ -549,34 +443,9 @@ std::unique_ptr<ThreadSafeImageBufferFlusher> RemoteImageBufferProxy::createFlus
     return makeUnique<RemoteImageBufferProxyFlusher>(Ref<RemoteImageBufferProxyFlushFence> { *m_pendingFlush });
 }
 
-void RemoteImageBufferProxy::prepareForBackingStoreChange()
+UniqueSerializedImageBuffer RemoteImageBufferProxy::moveToSerializedBufferOf(RemoteRenderingBackendProxy& renderingBackend)
 {
-    // If the backing store is mapped in the process and the changes happen in the other
-    // process, we need to prepare for the backing store change before we let the change happen.
-    if (auto* backend = ImageBuffer::backend())
-        backend->ensureNativeImagesHaveCopiedBackingStore();
-}
-
-std::unique_ptr<SerializedImageBuffer> RemoteImageBufferProxy::sinkIntoSerializedImageBuffer()
-{
-    ASSERT(hasOneRef());
-
-    flushDrawingContext();
-    m_context.abandon();
-
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend)
-        return nullptr;
-
-    prepareForBackingStoreChange();
-
-    std::unique_ptr result = renderingBackend->moveToSerializedBuffer(*this);
-
-    disconnect();
-    m_renderingBackend = nullptr;
-
-    std::unique_ptr<SerializedImageBuffer> ret = WTF::move(result);
-    return ret;
+    return renderingBackend.moveToSerializedBuffer(*this);
 }
 
 RemoteSerializedImageBufferProxy::RemoteSerializedImageBufferProxy(WebCore::ImageBuffer::Parameters parameters, WebCore::RenderingMode renderingMode, size_t memoryCost, std::optional<ImageBufferBackendHandle>&& backendHandle, RemoteRenderingBackendProxy& backend)
@@ -589,62 +458,14 @@ RemoteSerializedImageBufferProxy::RemoteSerializedImageBufferProxy(WebCore::Imag
 {
 }
 
-static std::optional<ImageBufferBackendHandle> copyBackendHandle(const std::optional<ImageBufferBackendHandle>& handle)
-{
-    if (!handle)
-        return std::nullopt;
-    return WTF::switchOn(*handle,
-        [](const ShareableBitmap::Handle& bitmapHandle) -> std::optional<ImageBufferBackendHandle> {
-            return ImageBufferBackendHandle { ShareableBitmap::Handle { bitmapHandle } };
-        }
-#if PLATFORM(COCOA)
-        , [](const MachSendRight& sendRight) -> std::optional<ImageBufferBackendHandle> {
-            return ImageBufferBackendHandle { MachSendRight { sendRight } };
-        }
-#endif
-#if ENABLE(RE_DYNAMIC_CONTENT_SCALING)
-        , [](const WebCore::DynamicContentScalingDisplayList&) -> std::optional<ImageBufferBackendHandle> {
-            return std::nullopt;
-        }
-#endif
-    );
-}
-
 std::unique_ptr<WebCore::SerializedImageBuffer> RemoteSerializedImageBufferProxy::clone() const
 {
     return std::unique_ptr<WebCore::SerializedImageBuffer>(new RemoteSerializedImageBufferProxy(m_parameters, m_renderingMode, m_memoryCost, copyBackendHandle(m_backendHandle), m_connection));
 }
 
-std::optional<WebCore::ImageBufferTransferHandle> RemoteSerializedImageBufferProxy::sinkIntoTransferHandle()
-{
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend)
-        return std::nullopt;
-
-    auto transferIdentifier = renderingBackend->moveSerializedBufferToTransferHeap(*this);
-    // The pixels stay in the GPU process, so any backing store this process allocated is of no use
-    // to the recipient; it asks the GPU process for a handle if it ever needs one.
-    m_backendHandle = std::nullopt;
-    // Must not be released back into this process's rendering backend when the proxy goes away.
-    m_connection = nullptr;
-    m_renderingBackend = nullptr;
-    if (!transferIdentifier)
-        return std::nullopt;
-    return WebCore::ImageBufferTransferHandle { *transferIdentifier, m_parameters, m_renderingMode, m_memoryCost };
-}
-
 RefPtr<ImageBuffer> RemoteSerializedImageBufferProxy::sinkIntoImageBuffer(std::unique_ptr<RemoteSerializedImageBufferProxy> buffer, RemoteRenderingBackendProxy& renderingBackend)
 {
     return sinkProxyIntoImageBuffer(*buffer, renderingBackend);
-}
-
-RefPtrSinkImageBuffer RemoteSerializedImageBufferProxy::sinkProxyIntoImageBuffer(RemoteSerializedImageBufferProxy& buffer, RemoteRenderingBackendProxy& renderingBackend)
-{
-    RefPtr result = renderingBackend.moveToImageBuffer(buffer);
-    if (!result)
-        return nullptr;
-    buffer.m_connection = nullptr;
-    return result;
 }
 
 RemoteSerializedImageBufferProxy::~RemoteSerializedImageBufferProxy()

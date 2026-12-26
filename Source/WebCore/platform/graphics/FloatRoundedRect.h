@@ -54,6 +54,8 @@ public:
     NODELETE FloatRoundedRect(float x, float y, float width, float height);
 
     const FloatRect& rect() const LIFETIME_BOUND { return m_rect; }
+    // A copy, for Swift, which sees a reference return as a pointer.
+    FloatRect rectValue() const { return m_rect; }
     const CornerRadii& radii() const LIFETIME_BOUND { return m_radii; }
     bool hasNonZeroRadii() const { return !m_radii.isZero(); }
     bool isEmpty() const { return m_rect.isEmpty(); }

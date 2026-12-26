@@ -1434,7 +1434,7 @@ public:
     private:
         uint64_t m_rootLayerHandle { 0 };
         const LayerPaintingInfoObjectsTarget* m_objects { nullptr };
-    } SWIFT_VIEW;
+    } SWIFT_VIEW SWIFT_NONSENDABLE;
 
 public:
     enum class RepaintRectsUpdate : bool { Recompute, Discard };

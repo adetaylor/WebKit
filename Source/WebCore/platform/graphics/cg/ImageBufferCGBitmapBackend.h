@@ -33,7 +33,9 @@
 
 namespace WebCore {
 
-class ImageBufferCGBitmapBackend final : public ImageBufferCGBackend {
+NODELETE CGBitmapInfo bitmapInfoForPixelFormat(PixelFormat);
+
+class SWIFT_PRIVATE_FILEID("WebCore/ImageBufferCGBackend.swift") ImageBufferCGBitmapBackend final : public ImageBufferCGBackend {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferCGBitmapBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferCGBitmapBackend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferCGBitmapBackend);
@@ -44,12 +46,11 @@ public:
     static std::unique_ptr<ImageBufferCGBitmapBackend> create(const ImageBufferParameters&, const ImageBufferCreationContext&);
     size_t memoryCost() const final { return ImageBufferBackend::calculateMemoryCost(size(), calculateBytesPerRow(size(), pixelFormat())); }
     bool canMapBackingStore() const final;
+    unsigned bytesPerRow() const final;
     NODELETE GraphicsContext& context() final;
 
 private:
     ImageBufferCGBitmapBackend(const ImageBufferParameters&, std::span<uint8_t> data, std::unique_ptr<GraphicsContextCG>&&, ImageBufferSurface&&);
-
-    unsigned bytesPerRow() const final;
 
     RefPtr<NativeImage> copyNativeImage() final;
     RefPtr<NativeImage> createNativeImageReference() final;

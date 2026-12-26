@@ -27,6 +27,7 @@
 #include "PathStream.h"
 
 #include "GeometryUtilities.h"
+#include "WebCore-Swift.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -53,19 +54,7 @@ Ref<PathStream> PathStream::create(const Vector<PathSegment>& segments)
     return adoptRef(*new PathStream(segments));
 }
 
-Ref<PathStream> PathStream::create(const Vector<FloatPoint>& points)
-{
-    auto stream = PathStream::create();
-    if (points.size() < 2)
-        return stream;
-
-    stream->add(PathMoveTo { points[0] });
-    for (size_t i = 1; i < points.size(); ++i)
-        stream->add(PathLineTo { points[i] });
-
-    stream->add(PathCloseSubpath { });
-    return stream;
-}
+PathStream::~PathStream() = default;
 
 PathStream::PathStream(Vector<PathSegment>&& segments, IsTransient isTransient)
     : m_segments(WTF::move(segments))
@@ -82,108 +71,6 @@ PathStream::PathStream(PathSegment&& segment)
 {
     m_segments.reserveCapacity(16); // 16 is Vector's minCapacity, and we know we're going to append a second segment.
     m_segments.append(WTF::move(segment));
-}
-
-bool PathStream::definitelyEqual(const PathImpl& other) const
-{
-    RefPtr otherAsPathStream = dynamicDowncast<PathStream>(other);
-    if (!otherAsPathStream)
-        return false;
-
-    if (otherAsPathStream.get() == this)
-        return true;
-
-    return segments() == otherAsPathStream->segments();
-}
-
-Ref<PathImpl> PathStream::copy() const
-{
-    return create(m_segments);
-}
-
-const PathMoveTo* PathStream::lastIfMoveTo() const
-{
-    if (m_segments.isEmpty())
-        return nullptr;
-
-    return std::get_if<PathMoveTo>(&m_segments.last().data());
-}
-
-void PathStream::add(PathMoveTo moveTo)
-{
-    segments().append(moveTo);
-}
-
-void PathStream::add(PathLineTo lineTo)
-{
-    if (const auto* moveTo = lastIfMoveTo())
-        segments().last() = { PathDataLine { moveTo->point, lineTo.point } };
-    else
-        segments().append(lineTo);
-}
-
-void PathStream::add(PathQuadCurveTo quadTo)
-{
-    if (const auto* moveTo = lastIfMoveTo())
-        segments().last() = { PathDataQuadCurve { moveTo->point, quadTo.controlPoint, quadTo.endPoint } };
-    else
-        segments().append(quadTo);
-}
-
-void PathStream::add(PathBezierCurveTo bezierTo)
-{
-    if (const auto* moveTo = lastIfMoveTo())
-        segments().last() = { PathDataBezierCurve { moveTo->point, bezierTo.controlPoint1, bezierTo.controlPoint2, bezierTo.endPoint } };
-    else
-        segments().append(bezierTo);
-}
-
-void PathStream::add(PathArcTo arcTo)
-{
-    if (const auto* moveTo = lastIfMoveTo())
-        segments().last() = { PathDataArc { moveTo->point, arcTo.controlPoint1, arcTo.controlPoint2, arcTo.radius } };
-    else
-        segments().append(arcTo);
-}
-
-void PathStream::add(PathArc arc)
-{
-    segments().append(arc);
-}
-
-void PathStream::add(PathClosedArc closedArc)
-{
-    segments().append(closedArc);
-}
-
-void PathStream::add(PathRect rect)
-{
-    segments().append(rect);
-}
-
-void PathStream::add(PathEllipse ellipse)
-{
-    segments().append(ellipse);
-}
-
-void PathStream::add(PathEllipseInRect ellipseInRect)
-{
-    segments().append(ellipseInRect);
-}
-
-void PathStream::add(PathRoundedRect roundedRect)
-{
-    segments().append(roundedRect);
-}
-
-void PathStream::add(PathContinuousRoundedRect continuousRoundedRect)
-{
-    segments().append(continuousRoundedRect);
-}
-
-void PathStream::add(PathCloseSubpath)
-{
-    segments().append(PathCloseSubpath { });
 }
 
 void PathStream::applySegments(NOESCAPE const PathSegmentApplier& applier) const
@@ -205,119 +92,29 @@ bool PathStream::applyElements(NOESCAPE const PathElementApplier& applier) const
     return true;
 }
 
-bool PathStream::transform(const AffineTransform& transform)
-{
-    for (auto& segment : m_segments) {
-        if (!segment.canTransform())
-            return false;
-    }
-
-    for (auto& segment : m_segments)
-        segment.transform(transform);
-
-    return true;
-}
-
-std::optional<PathSegment> PathStream::singleSegment() const
-{
-    if (m_segments.size() != 1)
-        return std::nullopt;
-
-    return m_segments.first();
-}
-
-
 bool PathStream::isClosed() const
 {
-    if (m_segments.isEmpty())
-        return false;
-
-    return m_segments.last().closesSubpath();
+    return pathStreamComputeIsClosed(m_segments.span());
 }
 
 FloatPoint PathStream::currentPoint() const
 {
-    if (m_segments.isEmpty())
-        return { };
-
-    if (auto result = m_segments.last().tryGetEndPointWithoutContext())
-        return result.value();
-
-    FloatPoint lastMoveToPoint;
-    FloatPoint currentPoint;
-
-    for (auto& segment : m_segments)
-        currentPoint = segment.calculateEndPoint(currentPoint, lastMoveToPoint);
-
-    return currentPoint;
-}
-
-FloatRect PathStream::computeFastBoundingRect(std::span<const PathSegment> segments)
-{
-    FloatPoint lastMoveToPoint;
-    FloatPoint currentPoint;
-    FloatRect boundingRect = FloatRect::smallestRect();
-
-    for (auto& segment : segments) {
-        segment.extendFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
-        currentPoint = segment.calculateEndPoint(currentPoint, lastMoveToPoint);
-    }
-
-    if (boundingRect.isSmallest())
-        boundingRect.extend(currentPoint);
-
-    return boundingRect;
-}
-
-bool PathStream::computeHasSubpaths(std::span<const PathSegment> segments)
-{
-    FloatPoint lastMoveToPoint;
-    FloatPoint currentPoint;
-    FloatRect boundingRect = FloatRect::smallestRect();
-
-    for (auto& segment : segments) {
-        segment.extendFastBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
-        if (!boundingRect.isSmallest() && (boundingRect.height() || boundingRect.width()))
-            return true;
-        currentPoint = segment.calculateEndPoint(currentPoint, lastMoveToPoint);
-    }
-
-    if (boundingRect.isSmallest())
-        boundingRect.extend(currentPoint);
-
-    return boundingRect.height() || boundingRect.width();
+    return pathStreamComputeCurrentPoint(m_segments.span());
 }
 
 bool PathStream::hasSubpaths() const
 {
-    return computeHasSubpaths(m_segments.span());
+    return pathStreamComputeHasSubpaths(m_segments.span());
 }
 
 FloatRect PathStream::fastBoundingRect() const
 {
-    return computeFastBoundingRect(m_segments.span());
-}
-
-FloatRect PathStream::computeBoundingRect(std::span<const PathSegment> segments)
-{
-    FloatPoint lastMoveToPoint;
-    FloatPoint currentPoint;
-    FloatRect boundingRect = FloatRect::smallestRect();
-
-    for (auto& segment : segments) {
-        segment.extendBoundingRect(currentPoint, lastMoveToPoint, boundingRect);
-        currentPoint = segment.calculateEndPoint(currentPoint, lastMoveToPoint);
-    }
-
-    if (boundingRect.isSmallest())
-        boundingRect.extend(currentPoint);
-
-    return boundingRect;
+    return pathStreamComputeFastBoundingRect(m_segments.span());
 }
 
 FloatRect PathStream::boundingRect() const
 {
-    return computeBoundingRect(m_segments.span());
+    return pathStreamComputeBoundingRect(m_segments.span());
 }
 
 } // namespace WebCore

@@ -82,7 +82,7 @@ enum class FilterEffectType : uint8_t {
 
 // A FilterEffect lent to WebCore's Swift for one apply: what Swift needs to apply it. Swift can't keep it. A parameter
 // member crashes for an effect of another type.
-class SWIFT_VIEW SWIFT_SAFE FilterEffectView {
+class SWIFT_VIEW SWIFT_SAFE SWIFT_NONSENDABLE FilterEffectView {
 public:
 #if !defined(__swift__)
     explicit FilterEffectView(const FilterEffect&);
@@ -126,12 +126,11 @@ private:
     const Ref<const FilterEffect> m_effect;
 };
 
-// For the effects of the filters that the GPU process describes in Swift (FilterDescriptions.swift): a color in an effect's
-// operating color space, as FilterEffectView's colors are, whether a color space is sRGB, and on CG, the ColorSpace of a
-// CGColorSpace.
-FilterColorComponents filterEffectColorComponents(Color, ColorSpace);
+// For the effects of the filters that the GPU process describes in Swift (FilterDescriptions.swift): whether a color space
+// is sRGB, and on CG, the ColorSpace of a CGColorSpace.
 bool filterEffectColorSpaceIsSRGB(ColorSpace);
 #if USE(CG)
+// FIXME: Swift cannot build a ColorSpace's RetainPtr<CGColorSpace>.
 ColorSpace filterEffectColorSpace(CGColorSpaceRef);
 #endif
 

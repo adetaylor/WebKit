@@ -57,52 +57,6 @@ Gradient::~Gradient()
         observer->willDestroyGradient(*this);
 }
 
-FloatSizeAndRect Gradient::adjustParametersForTiledDrawing(FloatSize size, FloatRect srcRect, FloatSize spacing) const
-{
-    if (srcRect.isEmpty())
-        return { size, srcRect };
-
-    if (!spacing.isZero())
-        return { size, srcRect };
-
-    WTF::switchOn(m_data,
-        [&] (const LinearData& data) {
-            if (data.point0.x() == data.point1.x()) {
-                size.setWidth(1);
-                srcRect.setWidth(1);
-                srcRect.setX(0);
-                return;
-            }
-            if (data.point0.y() != data.point1.y())
-                return;
-
-            size.setHeight(1);
-            srcRect.setHeight(1);
-            srcRect.setY(0);
-        },
-        [] (const RadialData&) {
-        },
-        [] (const ConicData&) {
-        }
-    );
-    return { size, srcRect };
-}
-
-bool Gradient::isZeroSize() const
-{
-    return WTF::switchOn(m_data,
-        [] (const LinearData& data) {
-            return data.point0.x() == data.point1.x() && data.point0.y() == data.point1.y();
-        },
-        [] (const RadialData& data) {
-            return data.point0.x() == data.point1.x() && data.point0.y() == data.point1.y() && data.startRadius == data.endRadius;
-        },
-        [] (const ConicData&) {
-            return false;
-        }
-    );
-}
-
 TextStream& operator<<(TextStream& ts, const Gradient& gradient)
 {
     WTF::switchOn(gradient.data(),

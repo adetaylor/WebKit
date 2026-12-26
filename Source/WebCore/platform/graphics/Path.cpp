@@ -33,6 +33,7 @@
 #include "PathStream.h"
 #include "PathTraversalState.h"
 #include "PlatformPathImpl.h"
+#include "WebCore-Swift.h"
 #include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/TextStream.h>
@@ -443,7 +444,7 @@ bool Path::strokeContains(const FloatPoint& point, NOESCAPE const Function<void(
 bool Path::hasSubpaths() const
 {
     if (auto* segment = asSingle())
-        return PathStream::computeHasSubpaths(singleElementSpan(*segment));
+        return pathStreamComputeHasSubpaths(singleElementSpan(*segment));
 
     if (RefPtr impl = asImpl())
         return impl->hasSubpaths();
@@ -465,7 +466,7 @@ FloatRect Path::fastBoundingRect() const
 FloatRect Path::boundingRect() const
 {
     if (auto* segment = asSingle())
-        return PathStream::computeBoundingRect(singleElementSpan(*segment));
+        return pathStreamComputeBoundingRect(singleElementSpan(*segment));
 
     if (RefPtr impl = asImpl())
         return impl->boundingRect();

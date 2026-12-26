@@ -81,13 +81,12 @@ private func drawBlend(
     }
     let drawing = WebCore.ImageBufferDrawing(resultImage)
     let context = drawing.context()
-    context.drawImageBuffer(inputImage2, WebCore.FloatRect(inputImageRect2), .SourceOver)
+    context.drawImageBuffer(inputImage2, WebCore.FloatRect(inputImageRect2), WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     context.drawImageBuffer(
         inputImage,
         WebCore.FloatRect(inputImageRect),
         WebCore.FloatRect(WebCore.FloatPoint(), inputImage.logicalSize()),
-        .SourceOver,
-        parameters.mode
+        WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver, parameters.mode)
     )
     return true
 }

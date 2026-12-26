@@ -30,6 +30,7 @@
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/ProcessIdentifier.h>
 #include <wtf/CompletionHandler.h>
+#include <wtf/RawPointer.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
@@ -63,14 +64,26 @@ public:
 private:
     RemoteSnapshotPDFDrawingTask(RemoteSnapshotSink&, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>&&);
 
+    // sendToPrintProcess() and drawLocally() need a task that has not finished, and trap otherwise.
     void sendToPrintProcess(WebCore::ProcessIdentifier);
     void complete(RefSharedBuffer);
     void fallback();
     void drawLocally();
     bool isFinished() const { return !m_sink; }
+    void countDrawnInPrintProcess() { ++s_drawnInPrintProcessCount; }
+    void countDrawnAfterPrintProcessFailed() { ++s_drawnAfterPrintProcessFailedCount; }
+    String logAddress() const { return WTF::toString(RawPointer(this)); } // RELEASE_LOG's "%p" of this.
+    // For Swift: finishes the task with the PDF, through the completion handler.
+    void finish(RefSharedBuffer&& pdf)
+    {
+        m_sink = nullptr;
+        m_completionHandler(WTF::move(pdf));
+    }
 
-    RefPtr<RemoteSnapshotSink> m_sink;
-    CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)> m_completionHandler;
+    // Unavailable in Swift, which would write them through the file id: the task is finished exactly when the sink is
+    // null, and only finishing calls the completion handler.
+    RefPtr<RemoteSnapshotSink> m_sink SWIFT_UNAVAILABLE_IN_SWIFT;
+    CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)> m_completionHandler SWIFT_UNAVAILABLE_IN_SWIFT;
 
     static uint64_t s_drawnInPrintProcessCount;
     static uint64_t s_drawnAfterPrintProcessFailedCount;

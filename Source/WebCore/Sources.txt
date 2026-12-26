@@ -2602,7 +2602,6 @@ platform/graphics/PixelBuffer.cpp
 platform/graphics/PixelBufferConversion.cpp
 platform/graphics/filters/FilterGraphicsBridge.cpp
 platform/graphics/filters/parameters/FEImageBridge.cpp
-platform/graphics/filters/parameters/SourceGraphicBridge.cpp
 platform/graphics/PixelBufferFormat.cpp
 platform/graphics/PixelFormat.cpp
 platform/graphics/PlanarImageConverter.cpp

@@ -310,7 +310,7 @@ FloatPoint PathSkia::currentPoint() const
     return { };
 }
 
-bool PathSkia::transform(const AffineTransform& matrix)
+bool PathSkia::transform(AffineTransform matrix)
 {
     m_builder.transform(matrix);
     resetPlatformPath();

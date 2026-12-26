@@ -47,35 +47,6 @@ PointLightSource::PointLightSource(const FloatPoint3D& position)
 {
 }
 
-bool PointLightSource::operator==(const PointLightSource& other) const
-{
-    return LightSource::operator==(other) && m_position == other.m_position;
-}
-
-bool PointLightSource::setX(float x)
-{
-    if (m_position.x() == x)
-        return false;
-    m_position.setX(x);
-    return true;
-}
-
-bool PointLightSource::setY(float y)
-{
-    if (m_position.y() == y)
-        return false;
-    m_position.setY(y);
-    return true;
-}
-
-bool PointLightSource::setZ(float z)
-{
-    if (m_position.z() == z)
-        return false;
-    m_position.setZ(z);
-    return true;
-}
-
 TextStream& PointLightSource::externalRepresentation(TextStream& ts) const
 {
     ts << "[type=POINT-LIGHT] "_s;

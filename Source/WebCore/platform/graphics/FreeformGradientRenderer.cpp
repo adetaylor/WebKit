@@ -32,51 +32,10 @@
 #include "NativeImage.h"
 #include "PixelBuffer.h"
 #include "PixelBufferConversion.h"
+#include "PixelBufferSwiftBridge.h"
 #include <wtf/Borrow.h>
 
 namespace WebCore {
-
-namespace FreeformGradientRendererInternal {
-
-static PixelBufferFormat renderingFormat(const ColorSpace& destinationColorSpace)
-{
-    if (!FreeformGradient::renderingColorSpace(destinationColorSpace)) {
-#if ENABLE(PIXEL_FORMAT_RGBA16F) && ENABLE(DESTINATION_COLOR_SPACE_EXTENDED_SRGB)
-        return { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA16F, ColorSpace::ExtendedSRGB() };
-#else
-        return { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA8, ColorSpace::SRGB() };
-#endif
-    }
-
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    if (destinationColorSpace.usesExtendedRange())
-        return { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA16F, destinationColorSpace };
-#endif
-    return { AlphaPremultiplication::Premultiplied, PixelFormat::RGBA8, destinationColorSpace };
-}
-
-static PixelFormat imageBufferPixelFormat([[maybe_unused]] const ColorSpace& colorSpace)
-{
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    if (colorSpace.usesExtendedRange())
-        return PixelFormat::RGBA16F;
-#endif
-    return PixelFormat::BGRA8;
-}
-
-static const ColorSpace& imageColorSpace(const ColorSpace& contextColorSpace)
-{
-    if (contextColorSpace.supportsOutput() && contextColorSpace.usesRGBColorModel())
-        return contextColorSpace;
-
-#if ENABLE(PIXEL_FORMAT_RGBA16F) && ENABLE(DESTINATION_COLOR_SPACE_EXTENDED_SRGB)
-    return ColorSpace::ExtendedSRGB();
-#else
-    return ColorSpace::SRGB();
-#endif
-}
-
-} // namespace FreeformGradientRendererInternal
 
 IntSize FreeformGradientRenderer::pixelSize(const AffineTransform& deviceTransform, const FloatSize& destination, float& scale)
 {
@@ -86,12 +45,12 @@ IntSize FreeformGradientRenderer::pixelSize(const AffineTransform& deviceTransfo
 
 RefPtr<NativeImage> FreeformGradientRenderer::renderedImage(const FreeformGradient& gradient, const IntSize& pixelSize, float scale, const ColorSpace& contextColorSpace, NOESCAPE const Function<RefPtr<ImageBuffer>(const IntSize&, const ColorSpace&, PixelFormat)>& createImageBuffer)
 {
-    auto& colorSpace = FreeformGradientRendererInternal::imageColorSpace(contextColorSpace);
+    auto colorSpace = freeformGradientImageColorSpace(contextColorSpace);
 
     if (RefPtr image = gradient.renderedImage(pixelSize, scale, colorSpace))
         return image;
 
-    auto format = FreeformGradientRendererInternal::renderingFormat(colorSpace);
+    auto format = freeformGradientRenderingFormat(colorSpace);
     auto bufferSize = PixelBuffer::computeBufferSize(format.pixelFormat, pixelSize);
     if (bufferSize.hasOverflowed())
         return nullptr;
@@ -108,7 +67,7 @@ RefPtr<NativeImage> FreeformGradientRenderer::renderedImage(const FreeformGradie
     if (!source)
         return nullptr;
 
-    RefPtr imageBuffer = createImageBuffer(pixelSize, colorSpace, FreeformGradientRendererInternal::imageBufferPixelFormat(colorSpace));
+    RefPtr imageBuffer = createImageBuffer(pixelSize, colorSpace, freeformGradientImageBufferPixelFormat(colorSpace));
     if (!imageBuffer)
         return nullptr;
 

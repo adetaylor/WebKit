@@ -73,6 +73,15 @@ namespace DisplayList {
 class DisplayList;
 }
 
+struct RectsAndStrokeColor {
+#if USE(CG)
+    Vector<CGRect, 4> rects;
+#else
+    Vector<FloatRect, 4> rects;
+#endif
+    Color strokeColor;
+};
+
 struct LentGraphicsContextTarget { };
 
 class GraphicsContext : private LentGraphicsContextTarget {
@@ -210,6 +219,11 @@ public:
     // (GraphicsContextCG::lendSwiftRenderer()).
     virtual bool canLendSwiftRenderer() const { return false; }
 #endif
+
+    // Traps if a Swift renderer is in the middle of a call of the context's, which may borrow its state: a setter that changes
+    // the state then could free what the call borrows. Asked by the setters of the views that Swift reaches the context with
+    // (GraphicsContextView, LentGraphicsContext), not by C++'s own setters, which no renderer call goes through.
+    virtual void releaseAssertNotInSwiftRendererCall() const { }
 
     virtual bool knownToHaveFloatBasedBacking() const { return false; }
 
@@ -423,14 +437,6 @@ protected:
     NODELETE WEBCORE_EXPORT float dashedLinePatternOffsetForPatternAndStrokeWidth(float patternWidth, float strokeWidth) const;
     WEBCORE_EXPORT Vector<FloatPoint> centerLineAndCutOffCorners(bool isVerticalLine, float cornerWidth, FloatPoint point1, FloatPoint point2) const;
 
-    struct RectsAndStrokeColor {
-#if USE(CG)
-        Vector<CGRect, 4> rects;
-#else
-        Vector<FloatRect, 4> rects;
-#endif
-        Color strokeColor;
-    };
     WEBCORE_EXPORT RectsAndStrokeColor computeRectsAndStrokeColorForLinesForText(const FloatPoint& origin, float thickness, std::span<const FloatSegment>, bool isPrinting, bool doubleLines, StrokeStyle);
 
     // A subclass whose own copy of the state can change without m_state (GraphicsContextCG, while a Swift receiver draws with
@@ -466,6 +472,8 @@ private:
     friend class DrawGlyphsRecorder; // To access drawGlyphsImmediate.
 };
 
+class GraphicsContextView;
+
 // A GraphicsContext that C++ lends to Swift for the duration of a call. Swift cannot import
 // GraphicsContext, which is neither copyable nor movable, so it calls the members it needs here.
 // Made from a reference, so it is never null; operator* is the context.
@@ -487,11 +495,11 @@ public:
     bool detectingContentfulPaint() const { return (**this).detectingContentfulPaint(); }
     bool contentfulPaintDetected() const { return (**this).contentfulPaintDetected(); }
     bool shouldSubpixelQuantizeFonts() const { return (**this).shouldSubpixelQuantizeFonts(); }
-    void setShouldSubpixelQuantizeFonts(bool value) const { (**this).setShouldSubpixelQuantizeFonts(value); }
+    void setShouldSubpixelQuantizeFonts(bool value) const { forStateChange().setShouldSubpixelQuantizeFonts(value); }
     float alpha() const { return (**this).alpha(); }
-    void setAlpha(float alpha) const { (**this).setAlpha(alpha); }
+    void setAlpha(float alpha) const { forStateChange().setAlpha(alpha); }
     CompositeOperator compositeOperation() const { return (**this).compositeOperation(); }
-    void setCompositeOperation(CompositeOperator operation, BlendMode blendMode) const { (**this).setCompositeOperation(operation, blendMode); }
+    void setCompositeOperation(CompositeOperator operation, BlendMode blendMode) const { forStateChange().setCompositeOperation(operation, blendMode); }
     void save() const { (**this).save(); }
     void restore() const { (**this).restore(); }
     void clip(FloatRect rect) const { (**this).clip(rect); }
@@ -509,8 +517,8 @@ public:
 #endif
     ColorSpace colorSpace() const { return (**this).colorSpace(); }
     WindRule fillRule() const { return (**this).fillRule(); }
-    void setFillRule(WindRule rule) const { (**this).setFillRule(rule); }
-    void setFillColor(const Color& color) const { (**this).setFillColor(color); }
+    void setFillRule(WindRule rule) const { forStateChange().setFillRule(rule); }
+    void setFillColor(const Color& color) const { forStateChange().setFillColor(color); }
     void scale(float scale) const { (**this).scale(scale); }
     void scale(FloatSize scale) const { (**this).scale(scale); }
     void translate(float x, float y) const { (**this).translate(x, y); }
@@ -528,27 +536,37 @@ public:
     void strokePath(const Path& path) const { (**this).strokePath(path); }
     WEBCORE_EXPORT FloatRect shrinkRectByOneDevicePixel(const FloatRect&, float devicePixelRatio) const;
     void strokeRect(FloatRect rect, float lineWidth) const { (**this).strokeRect(rect, lineWidth); }
-    void setStrokeColor(const Color& color) const { (**this).setStrokeColor(color); }
+    void setStrokeColor(const Color& color) const { forStateChange().setStrokeColor(color); }
     // FIXME: (rdar://155050719) Swift cannot construct a Gradient::Data, so it strokes and fills with sRGB gradients made here.
     void setStrokeConicGradient(FloatPoint center, float angleRadians, GradientColorStops stops) const
     {
-        (**this).setStrokeGradient(Gradient::create(Gradient::ConicData { center, angleRadians }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
+        forStateChange().setStrokeGradient(Gradient::create(Gradient::ConicData { center, angleRadians }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
     }
     void setFillLinearGradient(FloatPoint start, FloatPoint end, GradientColorStops stops) const
     {
-        (**this).setFillGradient(Gradient::create(Gradient::LinearData { start, end }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
+        forStateChange().setFillGradient(Gradient::create(Gradient::LinearData { start, end }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
     }
-    void setStrokeThickness(float thickness) const { (**this).setStrokeThickness(thickness); }
-    void setStrokeStyle(StrokeStyle style) const { (**this).setStrokeStyle(style); }
-    void setDropShadow(FloatSize offset, float radius, const Color& color) const { (**this).setDropShadow({ offset, radius, color, ShadowRadiusMode::Default }); }
+    void setStrokeThickness(float thickness) const { forStateChange().setStrokeThickness(thickness); }
+    void setStrokeStyle(StrokeStyle style) const { forStateChange().setStrokeStyle(style); }
+    void setDropShadow(FloatSize offset, float radius, const Color& color) const { forStateChange().setDropShadow({ offset, radius, color, ShadowRadiusMode::Default }); }
     void drawFocusRing(const Path& path, float outlineWidth, const Color& color, float zoomFactor) const { (**this).drawFocusRing(path, outlineWidth, color, zoomFactor); }
     // FIXME: (rdar://N) Swift does not import GraphicsContext.
     bool hasPlatformContext() const { return (**this).hasPlatformContext(); }
     void drawControlPart(ControlPart&, FloatRoundedRect borderRect, float deviceScaleFactor, const ControlStyle&) const;
+    // The rest of the calls Swift makes on the context are GraphicsContextView's.
+    GraphicsContextView view() const LIFETIME_BOUND;
 
 private:
+    // The setters change the state, which a renderer call of the context may be borrowing: not while one runs.
+    GraphicsContext& forStateChange() const
+    {
+        auto& context = **this;
+        context.releaseAssertNotInSwiftRendererCall();
+        return context;
+    }
+
     LentGraphicsContextTarget* m_context;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 } // namespace WebCore
 

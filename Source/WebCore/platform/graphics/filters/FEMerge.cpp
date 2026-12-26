@@ -44,15 +44,6 @@ bool FEMerge::operator==(const FEMerge& other) const
     return FilterEffect::operator==(other) && m_numberOfEffectInputs == other.m_numberOfEffectInputs;
 }
 
-OptionSet<FilterRenderingMode> FEMerge::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 TextStream& FEMerge::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
 {
     ts << indent << "[feMerge"_s;

@@ -62,6 +62,7 @@ import WebCore_Private.Core.IOSurface
 import WebCore_Private.Core.IOSurfacePool
 import WebCore_Private.Core.IntSize
 import WebCore_Private.Core.PixelFormat
+import WebCore_Private.Core.ProcessIdentity
 import WebCore_Private.Core.RenderingMode
 import os
 import pal.spi.cf.CoreVideoSPI
@@ -1307,21 +1308,21 @@ extension IOSurfaceCore {
         guard let surface else {
             return 0
         }
-        // Safety: the +1 retain is released by destroySwiftState() or adopted(), which the facade calls once.
+        // Safety: the +1 retain is released by destroySwiftState() or taken over by addPoolSurface(), whichever the facade calls, once.
         return UInt(bitPattern: unsafe Unmanaged.passRetained(surface).toOpaque())
     }
 
     // The surface a facade's swiftState refers to, which the facade keeps alive.
     @unsafe
-    static func borrowed(_ swiftState: UInt) -> IOSurfaceCore {
-        // Safety: swiftState is the pointer retained() made, which its facade owns until it releases or adopts it.
+    fileprivate static func borrowed(_ swiftState: UInt) -> IOSurfaceCore {
+        // Safety: swiftState is the pointer retained() made, which its facade owns until it releases it.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
 }
 
 extension IOSurfacePoolCore {
     @unsafe
-    static func borrowed(_ poolState: UInt) -> IOSurfacePoolCore? {
+    fileprivate static func borrowed(_ poolState: UInt) -> IOSurfacePoolCore? {
         // Safety: only converts the integer to an optional pointer, which is dereferenced below.
         guard let pointer = unsafe UnsafeRawPointer(bitPattern: poolState) else {
             return nil
@@ -1335,7 +1336,8 @@ extension WebCore.IOSurfacePool {
     /// Returns the retained `IOSurfacePoolCore` associated with this pool.
     @_spi(WebKitGPU)
     public var core: IOSurfacePoolCore {
-        // Keep the pool alive across swiftState() extraction so OSSA cannot destroy the pool before takeUnretainedValue().
+        // Safety: the pool stays alive across the swiftState() extraction, so optimized ownership cannot destroy it before the
+        // state is borrowed, and the state of a live pool is the Core that borrowed() reads.
         withExtendedLifetime(self) {
             guard let borrowedCore = unsafe IOSurfacePoolCore.borrowed(swiftState()) else {
                 fatalError("Null IOSurfacePool state")
@@ -1346,31 +1348,80 @@ extension WebCore.IOSurfacePool {
 }
 
 extension WebCore.IOSurface {
+    /// The task identity token of the owner; null if it has none.
+    @cxx
+    @implementation
+    static func taskIdToken(_ resourceOwner: WebCore.ProcessIdentity) -> mach_port_t {
+        #if HAVE_TASK_IDENTITY_TOKEN
+        if Bool(fromCxx: resourceOwner) {
+            return resourceOwner.taskIdToken()
+        }
+        #endif
+        return mach_port_t(MACH_PORT_NULL)
+    }
+
+    @cxx
+    @implementation
+    static func createImageBufferSurfaceState(
+        _ swiftState: UInt,
+        _ pool: WebCore.IOSurfacePool?,
+        _ format: WebCore.IOSurface.Format,
+        _ useLosslessCompression: WebCore.UseLosslessCompression,
+        _ displayID: UInt32,
+        _ useWebKitBehavior: Bool,
+        _ shouldClear: Bool
+    ) -> UInt {
+        ImageBufferSurfaceCore.surfaceState(
+            // ImageBufferSurface::create(), the one caller, passes the m_swiftState of the IOSurface& it holds for the call.
+            surface: unsafe IOSurfaceCore.borrowed(swiftState),
+            pool: pool?.core,
+            format: format,
+            useLosslessCompression: useLosslessCompression,
+            displayID: displayID,
+            useWebKitBehavior: useWebKitBehavior,
+            shouldClear: shouldClear
+        )
+    }
+
+    @cxx
+    @implementation
+    static func createMappedBitmapImageBufferSurfaceState(_ swiftState: UInt, _ pool: WebCore.IOSurfacePool?) -> UInt {
+        // ImageBufferSurface::createForMappedBitmap(), the one caller, passes the m_swiftState of the IOSurface& it holds for the call.
+        ImageBufferSurfaceCore.mappedBitmapSurfaceState(surface: unsafe IOSurfaceCore.borrowed(swiftState), pool: pool?.core)
+    }
+
     @cxx
     @implementation
     static func createSwiftState(
         _ poolState: UInt,
         _ size: WebCore.IntSize,
-        _ colorSpace: CGColorSpace?,
+        _ colorSpace: WebCore.ColorSpace,
         _ name: WebCore.IOSurface.Name,
         _ format: WebCore.IOSurface.Format,
         _ useLosslessCompression: WebCore.UseLosslessCompression,
-        _ hasAlphaPremultiplication: Bool,
-        _ alphaPremultiplication: WebCore.AlphaPremultiplication
+        _ options: WebCore.IOSurface.IOSurfaceOptions
     ) -> UInt {
-        guard let colorSpace else {
+        #if HAVE_IOSURFACE_ALPHA_CHANNEL_MODE
+        let alphaPremultiplication = Optional(fromCxx: options.alphaPremultiplication)
+        #else
+        let alphaPremultiplication: WebCore.AlphaPremultiplication? = nil
+        #endif
+        // A ColorSpace holds a non-null CGColorSpace (its constructor asserts it), so this fails only for a corrupt one: the
+        // surface is not made, as for any other failure.
+        guard let platformColorSpace: CGColorSpace = WebCore.platformColorSpace(colorSpace) else {
             return 0
         }
-        return IOSurfaceCore.retained(IOSurfaceCore.create(
+        let surface = IOSurfaceCore.create(
             pool: unsafe IOSurfacePoolCore.borrowed(poolState),
             width: size.width(),
             height: size.height(),
-            colorSpace: colorSpace,
+            colorSpace: platformColorSpace,
             name: name,
             format: format,
             useLosslessCompression: useLosslessCompression == .Yes,
-            alphaPremultiplication: hasAlphaPremultiplication ? alphaPremultiplication : nil
-        ))
+            alphaPremultiplication: alphaPremultiplication
+        )
+        return IOSurfaceCore.retained(surface)
     }
 
     @cxx
@@ -1400,6 +1451,7 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
+        // Safety: swiftState is the pointer retained() made, whose +1 this releases, once.
         unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).release()
     }
 
@@ -1589,20 +1641,23 @@ extension WebCore.IOSurface {
     @cxx
     @implementation
     static func addPoolSurface(_ poolState: UInt, _ swiftState: UInt) {
+        // Safety: swiftState is the pointer retained() made, whose +1 this takes over, once.
         let surface = unsafe Unmanaged<IOSurfaceCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeRetainedValue()
         unsafe IOSurfacePoolCore.borrowed(poolState)?.addSurface(surface)
     }
+}
 
+extension WebCore.IOSurfacePool {
     @cxx
     @implementation
-    static func discardAllPoolSurfaces(_ poolState: UInt) {
-        unsafe IOSurfacePoolCore.borrowed(poolState)?.discardAllSurfaces()
+    public func setPoolSize(_ poolSizeInBytes: Int) {
+        core.setPoolSize(poolSizeInBytes)
     }
 
     @cxx
     @implementation
-    static func setPoolSize(_ poolState: UInt, _ poolSizeInBytes: Int) {
-        unsafe IOSurfacePoolCore.borrowed(poolState)?.setPoolSize(poolSizeInBytes)
+    public func discardAllSurfaces() {
+        core.discardAllSurfaces()
     }
 }
 

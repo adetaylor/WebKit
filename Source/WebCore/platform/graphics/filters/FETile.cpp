@@ -37,15 +37,6 @@ FETile::FETile(ColorSpace colorSpace)
 {
 }
 
-OptionSet<FilterRenderingMode> FETile::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 TextStream& FETile::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
 {
     ts << indent << "[feTile"_s;

@@ -1959,6 +1959,14 @@
 		1F0A1C4E2FB0B6A100A9C008 /* DecoderHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C009 /* DecoderHeader.swift */; };
 		1F0A1C4E2FB0B6A100A9C034 /* NetworkProcessConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C035 /* NetworkProcessConnection.swift */; };
 		1F0A1C4E2FB0B6A100A9C0F0 /* GPUProcessConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C0F1 /* GPUProcessConnection.swift */; };
+		1F0A1C4E2FB0B6A100A9C100 /* RemoteImageBufferProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C101 /* RemoteImageBufferProxy.swift */; };
+		1F0A1C4E2FB0B6A100A9C120 /* RemoteNativeImageProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C121 /* RemoteNativeImageProxy.swift */; };
+		1F0A1C4E2FB0B6A100A9C1F0 /* RemoteImageBufferSetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C1F1 /* RemoteImageBufferSetProxy.swift */; };
+		7C3E5A1D2FB1C0A400B4D2E0 /* PrepareBackingStoreBuffersData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E5A1D2FB1C0A400B4D2E1 /* PrepareBackingStoreBuffersData.swift */; };
+		7C3E5A1D2FB1C0A400B4D2E2 /* WebImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E5A1D2FB1C0A400B4D2E3 /* WebImage.swift */; };
+		1F0A1C4E2FB0B6A100A9C130 /* RemoteRenderingBackendProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C131 /* RemoteRenderingBackendProxy.swift */; };
+		1F0A1C4E2FB0B6A100A9C140 /* RemoteResourceCacheProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C141 /* RemoteResourceCacheProxy.swift */; };
+		1F0A1C4E2FB0B6A100A9C1F2 /* RemoteGraphicsContextProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C1F3 /* RemoteGraphicsContextProxy.swift */; };
 		1F0A1C4E2FB0B6A100A9C030 /* NetworkConnectionToWebProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C031 /* NetworkConnectionToWebProcess.swift */; };
 		1F0A1C4E2FB0B6A100A9C02C /* ProcessThrottler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C02D /* ProcessThrottler.swift */; };
 		1F0A1C4E2FB0B6A100A9C024 /* ProcessLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A1C4E2FB0B6A100A9C025 /* ProcessLauncher.swift */; };
@@ -3289,6 +3297,7 @@
 		3F2DEA9786E98F8E3A3F6B34 /* RemoteCGRendererFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CD4EFA9DC44384A74820762 /* RemoteCGRendererFilters.swift */; };
 		C4C87E469CD7577EA70907C4 /* RemoteImageBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A37E8F6ADB6FD660CFCAC4 /* RemoteImageBuffer.swift */; };
 		9D0AABBDFDC4EEEADB99073F /* RemoteImageBufferSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC9DA65828DA54BCCB43BDF /* RemoteImageBufferSet.swift */; };
+		5E2A7B3C1D0F4A6B8C9D0E11 /* RemoteImageBufferSetExternalRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2A7B3C1D0F4A6B8C9D0E12 /* RemoteImageBufferSetExternalRead.swift */; };
 		4FBAE4262FD21E1A73D858E8 /* RemoteRenderingBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A2510B12AC24C588F361D3D /* RemoteRenderingBackend.swift */; };
 		2CC0CD3B792D4B5D283ECB1D /* ScopedRenderingResourcesRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3FF746E6B0B8C91D9EC8F3 /* ScopedRenderingResourcesRequest.swift */; };
 		0583096F9B91CD2A718E59B1 /* RemoteResourceCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01FAF1C997E8A006AF13C493 /* RemoteResourceCache.swift */; };
@@ -3319,7 +3328,10 @@
 		96537FFD60364C8189A1BE62 /* GPUConnectionToWebProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69EC0543DEAF40339F1534BC /* GPUConnectionToWebProcess.swift */; };
 		D8DBCDC2185A43C0AB73A16F /* GPUProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 219C838F24364575BC265172 /* GPUProcess.swift */; };
 		6719A0EB25BA848555879A11 /* RemoteSharedResourceCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB68FD59EEA88969EBA622D /* RemoteSharedResourceCache.swift */; };
+		7A1B2C3D4E5F60718293A4B2 /* ImageBufferBackends.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4B1 /* ImageBufferBackends.swift */; };
 		5C0E2A1B9F3D4E6A8B7C1D01 /* RemoteSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0E2A1B9F3D4E6A8B7C1D02 /* RemoteSnapshot.swift */; };
+		5C0E2A1B9F3D4E6A8B7C1D11 /* RemoteSnapshotPrintDataBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0E2A1B9F3D4E6A8B7C1D12 /* RemoteSnapshotPrintDataBuilder.swift */; };
+		9D3F6A27E1B84C05A7E2F918 /* RemoteSnapshotPDFDrawingTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D3F6A27E1B84C05A7E2F919 /* RemoteSnapshotPDFDrawingTask.swift */; };
 		52F571FC6C714A1C9F279FF9 /* GPUConnectionToWebProcessMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3C9AB1BA9E44E58C2FA1F8 /* GPUConnectionToWebProcessMessageReceiver.swift */; };
 		CE2D9ECA88E94405B9F74F77 /* GPUProcessMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86BF51D5BEDA4071AAF8B464 /* GPUProcessMessageReceiver.swift */; };
 		83D961085E64488BBDE442D7 /* NetworkConnectionToWebProcessMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D926651D50404708A7806741 /* NetworkConnectionToWebProcessMessageReceiver.swift */; };
@@ -7721,6 +7733,14 @@
 		1F0A1C4E2FB0B6A100A9C054 /* IdentifierHashTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentifierHashTable.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C009 /* DecoderHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecoderHeader.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C035 /* NetworkProcessConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Network/NetworkProcessConnection.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C101 /* RemoteImageBufferProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageBufferProxy.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C121 /* RemoteNativeImageProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteNativeImageProxy.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C1F1 /* RemoteImageBufferSetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageBufferSetProxy.swift; sourceTree = "<group>"; };
+		7C3E5A1D2FB1C0A400B4D2E1 /* PrepareBackingStoreBuffersData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepareBackingStoreBuffersData.swift; sourceTree = "<group>"; };
+		7C3E5A1D2FB1C0A400B4D2E3 /* WebImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebImage.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C131 /* RemoteRenderingBackendProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteRenderingBackendProxy.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C141 /* RemoteResourceCacheProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteResourceCacheProxy.swift; sourceTree = "<group>"; };
+		1F0A1C4E2FB0B6A100A9C1F3 /* RemoteGraphicsContextProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextProxy.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C031 /* NetworkConnectionToWebProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkConnectionToWebProcess.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C02D /* ProcessThrottler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessThrottler.swift; sourceTree = "<group>"; };
 		1F0A1C4E2FB0B6A100A9C025 /* ProcessLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLauncher.swift; sourceTree = "<group>"; };
@@ -7987,6 +8007,8 @@
 		7BDC88112E734E2F00C7A37F /* RemoteSnapshotSink.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteSnapshotSink.h; sourceTree = "<group>"; };
 		7BDC88122E734E2F00C7A37F /* RemoteSnapshotSink.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RemoteSnapshotSink.cpp; sourceTree = "<group>"; };
 		5C0E2A1B9F3D4E6A8B7C1D02 /* RemoteSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSnapshot.swift; sourceTree = "<group>"; };
+		5C0E2A1B9F3D4E6A8B7C1D12 /* RemoteSnapshotPrintDataBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSnapshotPrintDataBuilder.swift; sourceTree = "<group>"; };
+		9D3F6A27E1B84C05A7E2F919 /* RemoteSnapshotPDFDrawingTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSnapshotPDFDrawingTask.swift; sourceTree = "<group>"; };
 		49041213C2405A7837C0F277 /* RemoteSnapshotPDFDrawingTask.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RemoteSnapshotPDFDrawingTask.cpp; sourceTree = "<group>"; };
 		3E6A2C795914EBF83BAFCF4D /* RemoteSnapshotPDFDrawingTask.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteSnapshotPDFDrawingTask.h; sourceTree = "<group>"; };
 		7BDC88132E734E2F00C7A37F /* RemoteSnapshotIdentifier.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteSnapshotIdentifier.h; sourceTree = "<group>"; };
@@ -10288,6 +10310,7 @@
 		8CD4EFA9DC44384A74820762 /* RemoteCGRendererFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCGRendererFilters.swift; sourceTree = "<group>"; };
 		46A37E8F6ADB6FD660CFCAC4 /* RemoteImageBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageBuffer.swift; sourceTree = "<group>"; };
 		0FC9DA65828DA54BCCB43BDF /* RemoteImageBufferSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageBufferSet.swift; sourceTree = "<group>"; };
+		5E2A7B3C1D0F4A6B8C9D0E12 /* RemoteImageBufferSetExternalRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImageBufferSetExternalRead.swift; sourceTree = "<group>"; };
 		9A2510B12AC24C588F361D3D /* RemoteRenderingBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteRenderingBackend.swift; sourceTree = "<group>"; };
 		7A3FF746E6B0B8C91D9EC8F3 /* ScopedRenderingResourcesRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopedRenderingResourcesRequest.swift; sourceTree = "<group>"; };
 		01FAF1C997E8A006AF13C493 /* RemoteResourceCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteResourceCache.swift; sourceTree = "<group>"; };
@@ -10320,6 +10343,7 @@
 		69EC0543DEAF40339F1534BC /* GPUConnectionToWebProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUConnectionToWebProcess.swift; sourceTree = "<group>"; };
 		219C838F24364575BC265172 /* GPUProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUProcess.swift; sourceTree = "<group>"; };
 		4EB68FD59EEA88969EBA622D /* RemoteSharedResourceCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSharedResourceCache.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4B1 /* ImageBufferBackends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageBufferBackends.swift; sourceTree = "<group>"; };
 		DC3C9AB1BA9E44E58C2FA1F8 /* GPUConnectionToWebProcessMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUConnectionToWebProcessMessageReceiver.swift; sourceTree = "<group>"; };
 		86BF51D5BEDA4071AAF8B464 /* GPUProcessMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUProcessMessageReceiver.swift; sourceTree = "<group>"; };
 		D926651D50404708A7806741 /* NetworkConnectionToWebProcessMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkConnectionToWebProcessMessageReceiver.swift; sourceTree = "<group>"; };
@@ -11756,6 +11780,7 @@
 				86AA521929264F5D0065399E /* WebHitTestResultData.serialization.in */,
 				BCCF6ABA12C91EF9008F9C35 /* WebImage.cpp */,
 				BCCF6ABB12C91EF9008F9C35 /* WebImage.h */,
+				7C3E5A1D2FB1C0A400B4D2E3 /* WebImage.swift */,
 				FA39AE4C2B229187008F93CD /* WebImage.serialization.in */,
 				C0337DD2127A2A0E008FF4F4 /* WebKeyboardEvent.cpp */,
 				0F4000FF2527D6F700E91DA7 /* WebKeyboardEvent.h */,
@@ -15893,9 +15918,11 @@
 				0FA7467E27BB611800B5FF5A /* ImageBufferBackendHandleSharing.h */,
 				727A7F37240788F0004D2931 /* ImageBufferShareableBitmapBackend.cpp */,
 				727A7F36240788F0004D2931 /* ImageBufferShareableBitmapBackend.h */,
+				7A1B2C3D4E5F60718293A4B1 /* ImageBufferBackends.swift */,
 				0FC5FB6529C4ECEE001EDFE5 /* PrepareBackingStoreBuffersData.cpp */,
 				0F65956C27E10C2C00EE874B /* PrepareBackingStoreBuffersData.h */,
 				86D1967629A4E7B50083B077 /* PrepareBackingStoreBuffersData.serialization.in */,
+				7C3E5A1D2FB1C0A400B4D2E1 /* PrepareBackingStoreBuffersData.swift */,
 				7BE005B62E5C4E050014F7CF /* RemoteDisplayListRecorderProxy.cpp */,
 				7BE005B52E5C4E050014F7CF /* RemoteDisplayListRecorderProxy.h */,
 				03F28CD96992D1CE34AD0C39 /* RemoteFreeformGradientIdentifier.h */,
@@ -15908,18 +15935,24 @@
 				F48BB8DE26F9635D001C1C40 /* RemoteGraphicsContextProxy.cpp */,
 				F48BB8DD26F9635D001C1C40 /* RemoteGraphicsContextProxy.h */,
 				72440D3A287CF58900FADBC4 /* RemoteImageBufferProxy.cpp */,
+				1F0A1C4E2FB0B6A100A9C101 /* RemoteImageBufferProxy.swift */,
 				727A7F492408AEE6004D2931 /* RemoteImageBufferProxy.h */,
 				7BE66B942A388C200059B6F2 /* RemoteImageBufferProxy.messages.in */,
 				A78A5FE52B0EE4C3005036D3 /* RemoteImageBufferSetProxy.cpp */,
 				A78A5FE62B0EE4C3005036D3 /* RemoteImageBufferSetProxy.h */,
 				C7EB0619C15A81E82380DEE9 /* RemoteMeshGradientIdentifier.h */,
 				7BFE47322E8A96FB00F60A1C /* RemoteNativeImageProxy.cpp */,
+				1F0A1C4E2FB0B6A100A9C121 /* RemoteNativeImageProxy.swift */,
+				1F0A1C4E2FB0B6A100A9C1F1 /* RemoteImageBufferSetProxy.swift */,
 				7BFE47312E8A96FB00F60A1C /* RemoteNativeImageProxy.h */,
 				A7E6CAE62EBF2361008A3182 /* RemotePathImplIdentifier.h */,
 				5506409D2407160900AAE045 /* RemoteRenderingBackendProxy.cpp */,
+				1F0A1C4E2FB0B6A100A9C131 /* RemoteRenderingBackendProxy.swift */,
 				5506409E2407160900AAE045 /* RemoteRenderingBackendProxy.h */,
 				550640A0240719E100AAE045 /* RemoteRenderingBackendProxy.messages.in */,
 				72B53157253C1E4D0049295A /* RemoteResourceCacheProxy.cpp */,
+				1F0A1C4E2FB0B6A100A9C141 /* RemoteResourceCacheProxy.swift */,
+				1F0A1C4E2FB0B6A100A9C1F3 /* RemoteGraphicsContextProxy.swift */,
 				72B53158253C1E4D0049295A /* RemoteResourceCacheProxy.h */,
 				7BDC880D2E72D80500C7A37F /* RemoteSnapshotRecorderProxy.cpp */,
 				7BDC880C2E72D80500C7A37F /* RemoteSnapshotRecorderProxy.h */,
@@ -15970,6 +16003,7 @@
 				A78A5FE92B0EE849005036D3 /* RemoteImageBufferSet.h */,
 				A7E1503B2B1D6F500000E921 /* RemoteImageBufferSet.messages.in */,
 				0FC9DA65828DA54BCCB43BDF /* RemoteImageBufferSet.swift */,
+				5E2A7B3C1D0F4A6B8C9D0E12 /* RemoteImageBufferSetExternalRead.swift */,
 				A1B2C3D4E5F6071829304050 /* RemoteNativeImageIdentifier.h */,
 				72A87BBB287678A700289098 /* RemoteRenderingBackend.cpp */,
 				550640A324071A6100AAE045 /* RemoteRenderingBackend.h */,
@@ -15977,6 +16011,8 @@
 				9A2510B12AC24C588F361D3D /* RemoteRenderingBackend.swift */,
 				01FAF1C997E8A006AF13C493 /* RemoteResourceCache.swift */,
 				5C0E2A1B9F3D4E6A8B7C1D02 /* RemoteSnapshot.swift */,
+				5C0E2A1B9F3D4E6A8B7C1D12 /* RemoteSnapshotPrintDataBuilder.swift */,
+				9D3F6A27E1B84C05A7E2F919 /* RemoteSnapshotPDFDrawingTask.swift */,
 				49041213C2405A7837C0F277 /* RemoteSnapshotPDFDrawingTask.cpp */,
 				3E6A2C795914EBF83BAFCF4D /* RemoteSnapshotPDFDrawingTask.h */,
 				7BDC880F2E72DA2100C7A37F /* RemoteSnapshotRecorder.cpp */,
@@ -23752,6 +23788,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1F0A1C4E2FB0B6A100A9C100 /* RemoteImageBufferProxy.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C120 /* RemoteNativeImageProxy.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C1F0 /* RemoteImageBufferSetProxy.swift in Sources */,
+				7C3E5A1D2FB1C0A400B4D2E0 /* PrepareBackingStoreBuffersData.swift in Sources */,
+				7C3E5A1D2FB1C0A400B4D2E2 /* WebImage.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C130 /* RemoteRenderingBackendProxy.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C140 /* RemoteResourceCacheProxy.swift in Sources */,
+				1F0A1C4E2FB0B6A100A9C1F2 /* RemoteGraphicsContextProxy.swift in Sources */,
 				5790A67125679F1A0077C5A7 /* _WKAuthenticationExtensionsClientInputs.mm in Sources */,
 				5790A67D2567A13E0077C5A7 /* _WKAuthenticationExtensionsClientOutputs.mm in Sources */,
 				4CFD4FC19B274F0B8BC17FA9 /* _WKAuthenticatorAssertionResponse.swift in Sources */,
@@ -24115,6 +24159,7 @@
 				C4C87E469CD7577EA70907C4 /* RemoteImageBuffer.swift in Sources */,
 				BC11B55BC1A7C3A27D37071D /* RemoteImageBufferMessageReceiver.swift in Sources */,
 				9D0AABBDFDC4EEEADB99073F /* RemoteImageBufferSet.swift in Sources */,
+				5E2A7B3C1D0F4A6B8C9D0E11 /* RemoteImageBufferSetExternalRead.swift in Sources */,
 				60719DD943A969A1585243A6 /* RemoteImageBufferSetMessageReceiver.swift in Sources */,
 				2CD60A701A7CE6B6927B3711 /* RemoteImageDecoderAVFProxy.swift in Sources */,
 				58578E524361BF493FE6599A /* RemoteImageDecoderAVFProxyMessageReceiver.swift in Sources */,
@@ -24184,7 +24229,10 @@
 				1270231ACF3F2D2327824C77 /* RemoteShaderModuleProxy.swift in Sources */,
 				D0B380CB197443E79AC83409 /* RemoteShapeDetectors.swift in Sources */,
 				6719A0EB25BA848555879A11 /* RemoteSharedResourceCache.swift in Sources */,
+				7A1B2C3D4E5F60718293A4B2 /* ImageBufferBackends.swift in Sources */,
 				5C0E2A1B9F3D4E6A8B7C1D01 /* RemoteSnapshot.swift in Sources */,
+				5C0E2A1B9F3D4E6A8B7C1D11 /* RemoteSnapshotPrintDataBuilder.swift in Sources */,
+				9D3F6A27E1B84C05A7E2F918 /* RemoteSnapshotPDFDrawingTask.swift in Sources */,
 				4DA1AC01D71C47279D83AD97 /* RemoteTextDetectorMessageReceiver.swift in Sources */,
 				23BB53D52E890D3EEE4D2987 /* RemoteTextTrackProxy.swift in Sources */,
 				B33B524D3B64E1BB70B85BB2 /* RemoteTexture.swift in Sources */,

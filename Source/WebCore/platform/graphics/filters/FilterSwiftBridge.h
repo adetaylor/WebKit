@@ -46,6 +46,9 @@
 #pragma once
 
 #include <WebCore/BoxExtents.h>
+#include <WebCore/Color.h>
+#include <WebCore/ColorSpace.h>
+#include <WebCore/FilterEffectGeometry.h>
 #include <WebCore/FloatRect.h>
 #include <WebCore/FloatSize.h>
 #include <WebCore/RenderingMode.h>
@@ -114,16 +117,17 @@ struct FilterStyleRects {
     FloatRect imageRect;
 };
 
-#if !defined(__swift__)
-class Color;
-class ColorSpace;
 class Filter;
-class FilterEffectGeometry;
 
 FilterRendererParameters filterRendererParameters(const Filter&);
+
+// Swift implements this one (FilterWrites.swift), so Swift sees the declaration.
+using OptionalFilterEffectGeometry = std::optional<FilterEffectGeometry>;
+
+FilterEffectGeometryValues filterEffectGeometryValues(OptionalFilterEffectGeometry);
+
+// Swift implements this one (FilterWrites.swift), so Swift sees the declaration.
 FilterColorComponents filterColorComponents(Color, ColorSpace);
-FilterEffectGeometryValues filterEffectGeometryValues(std::optional<FilterEffectGeometry>);
-#endif
 
 // Rects lent to Swift for one call: the filter regions of a CSS filter's functions.
 class SWIFT_VIEW SWIFT_NONSENDABLE FilterImageRects {

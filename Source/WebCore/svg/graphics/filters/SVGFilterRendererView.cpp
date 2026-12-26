@@ -28,6 +28,10 @@
 
 #include "SVGFilterRenderer.h"
 
+#if ENABLE(WEBCORE_SWIFT)
+#include "WebCore-Swift.h"
+#endif
+
 namespace WebCore {
 
 SVGFilterRendererView::SVGFilterRendererView(const SVGFilterRenderer& renderer)
@@ -35,7 +39,7 @@ SVGFilterRendererView::SVGFilterRendererView(const SVGFilterRenderer& renderer)
 {
     ASSERT(!renderer.expression().isEmpty());
     ASSERT(renderer.filterRenderingModes().contains(FilterRenderingMode::Software));
-    ASSERT(SVGFilterRenderer::isValidSVGFilterExpression(renderer.expression(), renderer.effects()));
+    ASSERT(svgFilterExpressionIsValid(renderer.expression(), renderer.effects()));
 }
 
 SVGFilterRendererView::SVGFilterRendererView(const SVGFilterRendererView&) = default;

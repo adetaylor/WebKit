@@ -35,7 +35,7 @@
 
 namespace WebCore {
 
-// SourceGraphic's Core Image source (SourceGraphicBridge.cpp): NativeImage stays C++.
+// SourceGraphic's Core Image source, implemented in SourceGraphicCoreImageApplier.swift.
 namespace SourceGraphicBridge {
 
 #if USE(CORE_IMAGE)

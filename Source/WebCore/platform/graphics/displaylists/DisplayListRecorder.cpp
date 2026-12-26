@@ -35,6 +35,7 @@
 #include "Logging.h"
 #include "MediaPlayer.h"
 #include "NotImplemented.h"
+#include "WebCore-Swift.h"
 #include <numbers>
 #include <wtf/MathExtras.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -111,24 +112,12 @@ void Recorder::drawConsumingImageBuffer(RefPtr<ImageBuffer> imageBuffer, const F
 
 void Recorder::updateStateForSave(GraphicsContextState::Purpose purpose)
 {
-    ASSERT(purpose == GraphicsContextState::Purpose::SaveRestore);
-    appendStateChangeItemIfNecessary();
-    GraphicsContext::save(purpose);
-    m_state.setCommittedChanges({ });
+    updateStateForSaveOfRecorder(LentRecorder { *this }, purpose);
 }
 
 bool Recorder::updateStateForRestore(GraphicsContextState::Purpose purpose)
 {
-    if (!canRestore(purpose))
-        return false;
-
-    ASSERT(purpose == GraphicsContextState::Purpose::SaveRestore);
-    appendStateChangeItemIfNecessary();
-    auto committedChanges = m_state.committedChanges();
-    GraphicsContext::restore(purpose);
-    m_committedState.copyPropertiesFrom(m_state, committedChanges);
-    ASSERT(m_state.propertiesEqualIgnoring(m_committedState, m_state.indeterminateProperties()));
-    return true;
+    return updateStateForRestoreOfRecorder(LentRecorder { *this }, purpose);
 }
 
 GraphicsContextState::ChangeFlags Recorder::computeStateChanges()
@@ -139,12 +128,7 @@ GraphicsContextState::ChangeFlags Recorder::computeStateChanges()
 
 void Recorder::commitStateChanges(GraphicsContextState::ChangeFlags changes)
 {
-    m_committedState.copyPropertiesFrom(m_state, changes);
-    m_state.addCommittedChanges(changes);
-    // These properties have now been written out, so their value in the target is known until the
-    // enclosing save() is restored.
-    m_state.markDeterminate(changes);
-    m_state.didApplyChanges();
+    commitRecordedStateChanges(m_committedState, m_state, changes);
 }
 
 bool Recorder::updateStateForTranslate(float x, float y)
@@ -194,12 +178,7 @@ void Recorder::updateStateForSaveTransform()
 
 bool Recorder::updateStateForRestoreTransform()
 {
-    if (!canRestore(GraphicsContextState::Purpose::Transform))
-        return false;
-    // Restoring the state restores the CTM. Do not call GraphicsContext::restoreTransform(), which calls the
-    // virtual setCTM() that would record the CTM as an absolute value.
-    GraphicsContext::restore(GraphicsContextState::Purpose::Transform);
-    return true;
+    return updateStateForRestoreTransformOfRecorder(LentRecorder { *this });
 }
 
 AffineTransform Recorder::getCTM(GraphicsContext::IncludeDeviceScale) const
@@ -209,18 +188,12 @@ AffineTransform Recorder::getCTM(GraphicsContext::IncludeDeviceScale) const
 
 void Recorder::updateStateForBeginTransparencyLayer(float opacity)
 {
-    GraphicsContext::beginTransparencyLayer(opacity);
-    appendStateChangeItemIfNecessary();
-    GraphicsContext::save(GraphicsContextState::Purpose::TransparencyLayer);
-    pushStateForTransparencyLayer();
+    updateStateForBeginTransparencyLayerOfRecorder(LentRecorder { *this }, opacity);
 }
 
 void Recorder::updateStateForBeginTransparencyLayer(CompositeOperator compositeOperator, BlendMode blendMode)
 {
-    GraphicsContext::beginTransparencyLayer(compositeOperator, blendMode);
-    appendStateChangeItemIfNecessary();
-    GraphicsContext::save(GraphicsContextState::Purpose::TransparencyLayer);
-    pushStateForTransparencyLayer();
+    updateStateForBeginCompositedTransparencyLayerOfRecorder(LentRecorder { *this }, compositeOperator, blendMode);
 }
 
 void Recorder::pushStateForTransparencyLayer()
@@ -235,15 +208,7 @@ void Recorder::pushStateForTransparencyLayer()
 
 bool Recorder::updateStateForEndTransparencyLayer()
 {
-    if (!canRestore(GraphicsContextState::Purpose::TransparencyLayer))
-        return false;
-    GraphicsContext::endTransparencyLayer();
-    appendStateChangeItemIfNecessary();
-    auto committedChanges = m_state.committedChanges();
-    GraphicsContext::restore(GraphicsContextState::Purpose::TransparencyLayer);
-    m_committedState.copyPropertiesFrom(m_state, committedChanges);
-    ASSERT(m_state.propertiesEqualIgnoring(m_committedState, m_state.indeterminateProperties()));
-    return true;
+    return updateStateForEndTransparencyLayerOfRecorder(LentRecorder { *this });
 }
 
 void Recorder::updateStateForResetClip()
@@ -253,10 +218,7 @@ void Recorder::updateStateForResetClip()
 
 FloatRect Recorder::initialClip() const
 {
-    if (auto inverse = ctm().inverse())
-        return inverse->mapRect(m_initialClip);
-
-    return m_initialClip;
+    return inverseMappedRect(ctm(), m_initialClip);
 }
 
 void Recorder::updateStateForClip(const FloatRect& rect)
@@ -309,12 +271,7 @@ void Recorder::updateStateForClipToImage(const FloatRect& rect)
 
 IntRect Recorder::clipBounds() const
 {
-    if (auto inverse = ctm().inverse())
-        return enclosingIntRect(inverse->mapRect(m_state.deviceClipBounds()));
-
-    // If the CTM is not invertible, return the original rect.
-    // This matches CGRectApplyInverseAffineTransform behavior.
-    return enclosingIntRect(m_state.deviceClipBounds());
+    return enclosingIntRect(inverseMappedRect(ctm(), m_state.deviceClipBounds()));
 }
 
 void Recorder::updateStateForApplyDeviceScaleFactor(float deviceScaleFactor)

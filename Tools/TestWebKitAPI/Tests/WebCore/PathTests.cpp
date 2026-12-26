@@ -299,4 +299,26 @@ TEST(Path, PieWedgeArc)
     EXPECT_FALSE(twoWedges.pieWedgeArc());
 }
 
+// A path made of a PathStream with no segments, which the Swift segment functions (pathStreamCompute*) receive as a
+// std::span of null data and count 0.
+TEST(Path, EmptyPathStreamSegmentSpan)
+{
+    Path emptyStream { Vector<FloatPoint> { } };
+    Path otherEmptyStream { Vector<FloatPoint> { FloatPoint { 1, 2 } } };
+
+    EXPECT_FALSE(emptyStream.isClosed());
+    EXPECT_FALSE(emptyStream.hasSubpaths());
+    EXPECT_EQ(emptyStream.currentPoint(), FloatPoint());
+    EXPECT_EQ(emptyStream.fastBoundingRect(), FloatRect());
+    EXPECT_EQ(emptyStream.boundingRect(), FloatRect());
+    EXPECT_TRUE(emptyStream.definitelyEqual(otherEmptyStream));
+    EXPECT_TRUE(otherEmptyStream.definitelyEqual(emptyStream));
+
+    Path nonEmptyStream;
+    nonEmptyStream.addRect(FloatRect { 23, 12, 100, 200 });
+    nonEmptyStream.ensureImplForTesting();
+    EXPECT_FALSE(emptyStream.definitelyEqual(nonEmptyStream));
+    EXPECT_FALSE(nonEmptyStream.definitelyEqual(emptyStream));
+}
+
 }

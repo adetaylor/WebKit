@@ -44,14 +44,6 @@ namespace WebCore {
 DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER_AND_EXPORT(ShareableBitmap, WTF_INTERNAL);
 DEFINE_ALLOCATOR_WITH_HEAP_IDENTIFIER(ShareableBitmap);
 
-static CheckedUint32 checkedSize(ShareableBitmapCheckedSize size)
-{
-    CheckedUint32 result = size.value;
-    if (size.hasOverflowed)
-        result.overflowed();
-    return result;
-}
-
 static ShareableBitmapLayout calculateLayout(const IntSize& size, std::optional<PixelFormat> pixelFormat, const ColorSpace& colorSpace, bool isOpaque)
 {
 #if ENABLE(PIXEL_FORMAT_RGBA16F)
@@ -81,7 +73,7 @@ ShareableBitmapConfiguration::ShareableBitmapConfiguration(const IntSize& size, 
     m_pixelFormat = layout.pixelFormat;
     m_bitsPerComponent = layout.bitsPerComponent;
     m_bytesPerPixel = layout.bytesPerPixel;
-    m_bytesPerRow = checkedSize(layout.bytesPerRow);
+    m_bytesPerRow = shareableBitmapCheckedSize(layout.bytesPerRow);
 #if USE(CG)
     m_bitmapInfo = layout.bitmapInfo;
 #endif
@@ -124,18 +116,18 @@ ShareableBitmapGeometry ShareableBitmapConfiguration::layoutGeometry() const
 
 CheckedUint32 ShareableBitmapConfiguration::sizeInBytes() const
 {
-    return checkedSize(shareableBitmapSizeInBytes(layoutGeometry()));
+    return shareableBitmapCheckedSize(shareableBitmapSizeInBytes(layoutGeometry()));
 }
 
 CheckedUint32 ShareableBitmapConfiguration::calculateBytesPerRow(const IntSize& size, PixelFormat pixelFormat, const ColorSpace& colorSpace)
 {
-    return checkedSize(calculateLayout(size, pixelFormat, colorSpace, false).bytesPerRow);
+    return shareableBitmapCheckedSize(calculateLayout(size, pixelFormat, colorSpace, false).bytesPerRow);
 }
 
 CheckedUint32 ShareableBitmapConfiguration::calculateSizeInBytes(const IntSize& size, PixelFormat pixelFormat, const ColorSpace& colorSpace)
 {
     auto layout = calculateLayout(size, pixelFormat, colorSpace, false);
-    return checkedSize(shareableBitmapSizeInBytes({ size.width(), size.height(), layout.bytesPerRow }));
+    return shareableBitmapCheckedSize(shareableBitmapSizeInBytes({ size.width(), size.height(), layout.bytesPerRow }));
 }
 
 RefPtr<ShareableBitmap> ShareableBitmap::create(const ShareableBitmapConfiguration& configuration)
@@ -154,10 +146,9 @@ RefPtr<ShareableBitmap> ShareableBitmap::create(const ShareableBitmapConfigurati
 
 RefPtr<ShareableBitmap> ShareableBitmap::create(const ShareableBitmapConfiguration& configuration, Ref<SharedMemory>&& sharedMemory)
 {
-    if (!shareableBitmapFitsInMemory(configuration.layoutGeometry(), sharedMemory->size())) {
-        ASSERT(configuration.sizeInBytes().hasOverflowed());
+    // The memory can come from another process (create(Handle) maps it), so too-small memory is a refusal, not a bug.
+    if (!shareableBitmapFitsInMemory(configuration.layoutGeometry(), sharedMemory->size()))
         return nullptr;
-    }
 
     return adoptRef(new ShareableBitmap(configuration, WTF::move(sharedMemory)));
 }

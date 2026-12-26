@@ -29,6 +29,7 @@
 
 #include "ImageBufferBackendHandle.h"
 #include "RemoteGraphicsContextProxy.h"
+#include "RemoteImageBufferMessages.h"
 #include "RemoteRenderingBackendIdentifier.h"
 #include "RemoteSerializedImageBufferIdentifier.h"
 #include <WebCore/ImageBuffer.h>
@@ -46,12 +47,14 @@ namespace WebKit {
 
 class RemoteRenderingBackendProxy;
 class RemoteImageBufferProxyFlushFence;
+// The template instantiations the Swift members are spelled with.
+using UniqueSerializedImageBuffer = std::unique_ptr<WebCore::SerializedImageBuffer>;
 #if PLATFORM(COCOA)
 class DisplayBufferDisplayDelegate;
 class DisplayBufferFence;
 #endif
 
-class RemoteImageBufferProxy final : public WebCore::ImageBuffer {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteImageBufferProxy.swift") RemoteImageBufferProxy final : public WebCore::ImageBuffer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteImageBufferProxy);
     friend class RemoteSerializedImageBufferProxy;
 public:
@@ -103,13 +106,29 @@ public:
     // image buffer (drawImageBuffer source, etc.) so the GPU process sees the
     // up-to-date contents.
     void sendPendingDrawsIfNecessary() const { m_context.sendPendingDrawsIfNecessary(); }
+
 private:
     RemoteImageBufferProxy(Parameters, std::unique_ptr<WebCore::ImageBufferBackend>&&, RemoteRenderingBackendProxy&);
 
+    // Implemented in Swift, with copyMappedNativeImage(), createNativeImageForCopy() and sendCopyNativeImage().
     RefPtr<WebCore::NativeImage> copyNativeImage() const final;
+    // Implemented in Swift, with sendFlushContext().
+    bool flushDrawingContextAsync() final;
+    // ImageBuffer's copy, for a backend this process maps. C++ makes the non-virtual call to the base.
+    RefPtr<WebCore::NativeImage> copyMappedNativeImage() const;
+    // Makes the NativeImage that stands for the GPU process's copy. C++ because the colour space it passes is a platform
+    // one; sendCopyNativeImage() sends the message.
+    RefPtr<WebCore::NativeImage> createNativeImageForCopy(RemoteRenderingBackendProxy&) const;
+    // Implemented in Swift: the sender of CopyNativeImage.
+    void sendCopyNativeImage(WebCore::NativeImage&) const;
     RefPtr<WebCore::NativeImage> createNativeImageReference() const final;
     bool isRemoteImageBufferProxy() const final { return true; }
-    RefPtr<WebCore::NativeImage> sinkIntoNativeImage() final;
+    // Implemented in Swift, with sinkIntoNativeImageOf().
+    SWIFT_UNSAFE RefPtr<WebCore::NativeImage> sinkIntoNativeImage() final;
+    // Abandons the graphics context, then has the rendering backend turn this buffer into a NativeImage in the GPU
+    // process and returns it; the backend removes this buffer from its table and sends the message. m_context is a member
+    // of type RemoteGraphicsContextProxy, and the Ref of the subclass is converted to a RefPtr of NativeImage here.
+    RefPtr<WebCore::NativeImage> sinkIntoNativeImageOf(RemoteRenderingBackendProxy&);
 
     RefPtr<ImageBuffer> sinkIntoBufferForDifferentThread() final;
 
@@ -118,32 +137,90 @@ private:
     RefPtr<WebCore::PixelBuffer> getPixelBuffer(const WebCore::PixelBufferFormat& destinationFormat, const WebCore::IntRect& srcRect, const WebCore::ImageBufferAllocator&) const final;
     void putPixelBuffer(const WebCore::PixelBufferSourceView&, const WebCore::IntRect& srcRect, const WebCore::IntPoint& destPoint = { }, WebCore::AlphaPremultiplication = WebCore::AlphaPremultiplication::Premultiplied) final;
 
+    // Implemented in Swift: each sends buffered draws, then its message through the generated sender.
     void convertToLuminanceMask() final;
-    void transformToColorSpace(const WebCore::ColorSpace&) final;
+    void transformToColorSpace(WebCore::ColorSpace) final;
 
     void flushDrawingContext() final;
-    bool flushDrawingContextAsync() final;
     std::unique_ptr<WebCore::ThreadSafeImageBufferFlusher> createFlusher() final;
 
+    // If nothing was drawn since the last flush, sends nothing and returns whether a flush is pending. Otherwise sends
+    // FlushContext, preceded by SetFlushSignal with a new event when the pending flush's event cannot be reused, and
+    // makes the pending flush wait for that event; if no event could be made, flushes synchronously instead and returns
+    // false. Needs a rendering backend.
+    // Stays in C++: the senders exist, but the body also makes an IPC::Event and a RemoteImageBufferProxyFlushFence,
+    // and sets m_pendingFlush, a mutable member of the fence's type.
+    bool sendFlushContext();
+
     void prepareForBackingStoreChange();
+    // Implemented in Swift, with sendFlushContextSync() and waitForPendingFlush().
     void flushDrawingContextImpl() const;
+    // If something was drawn since the last flush, drops the pending flush, sends FlushContextSync through sendSync()
+    // and returns true; otherwise sends nothing and returns false. Needs a rendering backend.
+    // Stays in C++: the sender exists, but m_context and m_pendingFlush are mutable members, and the body drops the
+    // pending flush through them.
+    bool sendFlushContextSync() const;
+    // Waits for the pending flush, if there is one, and forgets it. Swift cannot name RemoteImageBufferProxyFlushFence.
+    void waitForPendingFlush() const;
+    // Implemented in Swift: sends GetEffectiveRenderingModeForTesting and waits for the reply; empty if the send fails.
     std::optional<WebCore::RenderingMode> getEffectiveRenderingModeForTesting() const final;
 
     NODELETE void assertDispatcherIsCurrent() const;
+    // Implemented in Swift, with hasDisplayDelegate() and requestDisplayBuffer().
     void prepareForDisplay() final;
 #if PLATFORM(COCOA)
+    bool hasDisplayDelegate() const { return !!m_displayDelegate; }
+    // Sends PrepareForDisplay through sendSync() and hands the display buffer it returns, with a new fence, to the
+    // display delegate, or an empty one when the GPU process returns none. Needs a display delegate.
+    // Stays in C++: the sender exists, but the body makes an IPC::Semaphore and a DisplayBufferFence, and the reply
+    // is a move-only send right.
+    void requestDisplayBuffer();
+
     RefPtr<WebCore::GraphicsLayerContentsDisplayDelegate> layerContentsDisplayDelegate() final;
     void releaseLayerContentsDisplayDelegate() final;
 #endif
 
+    // C++ for the sends that stay (the flush sends, the display buffer, the backend handle and PutPixelBuffer), each
+    // with its cause above. The sends that moved to Swift log through the two members below, which call IPC::description()
+    // and errorAsString() (they return an ASCIILiteral): the first is for a send, with the error it returned;
+    // the second is for a synchronous send, which has no error.
     template<typename T> void send(T&& message) const;
     template<typename T> auto sendSync(T&& message) const;
+    void logSendFailure(IPC::MessageName, IPC::Error) const;
+    void logSyncSendFailure(IPC::MessageName) const;
     RefPtr<IPC::StreamClientConnection> connection() const;
     void didBecomeUnresponsive() const;
 
     // Fetches the backing store handle from the GPU process, for a backend that
-    // stands in for a backing store this process cannot map.
+    // stands in for a backing store this process cannot map. Implemented in Swift, with awaitsBackendHandle() and
+    // requestBackendHandle().
     void ensureBackendHandle();
+    // True if the backend shares its handle and has not been given it. Swift has no downcast of a C++ class
+    // (no radar filed yet), so this does the one dynamicDowncast.
+    bool awaitsBackendHandle() const;
+    // Sends GetBackendHandle through sendSync() and gives the backend the handle it returns; a shared memory handle
+    // replaces the backend, since the GPU process fell back to a backing store that is not its own. Swift cannot read
+    // a C++ sum type with std::get_if or construct one (rdar://155050719). Stays in C++: the sender exists, but
+    // its reply is that sum type.
+    void requestBackendHandle();
+
+    // What the Swift members above call for: a mutable member, a complete type or a downcast.
+    void abandonContext() { m_context.abandon(); }
+    void disconnectContext() { m_context.consumeHasDrawn(); m_context.disconnect(); }
+    void clearPendingFlush();
+    OptionalImageBufferBackendHandle takeSharedBackendHandle();
+    OptionalImageBufferBackendHandle createSharedBackendHandle() const;
+    void clearSharedBackendHandle();
+    RefPtr<WebCore::NativeImage> createMappedNativeImageReference() const { return ImageBuffer::createNativeImageReference(); }
+    void drawSelfCopyInto(WebCore::ImageBuffer&);
+    UniqueSerializedImageBuffer moveToSerializedBufferOf(RemoteRenderingBackendProxy&);
+    static UniqueSerializedImageBuffer emptySerializedImageBuffer() { return nullptr; }
+#if PLATFORM(COCOA)
+    void forceSignalDisplayBufferFence();
+    void makeDisplayDelegate();
+    void clearDisplayDelegate();
+    WebCore::RefPtrGraphicsLayerContentsDisplayDelegate currentDisplayDelegate() const;
+#endif
 
     mutable RefPtr<RemoteImageBufferProxyFlushFence> m_pendingFlush;
 #if PLATFORM(COCOA)
@@ -156,7 +233,7 @@ private:
 
 using RefPtrSinkImageBuffer = RefPtr<WebCore::ImageBuffer>;
 
-class SWIFT_PRIVATE_FILEID("WebKit/RemoteSerializedImageBufferProxy.swift") RemoteSerializedImageBufferProxy : public WebCore::SerializedImageBuffer, public Identified<RemoteSerializedImageBufferIdentifier> {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteImageBufferProxy.swift") RemoteSerializedImageBufferProxy : public WebCore::SerializedImageBuffer, public Identified<RemoteSerializedImageBufferIdentifier> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteSerializedImageBufferProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteSerializedImageBufferProxy);
     friend class RemoteRenderingBackendProxy;
@@ -173,6 +250,8 @@ public:
 
     const WebCore::ImageBuffer::Parameters& parameters() const LIFETIME_BOUND { return m_parameters; }
     WebCore::RenderingMode renderingMode() const { return m_renderingMode; }
+    // Swift cannot call identifier(), a member of Identified<>, so this names it for the generated senders.
+    RemoteSerializedImageBufferIdentifier serializedIdentifier() const { return identifier(); }
     // Non-null only for a backing store this process allocated, which is handed to
     // the re-materialised buffer as-is.
     std::optional<ImageBufferBackendHandle> takeBackendHandle() { return std::exchange(m_backendHandle, std::nullopt); }
@@ -192,15 +271,29 @@ private:
     {
     }
 
+    // The handle a clone shares: the Swift body keeps a bitmap or a send right and drops a display list, which a clone does not share.
+    static OptionalImageBufferBackendHandle copyBackendHandle(OptionalImageBufferBackendHandle);
+    static bool holdsDisplayList(const OptionalImageBufferBackendHandle& handle)
+    {
+#if ENABLE(RE_DYNAMIC_CONTENT_SCALING)
+        return handle && std::holds_alternative<WebCore::DynamicContentScalingDisplayList>(*handle);
+#else
+        UNUSED_PARAM(handle);
+        return false;
+#endif
+    }
+
     RefPtr<WebCore::ImageBuffer> sinkIntoImageBuffer() final
     {
         ASSERT_NOT_REACHED();
         return nullptr;
     }
 
-    WebCore::OptionalImageBufferTransferHandle sinkIntoTransferHandle() final;
+    WebCore::ImageBufferTransferHandleOrNone sinkIntoTransferHandle() final;
 
     bool isRemoteSerializedImageBufferProxy() const final { return true; }
+    // Swift has no conversion from a RefPtr of the subclass to one of ImageBuffer.
+    static RefPtrSinkImageBuffer upcastToImageBuffer(const RefPtr<RemoteImageBufferProxy>& proxy) { return proxy; }
 
     const WebCore::ImageBuffer::Parameters m_parameters;
     const WebCore::RenderingMode m_renderingMode;

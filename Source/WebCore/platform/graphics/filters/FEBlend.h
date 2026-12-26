@@ -29,13 +29,14 @@
 
 namespace WebCore {
 
-class FEBlend final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEBlend.swift") FEBlend final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEBlend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEBlend);
 public:
     WEBCORE_EXPORT static Ref<FEBlend> create(BlendMode, ColorSpace = ColorSpace::SRGB());
 
-    bool operator==(const FEBlend&) const;
+    bool operator==(const FEBlend& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEBlend&) const;
 
     BlendMode blendMode() const { return m_parameters.mode; }
     NODELETE bool setBlendMode(BlendMode);
@@ -49,9 +50,10 @@ private:
 
     unsigned numberOfEffectInputs() const override { return 2; }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     FEBlendParameters m_parameters;
 };

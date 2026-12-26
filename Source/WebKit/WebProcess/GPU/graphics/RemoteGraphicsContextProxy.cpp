@@ -101,9 +101,7 @@ RemoteGraphicsContextProxy::~RemoteGraphicsContextProxy() = default;
 // A color as RemoteCGRenderer takes it: plain values, from which the GPU process rebuilds the same Color.
 static CGRendererColorValue rendererColorValue(const Color& color)
 {
-    CGRendererColorValue value;
-    CGRendererColorValueOf(color, value);
-    return value;
+    return CGRendererColorValueOf(color);
 }
 
 // A shadow and a style as RemoteCGRenderer's SetDropShadow and SetStyle take them: plain values, which the GPU process doesn't
@@ -119,7 +117,8 @@ static RendererShadow rendererShadow(const std::optional<GraphicsDropShadow>& sh
     RendererShadow result;
     if (shadow) {
         result.hasShadow = true;
-        CGRendererShadowValuesOf(*shadow, result.values, result.color);
+        result.values = CGRendererShadowValuesOf(*shadow);
+        result.color = colorData(shadow->color);
     }
     return result;
 }
@@ -192,10 +191,7 @@ ALWAYS_INLINE void RemoteGraphicsContextProxy::send(T&& message)
 
 void RemoteGraphicsContextProxy::didBecomeUnresponsive() const
 {
-    RefPtr backend = m_renderingBackend.get();
-    if (!backend) [[unlikely]]
-        return;
-    backend->didBecomeUnresponsive();
+    didBecomeUnresponsiveOf(m_renderingBackend.get());
 }
 
 bool RemoteGraphicsContextProxy::knownToHaveFloatBasedBacking() const
@@ -924,150 +920,79 @@ void RemoteGraphicsContextProxy::setURLForRect(const URL& link, const FloatRect&
     SEND_RENDERER_MESSAGE(SetURLForRect, link, destRect);
 }
 
-bool RemoteGraphicsContextProxy::recordResourceUse(const NativeImage& image)
+// The color space an image with headroom is recorded in, which Swift picks over the image's own for such an image.
+ColorSpace RemoteGraphicsContextProxy::headroomColorSpace() const
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return false;
-    }
-
-    auto colorSpace = image.colorSpace();
-
-    if (image.headroom() > Headroom::None) {
 #if ENABLE(PIXEL_FORMAT_RGBA16F) && USE(CG)
-        // The image will be drawn to a Float16 layer, so use extended range sRGB
-        // to preserve the HDR contents.
-        if (m_contentsFormat && *m_contentsFormat == ContentsFormat::RGBA16F)
-            colorSpace = ColorSpace::ExtendedSRGB();
-        else
+    // The image will be drawn to a Float16 layer, so use extended range sRGB
+    // to preserve the HDR contents.
+    if (m_contentsFormat && *m_contentsFormat == ContentsFormat::RGBA16F)
+        return ColorSpace::ExtendedSRGB();
 #endif
 #if PLATFORM(IOS_FAMILY)
-            // iOS typically renders into extended range sRGB to preserve wide gamut colors, but we want
-            // a non-extended range colorspace here so that the contents are tone mapped to SDR range.
-            colorSpace = ColorSpace::DisplayP3();
+    // iOS typically renders into extended range sRGB to preserve wide gamut colors, but we want
+    // a non-extended range colorspace here so that the contents are tone mapped to SDR range.
+    return ColorSpace::DisplayP3();
 #else
-            colorSpace = ColorSpace::SRGB();
+    return ColorSpace::SRGB();
 #endif
-    }
+}
 
-    return renderingBackend->remoteResourceCacheProxy().recordNativeImageUse(image, colorSpace);
+bool RemoteGraphicsContextProxy::recordResourceUse(const NativeImage& image)
+{
+    return recordNativeImageUseOf(m_renderingBackend.get(), image, headroomColorSpace());
+}
+
+std::optional<RenderingResourceIdentifier> RemoteGraphicsContextProxy::recordFallbackImageUse(const RefPtr<NativeImage>& image)
+{
+    return recordFallbackImageUseOf(m_renderingBackend.get(), image, headroomColorSpace()).toOptional();
 }
 
 bool RemoteGraphicsContextProxy::recordResourceUse(ImageBuffer& imageBuffer)
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return false;
-    }
-    RefPtr cachedImageBuffer = renderingBackend->cachedImageBuffer(imageBuffer);
-    if (!cachedImageBuffer)
-        return false;
-    // This draw consumes the source buffer's contents, so its buffered line
-    // strokes must reach the GPU process first.
-    cachedImageBuffer->sendPendingDrawsIfNecessary();
-    return true;
+    return recordImageBufferUseOf(m_renderingBackend.get(), imageBuffer);
 }
 
 bool RemoteGraphicsContextProxy::recordResourceUse(const SourceImage& image)
 {
-    if (RefPtr imageBuffer = image.imageBufferIfExists())
-        return recordResourceUse(*imageBuffer);
-
-    if (RefPtr nativeImage = image.nativeImageIfExists())
-        return recordResourceUse(*nativeImage);
-
-    return true;
+    return recordSourceImageUseOf(m_renderingBackend.get(), image, headroomColorSpace());
 }
 
-bool RemoteGraphicsContextProxy::recordResourceUse(FontBase& font)
-{
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return false;
-    }
-
-    renderingBackend->remoteResourceCacheProxy().recordFontUse(font);
-    return true;
-}
+bool RemoteGraphicsContextProxy::recordResourceUse(FontBase& font) { return recordFontUseOf(m_renderingBackend.get(), Ref { font }); }
 
 std::optional<RemoteGradientIdentifier> RemoteGraphicsContextProxy::recordResourceUse(const Gradient& gradient)
 {
-    // RemoteCGRenderer takes every gradient from the resource cache, and RemoteGraphicsContext a transient one inline.
-#if !ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
-    if (gradient.isTransient())
-        return std::nullopt;
-#endif
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return std::nullopt;
-    }
-
-    return renderingBackend->remoteResourceCacheProxy().recordGradientUse(gradient);
+    return recordGradientUseOf(m_renderingBackend.get(), gradient).toOptional();
 }
 
 std::optional<RemoteFreeformGradientIdentifier> RemoteGraphicsContextProxy::recordResourceUse(FreeformGradient& gradient)
 {
-    RefPtr renderingBackend = m_renderingBackend;
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return std::nullopt;
-    }
-
-    return renderingBackend->remoteResourceCacheProxy().recordFreeformGradientUse(gradient);
+    return recordFreeformGradientUseOf(m_renderingBackend.get(), gradient).toOptional();
 }
 
 std::optional<RemoteMeshGradientIdentifier> RemoteGraphicsContextProxy::recordResourceUse(MeshGradient& gradient)
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return std::nullopt;
-    }
-
-    return renderingBackend->remoteResourceCacheProxy().recordMeshGradientUse(gradient);
+    return recordMeshGradientUseOf(m_renderingBackend.get(), gradient).toOptional();
 }
 
 std::optional<RemotePathImplIdentifier> RemoteGraphicsContextProxy::recordResourceUse(const WebCore::PathImpl& path)
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return std::nullopt;
-    }
-
-    return renderingBackend->remoteResourceCacheProxy().recordPathImplUse(path);
+    return recordPathImplUseOf(m_renderingBackend.get(), path).toOptional();
 }
 
 bool RemoteGraphicsContextProxy::recordResourceUse(Filter& filter)
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return false;
-    }
-
-    renderingBackend->remoteResourceCacheProxy().recordFilterUse(filter);
-    return true;
+    return recordFilterUseOf(m_renderingBackend.get(), filter);
 }
 
 std::optional<RemoteDisplayListIdentifier> RemoteGraphicsContextProxy::recordResourceUse(const DisplayList::DisplayList& displayList)
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
-        ASSERT_NOT_REACHED();
-        return { };
-    }
-    return renderingBackend->remoteResourceCacheProxy().recordDisplayListUse(displayList);
+    return recordDisplayListUseOf(m_renderingBackend.get(), displayList).toOptional();
 }
 
 RefPtr<ImageBuffer> RemoteGraphicsContextProxy::createImageBuffer(const FloatSize& size, float resolutionScale, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod> renderingMethod, WebCore::ImageBufferFormat pixelFormat) const
 {
-    RefPtr renderingBackend = m_renderingBackend.get();
-    if (!renderingBackend) [[unlikely]] {
+    if (!m_renderingBackend) [[unlikely]] {
         ASSERT_NOT_REACHED();
         return nullptr;
     }
@@ -1076,8 +1001,7 @@ RefPtr<ImageBuffer> RemoteGraphicsContextProxy::createImageBuffer(const FloatSiz
         return Recorder::createImageBuffer(size, resolutionScale, colorSpace, renderingMode, renderingMethod);
 
     // FIXME: Ideally we'd plumb the purpose through for callers of GraphicsContext::createImageBuffer().
-    RenderingPurpose purpose = RenderingPurpose::Unspecified;
-    return renderingBackend->createImageBuffer(size, renderingMode.value_or(this->renderingModeForCompatibleBuffer()), purpose, resolutionScale, colorSpace, pixelFormat);
+    return createContextImageBufferOf(m_renderingBackend.get(), size, renderingMode.value_or(this->renderingModeForCompatibleBuffer()), resolutionScale, colorSpace, pixelFormat);
 }
 
 RefPtr<ImageBuffer> RemoteGraphicsContextProxy::createAlignedImageBuffer(const FloatSize& size, const ColorSpace& colorSpace, std::optional<RenderingMethod> renderingMethod) const

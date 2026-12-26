@@ -30,16 +30,201 @@ import ucrt
 // The safe Span overload Swift synthesizes for FilterOutsetsAtLevels.span() calls Cxx's Span(_unsafeCxxSpan:). Xcode
 // builds don't find it unless this file imports Cxx.
 private import Cxx
+import WebCore_Private.Core.ColorSpace
+import WebCore_Private.Core.FilterEffect
+import WebCore_Private.Core.FilterEffectVector
 public import WebCore_Private.Core.FilterEffectView
+import WebCore_Private.Core.FilterFunction
 import WebCore_Private.Core.FilterGraphicsBridge
+import WebCore_Private.Core.FilterRenderingMode
+import WebCore_Private.Core.FilterStyle
 import WebCore_Private.Core.FilterSwiftBridge
 import WebCore_Private.Core.FloatPoint
 import WebCore_Private.Core.FloatPoint3D
 import WebCore_Private.Core.FloatRect
 import WebCore_Private.Core.FloatSize
+import WebCore_Private.Core.GraphicsContext
 import WebCore_Private.Core.ImageBuffer
 import WebCore_Private.Core.IntRect
+import WebCore_Private.Core.SVGFilterExpression
+import WebCore_Private.Core.SVGFilterRenderer
 import WebCore_Private.Core.SVGFilterRendererView
+import WebCore_Private.Core.SVGUnitTypes
+
+extension WebCore.SVGFilterRenderer {
+    /// SVGFilterRenderer::calculateResolvedSize(): a size given in primitive units, in user space.
+    @cxx
+    @implementation
+    static func calculateResolvedSize(
+        _ size: WebCore.FloatSize,
+        _ targetBoundingBox: WebCore.FloatRect,
+        _ primitiveUnits: WebCore.SVGUnitTypes.SVGUnitType
+    ) -> WebCore.FloatSize {
+        svgFilterResolvedSize(size, targetBoundingBox, primitiveUnits == WebCore.SVGUnitTypes.SVG_UNIT_TYPE_OBJECTBOUNDINGBOX)
+    }
+
+    /// SVGFilterRenderer::resolvedSize(): a size given in primitive units, in user space, of the filter's reference box.
+    @cxx
+    @implementation
+    override func resolvedSize(_ size: WebCore.FloatSize) -> WebCore.FloatSize {
+        svgFilterResolvedSize(size, referenceBox(), primitiveUnits() == WebCore.SVGUnitTypes.SVG_UNIT_TYPE_OBJECTBOUNDINGBOX)
+    }
+
+    /// The modes every effect supports, each effect given the modes its inputs support.
+    ///
+    /// The inputs follow the stack program of isValidSVGFilterExpression(). The effects are indexed through the Vector's
+    /// subscript, which traps out of range as the C++ one did, since SVG filters come from web content.
+    @cxx
+    @implementation
+    override func supportedFilterRenderingModes(_ preferred: WebCore.FilterRenderingModes) -> WebCore.FilterRenderingModes {
+        let termCount = Int(m_expression.size())
+        #if ASSERT_ENABLED
+        precondition(termCount > 0)
+        precondition(svgFilterExpressionIsValid(m_expression, m_effects))
+        #endif
+
+        let graphicsContext = WebCore.FilterRenderingMode.GraphicsContext.rawValue
+        #if !LOG_DISABLED
+        let accelerated = WebCore.FilterRenderingMode.Accelerated.rawValue
+        #endif
+        var stack: [UInt8] = []
+        stack.reserveCapacity(termCount)
+
+        for index in 0..<termCount {
+            let effect = m_effects[Int(m_expression[index].index)].get()
+            var effectModes = preferred.toRaw()
+
+            // FIXME: rdar://193025821 CoreGraphics filters should be able to operate in the linearSRGB color space.
+            if !effect.operatingColorSpaceIsSRGB() {
+                effectModes &= ~graphicsContext
+            }
+
+            for _ in 0..<effect.numberOfEffectInputs() {
+                effectModes &= stack.removeLast()
+            }
+
+            let supported = effect.supportedFilterRenderingModes(WebCore.FilterRenderingModes.fromRaw(effectModes)).toRaw()
+            #if !LOG_DISABLED
+            if preferred.toRaw() & accelerated != 0 && supported & accelerated == 0 {
+                logAcceleratedRenderingNotSupported(effect)
+            }
+            #endif
+            stack.append(supported)
+        }
+
+        #if ASSERT_ENABLED
+        precondition(stack.count == 1 && stack[0] != 0)
+        #endif
+        return WebCore.FilterRenderingModes.fromRaw(stack.removeLast())
+    }
+
+    /// SVGFilterRenderer::effectsOfType(): the effects of a type, in the filter's order.
+    @cxx
+    @implementation
+    override func effectsOfType(_ filterType: WebCore.FilterFunction.`Type`) -> WebCore.FilterEffectVector {
+        var effects = WebCore.FilterEffectVector()
+        for index in 0..<Int(effectCount()) where m_effects[index].get().filterType() == filterType {
+            effects.append(consuming: m_effects[index])
+        }
+        return effects
+    }
+
+    /// SVGFilterRenderer::clearEffectResult(): forgets the result of each entry that is this effect, if the filter has
+    /// results (clearResultOfEffect() checks).
+    @cxx
+    @implementation
+    func clearEffectResult(_ effect: WebCore.FilterEffect) {
+        for index in 0..<UInt32(effectCount()) where WebCore.SVGFilterRenderer.isSameEffect(m_effects[Int(index)].get(), effect) {
+            clearResultOfEffect(index)
+        }
+    }
+
+    /// SVGFilterRenderer::mergeEffects(): takes the effects of another filter of as many effects.
+    ///
+    /// The other filter is a later draw of this cached filter. The result of each entry whose effect is neither the same
+    /// object nor an equal one is forgotten. Both filters' effects are indexed through the Vector's subscript, which traps out of range as the C++ one did.
+    @cxx
+    @implementation
+    public func mergeEffects(_ other: borrowing WebCore.SVGFilterRenderer) {
+        #if ASSERT_ENABLED
+        precondition(effectCount() == other.effectCount())
+        #endif
+        for index in 0..<UInt32(effectCount()) {
+            if WebCore.SVGFilterRenderer.hasEqualEffect(m_effects[Int(index)], other.m_effects[Int(index)]) {
+                continue
+            }
+            clearResultOfEffect(index)
+            m_effects[Int(index)] = other.m_effects[Int(index)]
+        }
+    }
+
+    /// The style of each effect but SourceGraphic, in the order of the expression, each made from the style before it.
+    ///
+    /// The context stays in C++: Swift only passes it on.
+    @cxx
+    @implementation
+    func createFilterStyles(_ context: WebCore.LentGraphicsContext, _ sourceStyle: WebCore.FilterStyle) -> WebCore.FilterStyleVector {
+        let termCount = Int(m_expression.size())
+        #if ASSERT_ENABLED
+        precondition(termCount > 0)
+        precondition(filterRenderingModes().toRaw() & WebCore.FilterRenderingMode.GraphicsContext.rawValue != 0)
+        #endif
+        var styles = WebCore.FilterStyleVector()
+        var lastStyle = sourceStyle
+        for index in 0..<termCount {
+            let term = m_expression[index]
+            let effect = m_effects[Int(term.index)].get()
+            if effect.filterType() == .SourceGraphic {
+                continue
+            }
+            #if ASSERT_ENABLED
+            precondition(effect.numberOfImageInputs() == 1)
+            #endif
+            lastStyle = effect.createFilterStyle(context, self, lastStyle, term.geometry)
+            styles.append(consuming: lastStyle)
+        }
+        return styles
+    }
+}
+
+/// SVGFilterRenderer::isValidSVGFilterExpression(): whether the terms, run as a stack program over the effects, leave
+/// one result: each term takes the inputs of its effect off the stack and pushes the effect's result.
+///
+/// `expression` and `effects` are borrowed, and `terms` is the span of the expression's terms. They are
+/// the const SVGFilterExpression& and FilterEffectVector& that SVGFilterRendererView's constructor reads from its const
+/// renderer, which the constructor's caller holds for the call. The Swift uses only their const accessors, and calls only
+/// numberOfEffectInputs(), a const member that changes neither, so nothing resizes or frees them. Vector::at() is bounds-checked,
+/// and termIndex is checked against effectCount before it is used.
+@_expose(Cxx)
+func svgFilterExpressionIsValid(
+    _ expression: borrowing WebCore.SVGFilterExpression,
+    _ effects: borrowing WebCore.FilterEffectVector
+) -> Bool {
+    let terms: Span<WebCore.SVGFilterExpressionTerm> = expression.span()
+    let effectCount = Int(effects.size())
+    if terms.isEmpty || effectCount == 0 {
+        return false
+    }
+
+    var depth: UInt32 = 0
+    for index in terms.indices {
+        let termIndex = Int(terms[index].index)
+        guard termIndex < effectCount else {
+            return false
+        }
+        let numberOfEffectInputs = effects[termIndex].get().numberOfEffectInputs()
+
+        // This simulates popping the inputs from the stack.
+        guard depth >= numberOfEffectInputs else {
+            return false
+        }
+        depth -= numberOfEffectInputs
+
+        // This simulates pushing the result into the stack.
+        depth &+= 1
+    }
+    return depth == 1
+}
 
 // SVGFilterRenderer::calculateResolvedSize(): a size given in primitive units, in user space. objectBoundingBox units
 // are fractions of the target's bounding box.

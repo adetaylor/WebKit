@@ -191,34 +191,6 @@ bool CSSFilterRenderer::buildFilterFunctions(RenderElement& renderer, const Styl
     return true;
 }
 
-FilterEffectVector CSSFilterRenderer::effectsOfType(FilterFunction::Type filterType) const
-{
-    FilterEffectVector effects;
-
-    for (auto& function : m_functions) {
-        if (function->filterType() == filterType) {
-            effects.append({ downcast<FilterEffect>(function.get()) });
-            continue;
-        }
-
-        if (RefPtr filter = dynamicDowncast<SVGFilterRenderer>(function))
-            effects.appendVector(filter->effectsOfType(filterType));
-    }
-
-    return effects;
-}
-
-OptionSet<FilterRenderingMode> CSSFilterRenderer::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    auto modes = allFilterRenderingModes.toRaw();
-
-    for (auto& function : m_functions)
-        modes = filterRenderingModesIntersection(modes, function->supportedFilterRenderingModes(preferredFilterRenderingModes).toRaw());
-
-    ASSERT(modes);
-    return OptionSet<FilterRenderingMode>::fromRaw(modes);
-}
-
 void CSSFilterRenderer::expandFilterRegionForSVGReferences()
 {
     // Each function contributes the area it paints into, and the filter region is their union.
@@ -290,34 +262,6 @@ std::optional<FilterResult> CSSFilterRenderer::apply(ImageBuffer* sourceImage, c
     if (!imageBuffer)
         return std::nullopt;
     return FilterResult { imageBuffer.releaseNonNull(), absoluteImageRect };
-}
-
-FilterStyleVector CSSFilterRenderer::createFilterStyles(GraphicsContext& context, const FilterStyle& sourceStyle) const
-{
-    ASSERT(filterRenderingModes().contains(FilterRenderingMode::GraphicsContext));
-
-    FilterStyleVector styles;
-    FilterStyle lastStyle = sourceStyle;
-
-    for (auto& function : m_functions) {
-        if (function->filterType() == FilterEffect::Type::SourceGraphic)
-            continue;
-
-        auto result = function->createFilterStyles(context, *this, lastStyle);
-        if (result.isEmpty())
-            return { };
-
-        lastStyle = result.last();
-        styles.appendVector(WTF::move(result));
-    }
-
-    return styles;
-}
-
-void CSSFilterRenderer::setFilterRegion(const FloatRect& filterRegion)
-{
-    Filter::setFilterRegion(filterRegion);
-    clampFilterRegionIfNeeded();
 }
 
 bool CSSFilterRenderer::isIdentity(const RenderElement& renderer, const Style::Filter& filter)

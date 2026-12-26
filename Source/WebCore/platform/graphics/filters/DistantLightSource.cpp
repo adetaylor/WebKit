@@ -48,28 +48,7 @@ DistantLightSource::DistantLightSource(float azimuth, float elevation)
 {
 }
 
-bool DistantLightSource::operator==(const DistantLightSource& other) const
-{
-    return LightSource::operator==(other)
-        && m_azimuth == other.m_azimuth
-        && m_elevation == other.m_elevation;
-}
-
-bool DistantLightSource::setAzimuth(float azimuth)
-{
-    if (m_azimuth == azimuth)
-        return false;
-    m_azimuth = azimuth;
-    return true;
-}
-
-bool DistantLightSource::setElevation(float elevation)
-{
-    if (m_elevation == elevation)
-        return false;
-    m_elevation = elevation;
-    return true;
-}
+DistantLightSource::~DistantLightSource() = default;
 
 TextStream& DistantLightSource::externalRepresentation(TextStream& ts) const
 {

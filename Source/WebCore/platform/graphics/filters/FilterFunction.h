@@ -29,6 +29,7 @@
 #include <WebCore/FilterRenderingMode.h>
 #include <WebCore/FilterStyle.h>
 #include <WebCore/FloatRect.h>
+#include <WebCore/GraphicsContext.h>
 #include <WebCore/RenderingResource.h>
 #include <wtf/text/AtomString.h>
 
@@ -39,7 +40,8 @@ class TextStream;
 namespace WebCore {
 
 class Filter;
-class GraphicsContext;
+
+using FilterRenderingModes = OptionSet<FilterRenderingMode>;
 
 enum class FilterRepresentation : uint8_t {
     TestOutput,
@@ -91,6 +93,7 @@ public:
 
     virtual OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const { return FilterRenderingMode::Software; }
     virtual FilterStyleVector createFilterStyles(GraphicsContext&, const Filter&, const FilterStyle&) const { return { }; }
+    FilterStyleVector createFilterStyles(NOESCAPE LentGraphicsContext context, const Filter& filter, FilterStyle input) const { return createFilterStyles(*context, filter, input); }
 
     virtual WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation = FilterRepresentation::TestOutput) const = 0;
 

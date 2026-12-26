@@ -86,7 +86,7 @@ ColorSpace toColorSpace(PredefinedColorSpace colorSpace, AllowExtendedColorSpace
     return (allowExtendedColorSpace == AllowExtendedColorSpace::No) ? toColorSpace(colorSpace) : toExtendedColorSpace(colorSpace);
 }
 
-std::optional<PredefinedColorSpace> toPredefinedColorSpace(const ColorSpace& colorSpace)
+OptionalPredefinedColorSpace toPredefinedColorSpace(const ColorSpace& colorSpace)
 {
     if (colorSpace == ColorSpace::SRGB())
         return PredefinedColorSpace::SRGB;

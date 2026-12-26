@@ -26,6 +26,7 @@
 #include "config.h"
 #include "ShareableBitmap.h"
 
+#include "CGRendererSwiftBridge.h"
 #include "GraphicsContextCG.h"
 #include "ImageUtilities.h"
 #include "Logging.h"
@@ -63,22 +64,16 @@ ColorSpace ShareableBitmapConfiguration::validateColorSpace(const ColorSpace& co
     return ColorSpace::ExtendedSRGB();
 }
 
-RefPtr<ShareableBitmap> ShareableBitmap::createFromImagePixels(const NativeImage& image)
+CFDataRef shareableBitmapCopyProviderDataCatchingException(const NativeImage& image, CGDataProviderRef sourceProvider)
 {
-    auto colorSpace = image.colorSpace();
-    if (CGColorSpaceGetModel(protect(colorSpace.platformColorSpace()).get()) != kCGColorSpaceModelRGB)
-        return nullptr;
-
-    RetainPtr sourceProvider = CGImageGetDataProvider(image.platformImage().get());
     if (!sourceProvider)
         return nullptr;
 
-    auto configuration = ShareableBitmapConfiguration(image);
-
     RetainPtr<CFDataRef> pixels;
     @try {
-        pixels = adoptCF(CGDataProviderCopyData(sourceProvider.get()));
+        pixels = adoptCF(CGDataProviderCopyData(sourceProvider));
     } @catch (id exception) {
+        auto configuration = ShareableBitmapConfiguration(image);
         LOG_WITH_STREAM(Images, stream
             << "ShareableBitmap::createFromImagePixels() failed CGDataProviderCopyData "
             << " CGImage size: " << configuration.size()
@@ -86,27 +81,34 @@ RefPtr<ShareableBitmap> ShareableBitmap::createFromImagePixels(const NativeImage
             << " CGImage sizeInBytes: " << configuration.sizeInBytes());
         return nullptr;
     }
+    return pixels.leakRef();
+}
 
+void shareableBitmapLogImagePixelsMismatch(const NativeImage& image, size_t providerByteCount)
+{
+    UNUSED_PARAM(providerByteCount); // Only the log, which a build without logging drops, reads it.
+    auto configuration = ShareableBitmapConfiguration(image);
+    LOG_WITH_STREAM(Images, stream
+        << "ShareableBitmap::createFromImagePixels() " << image.platformImage().get()
+        << " CGImage size: " << configuration.size()
+        << " CGImage bytesPerRow: " << configuration.bytesPerRow()
+        << " CGImage sizeInBytes: " << configuration.sizeInBytes()
+        << " CGDataProvider sizeInBytes: " << providerByteCount
+        << " CGImage and its CGDataProvider disagree about how many bytes are in pixels buffer. CGImage is a sub-image; bailing.");
+}
+
+ShareableBitmapGeometry shareableBitmapImageGeometry(const NativeImage& image)
+{
+    return ShareableBitmapConfiguration(image).layoutGeometry();
+}
+
+RefPtr<ShareableBitmap> ShareableBitmap::createFromCopiedImagePixels(const NativeImage& image, CFDataRef pixels)
+{
     if (!pixels)
         return nullptr;
 
-    auto bytes = WTF::span(pixels.get());
-    switch (shareableBitmapCheckImagePixels(configuration.layoutGeometry(), bytes.size())) {
-    case ShareableBitmapImagePixels::Copyable:
-        break;
-    case ShareableBitmapImagePixels::Unusable:
-        return nullptr;
-    case ShareableBitmapImagePixels::SizeMismatch:
-        LOG_WITH_STREAM(Images, stream
-            << "ShareableBitmap::createFromImagePixels() " << image.platformImage().get()
-            << " CGImage size: " << configuration.size()
-            << " CGImage bytesPerRow: " << configuration.bytesPerRow()
-            << " CGImage sizeInBytes: " << configuration.sizeInBytes()
-            << " CGDataProvider sizeInBytes: " << bytes.size()
-            << " CGImage and its CGDataProvider disagree about how many bytes are in pixels buffer. CGImage is a sub-image; bailing.");
-        return nullptr;
-    }
-
+    auto configuration = ShareableBitmapConfiguration(image);
+    auto bytes = WTF::span(pixels);
     RefPtr sharedMemory = SharedMemory::allocate(bytes.size());
     if (!sharedMemory)
         return nullptr;
@@ -114,6 +116,11 @@ RefPtr<ShareableBitmap> ShareableBitmap::createFromImagePixels(const NativeImage
     MutablePixelBytes destination { sharedMemory->mutableSpan() };
     shareableBitmapCopyImagePixels(PixelBytes { bytes }, destination);
     return adoptRef(new ShareableBitmap(configuration, sharedMemory.releaseNonNull()));
+}
+
+CGImageRef shareableBitmapCopyPlatformImage(ShareableBitmap& bitmap)
+{
+    return bitmap.createPlatformImage().leakRef();
 }
 
 std::unique_ptr<GraphicsContext> ShareableBitmap::createGraphicsContext()
@@ -131,40 +138,12 @@ void ShareableBitmap::paint(GraphicsContext& context, const IntPoint& destinatio
 
 void ShareableBitmap::paint(GraphicsContext& context, float scaleFactor, const IntPoint& destination, const IntRect& source)
 {
-    RetainPtr image = createPlatformImage();
-    swiftPaint(image.get(), protect(context.platformContext()).get(), scaleFactor, CGPointMake(destination.x(), destination.y()), CGRectMake(source.x(), source.y(), source.width(), source.height()));
+    swiftPaint(protect(context.platformContext()).get(), scaleFactor, destination, source);
 }
 
 PlatformImagePtr ShareableBitmap::createBasePlatformImage(BackingStoreCopy copyBehavior, ShouldInterpolate shouldInterpolate)
 {
     return adoptCF(swiftCreateBasePlatformImage(m_swiftState, copyBehavior == CopyBackingStore, shouldInterpolate == ShouldInterpolate::Yes));
-}
-
-PlatformImagePtr ShareableBitmap::createPlatformImage(BackingStoreCopy copyBehavior, ShouldInterpolate shouldInterpolate)
-{
-    RetainPtr basePlatformImage = createBasePlatformImage(copyBehavior, shouldInterpolate);
-    if (!basePlatformImage)
-        return basePlatformImage;
-
-    auto shareableGainMap = m_configuration.shareableGainMap();
-    if (!shareableGainMap)
-        return basePlatformImage;
-
-    RetainPtr outputPlatformImage = shareableGainMap->applyGainMapToBaseImage(basePlatformImage);
-    if (!outputPlatformImage)
-        return basePlatformImage;
-
-#if ENABLE(DUMP_GAIN_MAP_IMAGES)
-    CGImageDumpToFile(basePlatformImage.get(), "*/base-image.br2");
-    CGImageDumpToFile(outputPlatformImage.get(), "*/output-image.br2");
-#endif
-
-    return outputPlatformImage;
-}
-
-RefPtr<NativeImage> ShareableBitmap::createNativeImage()
-{
-    return NativeImage::create(createPlatformImage(DontCopyBackingStore));
 }
 
 void ShareableBitmap::setOwnershipOfMemory(const ProcessIdentity& identity)
@@ -176,3 +155,12 @@ void ShareableBitmap::setOwnershipOfMemory(const ProcessIdentity& identity)
 }
 
 } // namespace WebCore
+
+#if ENABLE(DUMP_GAIN_MAP_IMAGES)
+// FIXME: Remove when Swift can call CGImageDumpToFile, which takes a C string.
+void ShareableBitmapDumpPlatformImages(RetainPtr<CGImageRef> baseImage, RetainPtr<CGImageRef> outputImage)
+{
+    CGImageDumpToFile(baseImage.get(), "*/base-image.br2");
+    CGImageDumpToFile(outputImage.get(), "*/output-image.br2");
+}
+#endif

@@ -26,7 +26,6 @@
 #include "FEOffset.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 #if ENABLE(WEBCORE_SWIFT)
 #include "WebCore-Swift.h"
@@ -45,50 +44,10 @@ FEOffset::FEOffset(float dx, float dy, ColorSpace colorSpace)
 {
 }
 
-bool FEOffset::operator==(const FEOffset& other) const
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEOffset::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
-}
-
-bool FEOffset::setDx(float dx)
-{
-    if (m_parameters.dx == dx)
-        return false;
-    m_parameters.dx = dx;
-    return true;
-}
-
-bool FEOffset::setDy(float dy)
-{
-    if (m_parameters.dy == dy)
-        return false;
-    m_parameters.dy = dy;
-    return true;
-}
-
-IntOutsets FEOffset::calculateOutsets(const FloatSize& offset)
-{
-    return feOffsetOutsets(offset).intOutsets();
-}
-
-OptionSet<FilterRenderingMode> FEOffset::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-TextStream& FEOffset::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feOffset"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " dx=\""_s << dx() << "\" dy=\""_s << dy() << '"';
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

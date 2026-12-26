@@ -98,17 +98,7 @@ std::unique_ptr<IOSurface> IOSurface::create(IOSurfacePool* pool, IntSize size, 
 {
     ASSERT(ProcessCapabilities::canUseAcceleratedBuffers());
 
-    bool hasAlphaPremultiplication = false;
-    AlphaPremultiplication alphaPremultiplication = AlphaPremultiplication::Premultiplied;
-#if HAVE(IOSURFACE_ALPHA_CHANNEL_MODE)
-    if (options.alphaPremultiplication) {
-        hasAlphaPremultiplication = true;
-        alphaPremultiplication = *options.alphaPremultiplication;
-    }
-#else
-    UNUSED_PARAM(options);
-#endif
-    return adoptSwiftState(createSwiftState(pool ? pool->m_swiftState : 0, size, protect(colorSpace.platformColorSpace()).get(), name, pixelFormat, useLosslessCompression, hasAlphaPremultiplication, alphaPremultiplication));
+    return adoptSwiftState(createSwiftState(pool ? pool->m_swiftState : 0, size, colorSpace, name, pixelFormat, useLosslessCompression, options));
 }
 
 std::unique_ptr<IOSurface> IOSurface::createFromSendRight(const MachSendRight&& sendRight)
@@ -380,17 +370,6 @@ void IOSurface::setContentsAlphaPremultiplication(std::optional<AlphaPremultipli
     swiftSetContentsAlphaPremultiplication(m_swiftState, !!alphaPremultiplication, alphaPremultiplication.value_or(AlphaPremultiplication::Premultiplied));
 }
 #endif
-
-static mach_port_t taskIdToken(const ProcessIdentity& resourceOwner)
-{
-#if HAVE(TASK_IDENTITY_TOKEN)
-    if (resourceOwner)
-        return resourceOwner.taskIdToken();
-#else
-    UNUSED_PARAM(resourceOwner);
-#endif
-    return MACH_PORT_NULL;
-}
 
 void IOSurface::setOwnershipIdentity(const ProcessIdentity& resourceOwner)
 {

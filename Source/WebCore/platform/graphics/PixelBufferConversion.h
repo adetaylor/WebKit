@@ -26,8 +26,10 @@
 #pragma once
 
 #include <WebCore/PixelBufferFormat.h>
+#include <WebCore/PixelBufferSwiftBridge.h>
 #include <span>
 #include <wtf/SwiftBridging.h>
+#include <wtf/Vector.h>
 
 #if USE(SKIA)
 // The convertImagePixelsSkia() declarations below get Swift Span overloads only with every parameter type complete.

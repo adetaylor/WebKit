@@ -51,6 +51,8 @@ struct PixelBufferFormat;
 
 namespace WebKit {
 
+using RefPtrPlatformCALayerDelegatedContentsFence = RefPtr<WebCore::PlatformCALayerDelegatedContentsFence>;
+
 // What RemoteImageBufferGraphicsContext::getPixelBuffer() did, so that Swift can check the message.
 enum class RemoteImageBufferPixelsResult : uint8_t {
     Copied,
@@ -63,7 +65,7 @@ enum class RemoteImageBufferPixelsResult : uint8_t {
 // (RemoteCGRenderer), which it starts, for each message; for a buffer whose drawing is recorded, the image buffer's receiver
 // records the drawing instead (RemoteImageBuffer.swift). The generated forwarder's per-message lend is inline here, with
 // the work on WebCore types that Swift can't do safely.
-class RemoteImageBufferGraphicsContext final : public ThreadSafeRefCounted<RemoteImageBufferGraphicsContext> {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteImageBuffer.swift") RemoteImageBufferGraphicsContext final : public ThreadSafeRefCounted<RemoteImageBufferGraphicsContext> {
 public:
     static RemoteImageBufferGraphicsContext* WTF_NONNULL createForSwift(WebCore::ImageBuffer& imageBuffer, RemoteGraphicsContextIdentifier identifier, RemoteRenderingBackend& backend) SWIFT_RETURNS_RETAINED
     {
@@ -85,6 +87,9 @@ public:
     // Copies the pixels of the rect into the shared memory that the rendering backend keeps for them, as the buffer's
     // getPixelBuffer() gives them in the format, or zeroes the memory if it gives none.
     RemoteImageBufferPixelsResult getPixelBuffer(IPC::CxxDecodedArgument<WebCore::PixelBufferFormat>&, int x, int y, int width, int height);
+    // The two copies getPixelBuffer() makes: Swift reads the bytes of the shared memory and of the pixel buffer only as unsafe spans.
+    static bool copyPixelBufferBytes(WebCore::SharedMemory&, const WebCore::PixelBuffer&);
+    static void zeroPixelBufferBytes(WebCore::SharedMemory&);
     // Maps the memory of the handle as the shared memory that the rendering backend keeps for pixels: false if it can't be
     // mapped, in which case the backend keeps none.
     bool setPixelBufferSharedMemory(IPC::CxxDecodedArgument<WebCore::SharedMemoryHandle>&);
@@ -98,7 +103,11 @@ public:
     void waitForDisplayBuffer();
 
     // RemoteCGRenderer's handlers' state, the context's renderer, which the context lends for one message.
-    ALWAYS_INLINE WebCore::GraphicsContextCG::SwiftRendererLend lendSwiftReceiverState() { return WebCore::GraphicsContextCG::lendSwiftRenderer(cgContext()); }
+    ALWAYS_INLINE WebCore::GraphicsContextCG::SwiftRendererLend lendSwiftReceiverState()
+    {
+        RELEASE_ASSERT(m_isSwiftRendererLender);
+        return WebCore::GraphicsContextCG::lendSwiftRenderer(cgContext());
+    }
 
 private:
     RemoteImageBufferGraphicsContext(WebCore::ImageBuffer& imageBuffer, RemoteGraphicsContextIdentifier identifier, RemoteRenderingBackend& backend)
@@ -118,6 +127,13 @@ private:
 
     // Starts the receiver of the drawing, if the context lends a renderer.
     void startListeningForIPC();
+    // For Swift: starts the receiver on the rendering backend's stream connection.
+    void startReceivingMessages(IPC::StreamMessageReceiver& receiver) { m_renderingBackend->streamConnection().startReceivingMessages(receiver, IPC::ReceiverName::RemoteCGRenderer, m_identifier.toUInt64()); }
+    // For startListeningForIPC(), in Swift, which can't reach the fields.
+    bool isSwiftRendererLender() const { return m_isSwiftRendererLender; }
+    WebCore::ImageBuffer& drawingTarget() const { return m_discardedDrawingTarget ? *m_discardedDrawingTarget : m_imageBuffer.get(); }
+    RemoteRenderingBackend& renderingBackend() const { return m_renderingBackend.get(); }
+    WebCore::ImageBuffer& imageBuffer() const { return m_imageBuffer.get(); }
 
 
     // The context that the Swift receiver draws into: the image buffer's, or for a buffer that failed to allocate, its
@@ -125,16 +141,27 @@ private:
     WebCore::GraphicsContext& drawingContext() { return m_discardedDrawingTarget ? m_discardedDrawingTarget->context() : m_context; }
     WebCore::GraphicsContextCG& cgContext() { return static_cast<WebCore::GraphicsContextCG&>(drawingContext()); }
 
-    const Ref<RemoteRenderingBackend> m_renderingBackend;
+    // Unavailable in Swift, which would write them through the file id, const or not: the destructor, the lend and the
+    // receiver rely on them as the constructor set them.
+    const Ref<RemoteRenderingBackend> m_renderingBackend SWIFT_UNAVAILABLE_IN_SWIFT;
     WebCore::GraphicsContext& m_context;
-    const Ref<WebCore::ImageBuffer> m_imageBuffer;
-    const RemoteGraphicsContextIdentifier m_identifier;
+    const Ref<WebCore::ImageBuffer> m_imageBuffer SWIFT_UNAVAILABLE_IN_SWIFT;
+    const RemoteGraphicsContextIdentifier m_identifier SWIFT_UNAVAILABLE_IN_SWIFT;
     // What the drawing of an image buffer that failed to allocate is drawn into.
-    RefPtr<WebCore::ImageBuffer> m_discardedDrawingTarget;
+    RefPtr<WebCore::ImageBuffer> m_discardedDrawingTarget SWIFT_UNAVAILABLE_IN_SWIFT;
     // Whether this counts itself as a lender of its GraphicsContextCG's renderer.
-    bool m_isSwiftRendererLender { false };
-    RefPtr<WebCore::GraphicsLayerContentsDisplayDelegate> m_displayDelegate;
-    RefPtr<WebCore::PlatformCALayerDelegatedContentsFence> m_displayBufferFence;
+    bool m_isSwiftRendererLender SWIFT_UNAVAILABLE_IN_SWIFT { false };
+    // For waitForDisplayBuffer() in RemoteImageBuffer.swift, which may not reach the fence itself: the fence of the buffer last
+    // handed to the display, which a later call finds taken.
+    RefPtr<WebCore::PlatformCALayerDelegatedContentsFence> takeDisplayBufferFence() { return std::exchange(m_displayBufferFence, nullptr); }
+    // For encodeDisplayBuffer() there: the display delegate and the fence, which it replaces as the C++ did.
+    WebCore::RefPtrGraphicsLayerContentsDisplayDelegate displayDelegate() const { return m_displayDelegate; }
+    void setDisplayDelegate(WebCore::RefPtrGraphicsLayerContentsDisplayDelegate delegate) { m_displayDelegate = WTF::move(delegate); }
+    void setDisplayBufferFence(RefPtrPlatformCALayerDelegatedContentsFence fence) { m_displayBufferFence = WTF::move(fence); }
+
+    // The layer's display delegate and the fence of the buffer last handed to it.
+    RefPtr<WebCore::GraphicsLayerContentsDisplayDelegate> m_displayDelegate SWIFT_UNAVAILABLE_IN_SWIFT;
+    RefPtr<WebCore::PlatformCALayerDelegatedContentsFence> m_displayBufferFence SWIFT_UNAVAILABLE_IN_SWIFT;
 };
 
 } // namespace WebKit

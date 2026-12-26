@@ -199,11 +199,6 @@ FETurbulenceParameters FilterEffectView::turbulenceParameters() const
     return downcast<FETurbulence>(m_effect).parameters();
 }
 
-FilterColorComponents filterEffectColorComponents(Color color, ColorSpace colorSpace)
-{
-    return filterColorComponents(color, colorSpace);
-}
-
 bool filterEffectColorSpaceIsSRGB(ColorSpace colorSpace)
 {
     return colorSpace == ColorSpace::SRGB();

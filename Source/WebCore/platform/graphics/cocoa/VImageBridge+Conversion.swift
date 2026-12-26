@@ -59,6 +59,22 @@ enum VImageAlphaLayout {
     #if ENABLE_PIXEL_FORMAT_RGBA16
     case rgba16U
     #endif
+
+    // The bytes of a pixel that the vImage functions of the layout read and write.
+    var bytesPerPixel: Int {
+        switch self {
+        case .alphaLast8888:
+            return 4
+        #if ENABLE_PIXEL_FORMAT_RGBA16F
+        case .rgba16F:
+            return 8
+        #endif
+        #if ENABLE_PIXEL_FORMAT_RGBA16
+        case .rgba16U:
+            return 8
+        #endif
+        }
+    }
 }
 
 // Copies the color components of an opaque source in the same or swapped order, and sets every alpha to 255.
@@ -70,6 +86,8 @@ func vImagePermuteInsertingOpaqueAlpha(
     _ destinationGeometry: VImageGeometry,
     swapComponentOrder: Bool
 ) {
+    sourceGeometry.requireBytesPerPixel(4)
+    destinationGeometry.requireBytesPerPixel(4)
     // 0x8 is the first of the four channels, 0x1 the last.
     let lastChannelMask: UInt8 = 0x1
     let map: SIMD4<UInt8> = swapComponentOrder ? SIMD4(2, 1, 0, 3) : SIMD4(0, 1, 2, 3)
@@ -95,6 +113,8 @@ func vImageConvertAlpha(
     destination: inout MutableSpan<UInt8>,
     _ destinationGeometry: VImageGeometry
 ) {
+    sourceGeometry.requireBytesPerPixel(layout.bytesPerPixel)
+    destinationGeometry.requireBytesPerPixel(layout.bytesPerPixel)
     // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) { source, destination in
         switch (layout, unpremultiply) {
@@ -132,6 +152,8 @@ func vImageSwapFirstAndThirdComponents(
     destination: inout MutableSpan<UInt8>,
     _ destinationGeometry: VImageGeometry
 ) {
+    sourceGeometry.requireBytesPerPixel(4)
+    destinationGeometry.requireBytesPerPixel(4)
     // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.
     unsafe withVImageBuffers(source: source, sourceGeometry, destination: &destination, destinationGeometry) { source, destination in
         // Safety: withVImageBytes gives a pointer to four bytes, valid in the closure.
@@ -181,6 +203,8 @@ private struct VImageConverterFormat {
         self.bitmapInfo = CGBitmapInfo(rawValue: byteOrder | alphaInfo.rawValue)
         self.colorSpace = WebCore.platformColorSpace(format.colorSpace)
     }
+
+    var bytesPerPixel: Int { Int(bitsPerPixel / 8) }
 
     func isSameFormat(as other: VImageConverterFormat) -> Bool {
         bitsPerComponent == other.bitsPerComponent && bitsPerPixel == other.bitsPerPixel && bitmapInfo == other.bitmapInfo
@@ -272,7 +296,11 @@ func vImageConvertAnyToAny(
 ) -> Bool {
     // FIXME: Consider using vImageConvert_AnyToAny for all conversions, not just ones that need a color space
     // or component size conversion, after judiciously performance testing them against each other.
-    guard let converter = vImageConverter(from: VImageConverterFormat(sourceFormat), to: VImageConverterFormat(destinationFormat)) else {
+    let sourceConverterFormat = VImageConverterFormat(sourceFormat)
+    let destinationConverterFormat = VImageConverterFormat(destinationFormat)
+    sourceGeometry.requireBytesPerPixel(sourceConverterFormat.bytesPerPixel)
+    destinationGeometry.requireBytesPerPixel(destinationConverterFormat.bytesPerPixel)
+    guard let converter = vImageConverter(from: sourceConverterFormat, to: destinationConverterFormat) else {
         return false
     }
     // Safety: withVImageBuffers checks the geometry against the spans, so the buffers stay inside them.

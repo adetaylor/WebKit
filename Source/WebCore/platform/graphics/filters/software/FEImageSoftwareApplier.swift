@@ -64,7 +64,13 @@ func feImageApplySoftware(
         destinationRect.moveBy(negatedLocation(result.absoluteImageRect))
         let bufferBounds = WebCore.FloatRect(WebCore.FloatPoint(), imageBuffer.logicalSize())
         let drawing = WebCore.ImageBufferDrawing(resultImage)
-        drawing.context().drawImageBuffer(imageBuffer, destinationRect, bufferBounds, .SourceOver, .Normal)
+        let context = drawing.context()
+        context.drawImageBuffer(
+            imageBuffer,
+            destinationRect,
+            bufferBounds,
+            WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver, .Normal)
+        )
         return true
     case .none:
         assertionFailure()

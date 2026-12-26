@@ -47,7 +47,32 @@ namespace WebKit {
 
 class RemoteRenderingBackendProxy;
 class RemoteImageBufferProxy;
+class RemoteGraphicsContextProxy;
 class SharedVideoFrameWriter;
+
+// An optional identifier with its own flag, for Swift. A std::optional of an 8-byte identifier is 16 bytes and comes back
+// in registers, where Swift reads its engaged flag uninitialized.
+// FIXME: (rdar://192728798) A Swift implementation returning a 16-byte std::optional does not write its engaged flag.
+// The identifier is only meaningful when
+// hasValue is set.
+template<typename Identifier>
+struct IdentifierOrNone {
+    Identifier identifier;
+    bool hasValue;
+    std::optional<Identifier> toOptional() const { return hasValue ? std::optional<Identifier> { identifier } : std::nullopt; }
+};
+
+// The connection that the image buffer proxies' Swift connection() returns.
+using RefPtrStreamClientConnection = RefPtr<IPC::StreamClientConnection>;
+
+using RefPtrContextRenderingBackend = RefPtr<RemoteRenderingBackendProxy>;
+
+using GradientIdentifierOrNone = IdentifierOrNone<RemoteGradientIdentifier>;
+using FreeformGradientIdentifierOrNone = IdentifierOrNone<RemoteFreeformGradientIdentifier>;
+using MeshGradientIdentifierOrNone = IdentifierOrNone<RemoteMeshGradientIdentifier>;
+using PathImplIdentifierOrNone = IdentifierOrNone<RemotePathImplIdentifier>;
+using DisplayListIdentifierOrNone = IdentifierOrNone<RemoteDisplayListIdentifier>;
+using RenderingResourceIdentifierOrNone = IdentifierOrNone<WebCore::RenderingResourceIdentifier>;
 
 class RemoteGraphicsContextProxy : public WebCore::DisplayList::Recorder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteGraphicsContextProxy);
@@ -97,6 +122,7 @@ private:
     void didBecomeUnresponsive() const;
 
     bool knownToHaveFloatBasedBacking() const final;
+    WebCore::ColorSpace headroomColorSpace() const;
 
     WebCore::RenderingMode renderingMode() const final;
     std::optional<WebCore::RenderingMethod> renderingMethod() const final { return std::nullopt; }
@@ -183,6 +209,11 @@ protected:
     void appendStateChangeItemIfNecessary() final;
 
     [[nodiscard]] bool recordResourceUse(const WebCore::NativeImage&);
+    // For the PDF page's fallback image, whose decision is Swift (recordFallbackImageUseOf). The backend and
+    // the headroom color space are private to this class, which Swift does not import, so a subclass reaches them here.
+    // Takes the image by reference, which the caller keeps until after the send that names it: the last reference to a
+    // NativeImage sends ReleaseNativeImage when it goes, and that must not reach the GPU process before the draw does.
+    std::optional<WebCore::RenderingResourceIdentifier> recordFallbackImageUse(const RefPtr<WebCore::NativeImage>&);
 
 private:
     struct InlineStrokeData {
@@ -237,6 +268,21 @@ private:
     // Flag for pending draws. Start with true because we do not know what commands have been scheduled to the context.
     bool m_hasDrawn { true };
 };
+
+// The Swift bodies of the members that need nothing of the context but its rendering backend.
+void didBecomeUnresponsiveOf(RefPtrContextRenderingBackend);
+bool recordNativeImageUseOf(RefPtrContextRenderingBackend, const WebCore::NativeImage&, WebCore::ColorSpace headroomColorSpace);
+RenderingResourceIdentifierOrNone recordFallbackImageUseOf(RefPtrContextRenderingBackend, RefPtr<WebCore::NativeImage>, WebCore::ColorSpace headroomColorSpace);
+bool recordImageBufferUseOf(RefPtrContextRenderingBackend, WebCore::ImageBuffer&);
+bool recordSourceImageUseOf(RefPtrContextRenderingBackend, WebCore::SourceImage, WebCore::ColorSpace headroomColorSpace);
+GradientIdentifierOrNone recordGradientUseOf(RefPtrContextRenderingBackend, const WebCore::Gradient&);
+FreeformGradientIdentifierOrNone recordFreeformGradientUseOf(RefPtrContextRenderingBackend, WebCore::FreeformGradient&);
+MeshGradientIdentifierOrNone recordMeshGradientUseOf(RefPtrContextRenderingBackend, WebCore::MeshGradient&);
+PathImplIdentifierOrNone recordPathImplUseOf(RefPtrContextRenderingBackend, const WebCore::PathImpl&);
+bool recordFilterUseOf(RefPtrContextRenderingBackend, WebCore::Filter&);
+bool recordFontUseOf(RefPtrContextRenderingBackend, Ref<WebCore::FontBase>);
+DisplayListIdentifierOrNone recordDisplayListUseOf(RefPtrContextRenderingBackend, const WebCore::DisplayList::DisplayList&);
+RefPtr<RemoteImageBufferProxy> createContextImageBufferOf(RefPtrContextRenderingBackend, WebCore::FloatSize, WebCore::RenderingMode, float resolutionScale, WebCore::ColorSpace, WebCore::ImageBufferFormat);
 
 inline bool RemoteGraphicsContextProxy::consumeHasDrawn()
 {

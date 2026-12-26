@@ -505,6 +505,176 @@ TEST(GPUProcess, CanvasBasicCrashHandling)
     TestWebKitAPI::Util::run(&done);
 }
 
+// Directed tests for the sends the web process makes to the GPU process's rendering backend, which the
+// RemoteRenderingBackendProxy now makes through the generated senders. Each draws one resource through a
+// canvas rendered in the GPU process and reads a pixel back, so a send that is dropped, made out of order or made to the wrong
+// destination changes the pixel.
+static NSString *sendsCanvasPage = @"<style>@font-face { font-family: AhemFromPage; src: url(Ahem.ttf); }</style>"
+    "<canvas id='c' width='100' height='100'></canvas>"
+    "<script>"
+    "var canvas = document.getElementById('c');"
+    "var ctx = canvas.getContext('2d');"
+    "function pixel(x, y) { return Array.from(ctx.getImageData(x, y, 1, 1).data); }"
+    "function inkedPixelCount() { var data = ctx.getImageData(0, 0, 100, 100).data; var count = 0; for (var i = 3; i < data.length; i += 4) { if (data[i]) count++; } return count; }"
+    "async function drawImageFromCanvas() {"
+    "    var source = document.createElement('canvas'); source.width = 20; source.height = 20;"
+    "    var sourceContext = source.getContext('2d'); sourceContext.fillStyle = '#FF0000'; sourceContext.fillRect(0, 0, 20, 20);"
+    "    var image = new Image(); image.src = source.toDataURL(); await image.decode();"
+    "    ctx.clearRect(0, 0, 100, 100); ctx.drawImage(image, 10, 10);"
+    "    return pixel(20, 20);"
+    "}"
+    "function drawSystemFontText() { ctx.clearRect(0, 0, 100, 100); ctx.fillStyle = '#000000'; ctx.font = '40px Helvetica'; ctx.fillText('A', 10, 60); return inkedPixelCount(); }"
+    "async function drawWebFontText() {"
+    "    var face = new FontFace('AhemFromScript', 'url(Ahem.ttf)'); await face.load(); document.fonts.add(face);"
+    "    ctx.clearRect(0, 0, 100, 100); ctx.fillStyle = '#000000'; ctx.font = '40px AhemFromScript'; ctx.fillText('A', 10, 60);"
+    "    return pixel(30, 50);"
+    "}"
+    "function drawFilteredRect() { ctx.clearRect(0, 0, 100, 100); ctx.filter = 'invert(1)'; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 100, 100); ctx.filter = 'none'; return pixel(50, 50); }"
+    "</script>";
+
+static RetainPtr<TestWKWebView> createSendsCanvasWebView()
+{
+    RetainPtr configuration = adoptNS([[WKWebViewConfiguration alloc] init]);
+    WKPreferencesSetBoolValueForKeyForTesting((__bridge WKPreferencesRef)[configuration preferences], true, WKStringCreateWithUTF8CString("UseGPUProcessForCanvasRenderingEnabled"));
+    // Without this, the context has no filter attribute, and `ctx.filter = ...` sets a plain property that draws nothing different.
+    WKPreferencesSetBoolValueForKeyForTesting((__bridge WKPreferencesRef)[configuration preferences], true, WKStringCreateWithUTF8CString("CanvasFiltersEnabled"));
+    RetainPtr webView = adoptNS([[TestWKWebView alloc] initWithFrame:CGRectMake(0, 0, 400, 400) configuration:configuration.get()]);
+    [webView synchronouslyLoadHTMLString:sendsCanvasPage];
+    return webView;
+}
+
+static RetainPtr<id> runSendsCanvasScript(TestWKWebView *webView, NSString *script)
+{
+    __block RetainPtr<id> scriptResult;
+    __block bool done = false;
+    [webView callAsyncJavaScript:script arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id result, NSError *error) {
+        EXPECT_TRUE(!error);
+        scriptResult = result;
+        done = true;
+    }];
+    TestWebKitAPI::Util::run(&done);
+    return scriptResult;
+}
+
+static void expectPixel(id result, int red, int green, int blue, int alpha)
+{
+    ASSERT_TRUE([result isKindOfClass:NSArray.class]);
+    NSArray *pixel = result;
+    ASSERT_EQ(4u, pixel.count);
+    EXPECT_EQ(red, [pixel[0] intValue]);
+    EXPECT_EQ(green, [pixel[1] intValue]);
+    EXPECT_EQ(blue, [pixel[2] intValue]);
+    EXPECT_EQ(alpha, [pixel[3] intValue]);
+}
+
+// SENDS row 8, cacheNativeImage: an image drawn into a canvas is sent to the GPU process once, before the draw that uses it.
+TEST(GPUProcess, CanvasDrawsNativeImage)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    RetainPtr result = runSendsCanvasScript(webView.get(), @"return await drawImageFromCanvas();");
+    expectPixel(result.get(), 255, 0, 0, 255);
+}
+
+// SENDS row 13, cacheFont: text in a font the page does not supply.
+TEST(GPUProcess, CanvasDrawsTextInSystemFont)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    RetainPtr result = runSendsCanvasScript(webView.get(), @"return drawSystemFontText();");
+    EXPECT_GT([result.get() intValue], 0);
+}
+
+// SENDS row 15, cacheFontCustomPlatformData: text in a font the page supplies. Each Ahem glyph fills its em square.
+TEST(GPUProcess, CanvasDrawsTextInWebFont)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    RetainPtr result = runSendsCanvasScript(webView.get(), @"return await drawWebFontText();");
+    expectPixel(result.get(), 0, 0, 0, 255);
+}
+
+// SENDS row 23, cacheFilter: a filter applied to a canvas draw. The inverse of opaque black is opaque white.
+TEST(GPUProcess, CanvasDrawsThroughFilter)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    RetainPtr result = runSendsCanvasScript(webView.get(), @"return drawFilteredRect();");
+    expectPixel(result.get(), 255, 255, 255, 255);
+}
+
+static pid_t waitForGPUProcessToLaunch(WKProcessPool *processPool)
+{
+    unsigned timeout = 0;
+    while (![processPool _gpuProcessIdentifier] && timeout++ < 100)
+        TestWebKitAPI::Util::runFor(0.1_s);
+    return [processPool _gpuProcessIdentifier];
+}
+
+static void waitForGPUProcessToRelaunch(WKProcessPool *processPool, pid_t killedGPUProcessPID)
+{
+    unsigned timeout = 0;
+    while ((![processPool _gpuProcessIdentifier] || [processPool _gpuProcessIdentifier] == killedGPUProcessPID) && timeout++ < 100)
+        TestWebKitAPI::Util::runFor(0.1_s);
+    EXPECT_NE([processPool _gpuProcessIdentifier], 0);
+    EXPECT_NE([processPool _gpuProcessIdentifier], killedGPUProcessPID);
+}
+
+// The sends made on the connection a relaunched GPU process gets: every resource is sent again, so each draws as before.
+// The GPU process is killed with the page's resources cached in it, and nothing is drawn until the relaunch is seen: a
+// draw made while the connection is dying fails its sends and leaves the canvas with no backend for good (see
+// CanvasSurvivesGPUProcessCrashDuringDraw), in stock WebKit as well.
+TEST(GPUProcess, CanvasSendsAfterGPUProcessCrash)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    auto webViewPID = [webView _webProcessIdentifier];
+
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawImageFromCanvas();").get(), 255, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawWebFontText();").get(), 0, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return drawFilteredRect();").get(), 255, 255, 255, 255);
+
+    auto* processPool = [[webView configuration] processPool];
+    auto gpuProcessPID = waitForGPUProcessToLaunch(processPool);
+    EXPECT_NE(0, gpuProcessPID);
+    if (!gpuProcessPID)
+        return;
+
+    kill(gpuProcessPID, 9);
+    waitForGPUProcessToRelaunch(processPool, gpuProcessPID);
+    EXPECT_EQ(webViewPID, [webView _webProcessIdentifier]);
+
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawImageFromCanvas();").get(), 255, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawWebFontText();").get(), 0, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return drawFilteredRect();").get(), 255, 255, 255, 255);
+    RetainPtr inkedPixelCount = runSendsCanvasScript(webView.get(), @"return drawSystemFontText();");
+    EXPECT_GT([inkedPixelCount.get() intValue], 0);
+    EXPECT_EQ(webViewPID, [webView _webProcessIdentifier]);
+}
+
+// The failure path of the sends, for all of the rows above: draw while the GPU process is dying. The sends find the
+// connection closed or lose it mid-send, and each must stay silent, or log and mark the backend unresponsive, without
+// taking the web process down. What the canvas shows afterwards is not checked: the failed sends leave the backend
+// unresponsive, and the canvas stays empty (the same without the generated senders).
+TEST(GPUProcess, CanvasSurvivesGPUProcessCrashDuringDraw)
+{
+    RetainPtr webView = createSendsCanvasWebView();
+    auto webViewPID = [webView _webProcessIdentifier];
+
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawImageFromCanvas();").get(), 255, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return await drawWebFontText();").get(), 0, 0, 0, 255);
+    expectPixel(runSendsCanvasScript(webView.get(), @"return drawFilteredRect();").get(), 255, 255, 255, 255);
+
+    auto* processPool = [[webView configuration] processPool];
+    auto gpuProcessPID = waitForGPUProcessToLaunch(processPool);
+    EXPECT_NE(0, gpuProcessPID);
+    if (!gpuProcessPID)
+        return;
+
+    kill(gpuProcessPID, 9);
+
+    RetainPtr drew = runSendsCanvasScript(webView.get(), @"drawSystemFontText(); await drawImageFromCanvas(); drawFilteredRect(); return true;");
+    EXPECT_TRUE([drew.get() boolValue]);
+
+    waitForGPUProcessToRelaunch(processPool, gpuProcessPID);
+    EXPECT_EQ(webViewPID, [webView _webProcessIdentifier]);
+}
+
 TEST(GPUProcess, ValidateWebAudioMediaProcessingAssertion)
 {
     RetainPtr configuration = adoptNS([[WKWebViewConfiguration alloc] init]);

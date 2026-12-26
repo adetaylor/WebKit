@@ -90,6 +90,9 @@ SVGFilterRenderer::SVGFilterRenderer(const FilterGeometry& geometry, SVGUnitType
 {
 }
 
+// Out of line so that the vtable is emitted here, by C++, and not by the Swift that implements effectsOfType().
+SVGFilterRenderer::~SVGFilterRenderer() = default;
+
 static std::optional<std::tuple<SVGFilterEffectGraph, FilterEffectGeometryMap>> buildFilterEffectGraph(SVGElement *contextElement, SVGFilterElement& filterElement, const SVGFilterRenderer& filter, const GraphicsContext& destinationContext)
 {
     if (filterElement.countChildNodes() > maxCountChildNodes)
@@ -223,91 +226,18 @@ IntOutsets SVGFilterRenderer::calculateOutsets(SVGFilterElement& filterElement, 
     return svgFilterOutsets(FilterOutsetsAtLevels { primitiveOutsets.span() }).intOutsets();
 }
 
-FloatSize SVGFilterRenderer::calculateResolvedSize(const FloatSize& size, const FloatRect& targetBoundingBox, SVGUnitTypes::SVGUnitType primitiveUnits)
-{
-    return svgFilterResolvedSize(size, targetBoundingBox, primitiveUnits == SVGUnitTypes::SVG_UNIT_TYPE_OBJECTBOUNDINGBOX);
-}
-
-FloatSize SVGFilterRenderer::resolvedSize(const FloatSize& size) const
-{
-    return calculateResolvedSize(size, referenceBox(), m_primitiveUnits);
-}
-
-OptionSet<FilterRenderingMode> SVGFilterRenderer::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    ASSERT(!m_expression.isEmpty());
-    ASSERT(isValidSVGFilterExpression(m_expression, m_effects));
-
-    Vector<OptionSet<FilterRenderingMode>> stack;
-
-    for (auto& term : m_expression) {
-        auto& effect = m_effects[term.index];
-
-        OptionSet<FilterRenderingMode> effectModes = preferredFilterRenderingModes;
-
-        // FIXME: rdar://193025821 CoreGraphics filters should be able to operate in the linearSRGB color space.
-        if (effect->operatingColorSpace() != ColorSpace::SRGB())
-            effectModes.remove(FilterRenderingMode::GraphicsContext);
-
-        for (unsigned i = 0; i < effect->numberOfEffectInputs(); ++i)
-            effectModes = effectModes & stack.takeLast();
-
-        effectModes = effect->supportedFilterRenderingModes(effectModes);
-
 #if !LOG_DISABLED
-        if (preferredFilterRenderingModes.contains(FilterRenderingMode::Accelerated) && !effectModes.contains(FilterRenderingMode::Accelerated))
-            LOG_WITH_STREAM(Filters, stream << "SVGFilterRenderer::supportedFilterRenderingModes: accelerated rendering not supported by " << effect.get());
-#endif
-
-        stack.append(effectModes);
-    }
-
-    ASSERT(stack.size() == 1);
-    ASSERT(stack.last());
-    return stack.takeLast();
-}
-
-FilterEffectVector SVGFilterRenderer::effectsOfType(FilterFunction::Type filterType) const
+void SVGFilterRenderer::logAcceleratedRenderingNotSupported(const FilterEffect& effect) const
 {
-    FilterEffectVector effects;
-
-    for (auto& effect : m_effects) {
-        if (effect->filterType() == filterType)
-            effects.append(effect);
-    }
-
-    return effects;
+    LOG_WITH_STREAM(Filters, stream << "SVGFilterRenderer::supportedFilterRenderingModes: accelerated rendering not supported by " << effect);
 }
+#endif
 
 FilterResults& SVGFilterRenderer::ensureResults(NOESCAPE const FilterResultsCreator& resultsCreator)
 {
     if (!m_results)
         lazyInitialize(m_results, resultsCreator());
     return *m_results;
-}
-
-void SVGFilterRenderer::clearEffectResult(FilterEffect& effect)
-{
-    if (!m_results)
-        return;
-    for (unsigned index = 0; index < m_effects.size(); ++index) {
-        if (m_effects[index].ptr() == &effect)
-            m_results->clearEffectResult(*this, index);
-    }
-}
-
-void SVGFilterRenderer::mergeEffects(const FilterEffectVector& effects)
-{
-    ASSERT(m_effects.size() == effects.size());
-
-    for (unsigned index = 0; index < m_effects.size(); ++index) {
-        if (arePointingToEqualData(m_effects[index], effects[index]))
-            continue;
-
-        if (m_results)
-            m_results->clearEffectResult(*this, index);
-        m_effects[index] = effects[index];
-    }
 }
 
 std::optional<FilterResult> SVGFilterRenderer::apply(ImageBuffer* sourceImage, const FloatRect& sourceImageRect, FilterResults& results, FilterResultBuffer resultBuffer)
@@ -320,60 +250,9 @@ std::optional<FilterResult> SVGFilterRenderer::apply(ImageBuffer* sourceImage, c
     return FilterResult { imageBuffer.releaseNonNull(), absoluteImageRect };
 }
 
-bool SVGFilterRenderer::isValidSVGFilterExpression(const SVGFilterExpression& expression, const FilterEffectVector& effects)
-{
-    if (expression.isEmpty() || effects.isEmpty())
-        return false;
-
-    unsigned depth = 0;
-
-    for (auto& term : expression) {
-        if (term.index >= effects.size())
-            return false;
-
-        auto& effect = effects[term.index];
-        auto numberOfEffectInputs = effect->numberOfEffectInputs();
-
-        // This stimulates popping the inputs from the stack.
-        if (depth < numberOfEffectInputs)
-            return false;
-        depth -= numberOfEffectInputs;
-
-        // This simulates pushing the result into the stack.
-        ++depth;
-    }
-
-    return depth == 1;
-}
-
 FilterStyleVector SVGFilterRenderer::createFilterStyles(GraphicsContext& context, const Filter&, const FilterStyle& sourceStyle) const
 {
     return createFilterStyles(context, sourceStyle);
-}
-
-FilterStyleVector SVGFilterRenderer::createFilterStyles(GraphicsContext& context, const FilterStyle& sourceStyle) const
-{
-    ASSERT(!m_expression.isEmpty());
-    ASSERT(filterRenderingModes().contains(FilterRenderingMode::GraphicsContext));
-
-    FilterStyleVector styles;
-    FilterStyle lastStyle = sourceStyle;
-
-    for (auto& term : m_expression) {
-        auto& effect = m_effects[term.index];
-        auto& geometry = term.geometry;
-
-        if (effect->filterType() == FilterEffect::Type::SourceGraphic)
-            continue;
-
-        ASSERT(effect->numberOfImageInputs() == 1);
-        auto style = effect->createFilterStyle(context, *this, lastStyle, geometry);
-
-        lastStyle = style;
-        styles.append(style);
-    }
-
-    return styles;
 }
 
 TextStream& SVGFilterRenderer::externalRepresentation(TextStream& ts, FilterRepresentation representation) const

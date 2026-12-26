@@ -47,6 +47,7 @@ enum class SwapBuffersDisplayRequirement : uint8_t {
 };
 
 using PaintRectList = Vector<WebCore::FloatRect, 5>;
+using DirtyRectList = Vector<WebCore::IntRect, 1>;
 
 PaintRectList computePaintingRects(const WebCore::Region& dirtyRegion, float resolutionScale);
 
@@ -82,5 +83,8 @@ WTF::TextStream& operator<<(WTF::TextStream&, const ImageBufferSetPrepareBufferF
 WTF::TextStream& operator<<(WTF::TextStream&, const ImageBufferSetPrepareBufferForDisplayOutputData&);
 
 } // namespace WebKit
+
+// computePaintingRects() for a dirty region's rects, bounds and total area, implemented in Swift.
+WebKit::PaintRectList computePaintingRectsForDirtyRects(WebKit::DirtyRectList dirtyRects, WebCore::IntRect dirtyBounds, uint64_t dirtyArea, float resolutionScale, unsigned maxRectsToPaint, float wastedSpaceThreshold);
 
 #endif // ENABLE(GPU_PROCESS)

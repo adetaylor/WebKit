@@ -265,30 +265,6 @@ bool DisplayListDataImages::add(ImageBuffer& imageBuffer)
     return true;
 }
 
-std::optional<Vector<Ref<SharedFont>>> createSharedFonts(const Vector<FontCustomPlatformSerializedData>& customFontData, const Vector<DisplayListDataFont>& fontData, bool shouldUseLockdownFontParser)
-{
-    Vector<Ref<FontCustomPlatformData>> customFonts(ReserveCapacityTag { }, customFontData.size());
-    for (auto data : customFontData) {
-        auto customFont = FontCustomPlatformData::tryMakeFromSerializationData(WTF::move(data), shouldUseLockdownFontParser);
-        if (!customFont)
-            return std::nullopt;
-        customFonts.append(WTF::move(*customFont));
-    }
-
-    Vector<Ref<SharedFont>> fonts(ReserveCapacityTag { }, fontData.size());
-    for (auto& data : borrow(fontData)) {
-        RefPtr<FontCustomPlatformData> customFont;
-        if (data.customFontIndex) {
-            if (*data.customFontIndex >= customFonts.size())
-                return std::nullopt;
-            customFont = customFonts[*data.customFontIndex].ptr();
-        }
-        auto platformData = FontPlatformData::create(data.platformData, customFont.get());
-        fonts.append(SharedFont::create(platformData, data.attributes.origin, data.attributes.isInterstitial, data.attributes.visibility, data.attributes.isTextOrientationFallback, data.attributes.isSmallCapsFace, data.attributes.renderingResourceIdentifier));
-    }
-    return fonts;
-}
-
 static bool cacheFonts(DisplayList::ResourceCache& resourceCache, const Vector<FontCustomPlatformSerializedData>& customFontData, const Vector<DisplayListDataFont>& fontData, bool shouldUseLockdownFontParser)
 {
     auto fonts = createSharedFonts(customFontData, fontData, shouldUseLockdownFontParser);

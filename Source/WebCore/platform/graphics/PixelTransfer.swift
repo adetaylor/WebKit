@@ -26,13 +26,43 @@
 // The safe Span overloads Swift synthesizes for the views' span accessors call Cxx's Span(_unsafeCxxSpan:).
 // Xcode builds don't find it unless this file imports Cxx.
 private import Cxx
+import WebCore_Private.Core.IntPoint
+import WebCore_Private.Core.IntRect
+import WebCore_Private.Core.IntSize
 import WebCore_Private.Core.PixelBuffer
 import WebCore_Private.Core.PixelBufferFormat
 import WebCore_Private.Core.PixelBufferSwiftBridge
 import WebCore_Private.Core.PixelFormat
 
-// The Swift side of ImageBufferBackend::getPixelBuffer(), putPixelBuffer() and convertToLuminanceMaskUint8()
-// (ImageBufferBackend.cpp), which hand over views that don't overlap.
+// The Swift side of ImageBufferBackend::getPixelBuffer() and putPixelBuffer() (ImageBufferBackend.cpp), which hand over
+// views that don't overlap.
+
+extension WebCore {
+    /// The geometry of a transfer as plain integers, which PixelTransfer reads without calls into C++.
+    @cxx
+    @implementation
+    public static func pixelTransferGeometry(
+        _ sourceRect: WebCore.IntRect,
+        _ destinationPoint: WebCore.IntPoint,
+        _ pixelBufferSize: WebCore.IntSize,
+        _ backendSize: WebCore.IntSize,
+        _ backendBytesPerRow: UInt32
+    ) -> WebCore.PixelTransferGeometry {
+        WebCore.PixelTransferGeometry(
+            sourceX: sourceRect.x(),
+            sourceY: sourceRect.y(),
+            sourceWidth: sourceRect.width(),
+            sourceHeight: sourceRect.height(),
+            destinationX: destinationPoint.x(),
+            destinationY: destinationPoint.y(),
+            pixelBufferWidth: pixelBufferSize.width(),
+            pixelBufferHeight: pixelBufferSize.height(),
+            backendWidth: backendSize.width(),
+            backendHeight: backendSize.height(),
+            backendBytesPerRow: backendBytesPerRow
+        )
+    }
+}
 
 @_expose(Cxx)
 func pixelTransferGetPixelBuffer(
@@ -70,12 +100,6 @@ func pixelTransferPutPixelBuffer(
         destination: &destinationBytes,
         destinationFormat: destinationFormat
     )
-}
-
-@_expose(Cxx)
-func luminanceMaskApply(_ pixels: inout WebCore.MutablePixelBytes) {
-    var bytes: MutableSpan<UInt8> = pixels.mutableSpan()
-    LuminanceMask.apply(&bytes)
 }
 
 // Copies a rect of pixels between an ImageBufferBackend's bytes and a pixel buffer, clipped to both, converting the

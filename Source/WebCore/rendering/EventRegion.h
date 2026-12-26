@@ -62,7 +62,7 @@ class EventRegionContext final : public RegionContext {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(EventRegionContext, WEBCORE_EXPORT);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(EventRegionContext);
 public:
-    WEBCORE_EXPORT explicit EventRegionContext(EventRegion&);
+    SWIFT_UNAVAILABLE_IN_SWIFT WEBCORE_EXPORT explicit EventRegionContext(EventRegion&);
     WEBCORE_EXPORT virtual ~EventRegionContext();
 
     bool isEventRegionContext() const final { return true; }
@@ -152,7 +152,7 @@ public:
 #endif
     );
 
-    UniqueRef<EventRegionContext> makeContext() { return makeUniqueRef<EventRegionContext>(*this); }
+    SWIFT_UNAVAILABLE_IN_SWIFT UniqueRef<EventRegionContext> makeContext() { return makeUniqueRef<EventRegionContext>(*this); }
 
     bool isEmpty() const { return m_region.isEmpty(); }
 

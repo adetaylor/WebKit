@@ -34,15 +34,31 @@
 
 namespace WebCore {
 
+using OptionalPathSegment = std::optional<PathSegment>;
+
 enum class IsTransient : bool { No, Yes };
 
-class PathStream final : public PathImpl {
+// What the Swift compute functions of a segment span (pathStreamCompute*) take, named for Swift (PathStream.swift), which cannot spell a std::span.
+using PathSegmentSpan = std::span<const PathSegment>;
+
+class PathStream;
+
+// What Swift calls PathStream::create(PathPointVector)'s parameter and result.
+using PathPointVector = Vector<FloatPoint>;
+using RefPathStream = Ref<PathStream>;
+using RefPathImpl = Ref<PathImpl>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/PathStream.swift") PathStream final : public PathImpl {
     WTF_MAKE_TZONE_ALLOCATED(PathStream);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(PathStream);
 public:
+    // Out of line and declared first, so it is the key function and the vtable is emitted in PathStream.cpp. Otherwise the key function
+    // is definitelyEqual(), which PathStream.swift defines, and the Swift module emits the vtable with RTTI that PathImpl (-fno-rtti) lacks.
+    ~PathStream() final;
+
     NODELETE static Ref<PathStream> create();
     static Ref<PathStream> create(PathSegment&&);
-    static Ref<PathStream> create(const Vector<FloatPoint>&);
+    static Ref<PathStream> create(PathPointVector);
     NODELETE static Ref<PathStream> create(Vector<PathSegment>&&, IsTransient = IsTransient::Yes);
 
     bool definitelyEqual(const PathImpl&) const final;
@@ -68,16 +84,12 @@ public:
     void applySegments(NOESCAPE const PathSegmentApplier&) const final;
     bool applyElements(NOESCAPE const PathElementApplier&) const final;
 
-    bool transform(const AffineTransform&) final;
+    bool transform(AffineTransform) final;
 
     FloatRect fastBoundingRect() const final;
     FloatRect boundingRect() const final;
 
     bool hasSubpaths() const final;
-
-    static FloatRect computeFastBoundingRect(std::span<const PathSegment>);
-    static FloatRect computeBoundingRect(std::span<const PathSegment>);
-    static bool computeHasSubpaths(std::span<const PathSegment>);
 
     bool isTransient() const final { return m_isTransient == IsTransient::Yes; }
 
@@ -89,16 +101,26 @@ private:
 
     NODELETE static Ref<PathStream> create(const Vector<PathSegment>&);
 
-    NODELETE const PathMoveTo* lastIfMoveTo() const;
+    // FIXME: (rdar://155050719) Swift cannot build or read a PathSegment's variant, so PathStream.swift does it through these.
+    // It also cannot downcast a PathImpl or convert a Ref, so these do that too.
+    template<typename Alternative> static PathSegment segmentOf(Alternative alternative) { return PathSegment { PathSegment::Data { alternative } }; }
+    static std::optional<FloatPoint> moveToPoint(const PathSegment& segment) { auto* moveTo = std::get_if<PathMoveTo>(&segment.data()); return moveTo ? std::optional { moveTo->point } : std::nullopt; }
+    static RefPtr<const PathStream> asPathStream(const PathImpl& pathImpl) { return dynamicDowncast<PathStream>(pathImpl); }
+    // Swift copies the whole Vector to pass m_segments to create() (a copy_addr under a dynamic access, and
+    // create() copies it again), so copy() builds the stream here, in place.
+    Ref<PathImpl> copiedStream() const { return create(m_segments); }
+    static bool streamsEqual(const PathStream& a, const PathStream& b) { return &a == &b || a.m_segments == b.m_segments; }
 
     bool isPathStream() const final { return true; }
 
-    std::optional<PathSegment> singleSegment() const final;
+    OptionalPathSegment singleSegment() const final;
 
     bool isClosed() const final;
     FloatPoint currentPoint() const final;
 
-    Vector<PathSegment>& segments() LIFETIME_BOUND { return m_segments; }
+    // FIXME: Swift copies the whole Vector to call m_segments.size() (a copy_addr under a dynamic access),
+    // so transform() and singleSegment() read the count through this, in place.
+    size_t segmentCount() const { return m_segments.size(); }
 
     Vector<PathSegment> m_segments;
     const IsTransient m_isTransient { IsTransient::Yes };

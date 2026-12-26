@@ -56,34 +56,21 @@ void encodeImageBufferSetEndPrepareForDisplayReply(IPC::SwiftReplyEncoder& encod
 }
 
 #if HAVE(IOSURFACE)
-ImageBufferSetExternalReadResult frontBufferSurfaceForExternalRead(WebCore::ImageBuffer& frontBuffer, const Vector<uint64_t>& alreadyMappedBuffers)
+RetainPtr<IOSurfaceRef> surfaceOfFrontBufferForExternalRead(WebCore::ImageBuffer& frontBuffer)
 {
-    if (frontBuffer.setNonVolatile() == WebCore::SetNonVolatileResult::Empty)
-        return { };
-
-    auto bufferIdentifier = frontBuffer.renderingResourceIdentifier().toUInt64();
-    frontBuffer.flushDrawingContext();
-
-    if (alreadyMappedBuffers.contains(bufferIdentifier))
-        return { nullptr, bufferIdentifier };
-
     auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(frontBuffer.toBackendSharing());
     if (!sharing)
-        return { };
+        return nullptr;
 
     auto handle = sharing->createBackendHandle();
     if (!handle)
-        return { };
+        return nullptr;
 
     auto* sendRight = std::get_if<MachSendRight>(&*handle);
     if (!sendRight)
-        return { };
+        return nullptr;
 
-    RetainPtr surface = adoptCF(IOSurfaceLookupFromMachPort(sendRight->sendRight()));
-    if (!surface)
-        return { };
-
-    return { WTF::move(surface), bufferIdentifier };
+    return adoptCF(IOSurfaceLookupFromMachPort(sendRight->sendRight()));
 }
 #endif
 

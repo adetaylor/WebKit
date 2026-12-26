@@ -30,7 +30,9 @@
 
 namespace WebCore {
 
-class FEConvolveMatrix final : public FilterEffect {
+using ConvolveMatrixKernel = Vector<float>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/FEConvolveMatrix.swift") FEConvolveMatrix final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEConvolveMatrix);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEConvolveMatrix);
 public:
@@ -39,10 +41,10 @@ public:
     bool operator==(const FEConvolveMatrix&) const;
 
     IntSize kernelSize() const { return m_parameters.kernelSize; }
-    NODELETE void setKernelSize(const IntSize&);
+    NODELETE void setKernelSize(IntSize);
 
     const Vector<float>& kernel() const LIFETIME_BOUND { return m_parameters.kernel; }
-    void setKernel(const Vector<float>&);
+    void setKernel(ConvolveMatrixKernel);
 
     float divisor() const { return m_parameters.divisor; }
     NODELETE bool setDivisor(float);
@@ -51,13 +53,13 @@ public:
     NODELETE bool setBias(float);
 
     IntPoint targetOffset() const { return m_parameters.targetOffset; }
-    NODELETE bool setTargetOffset(const IntPoint&);
+    NODELETE bool setTargetOffset(IntPoint);
 
     EdgeModeType edgeMode() const { return m_parameters.edgeMode; }
     NODELETE bool setEdgeMode(EdgeModeType);
 
     FloatPoint kernelUnitLength() const { return m_parameters.kernelUnitLength; }
-    NODELETE bool setKernelUnitLength(const FloatPoint&);
+    NODELETE bool setKernelUnitLength(FloatPoint);
 
     bool preserveAlpha() const { return m_parameters.preserveAlpha; }
     NODELETE bool setPreserveAlpha(bool);
@@ -69,9 +71,10 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEConvolveMatrix>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     FEConvolveMatrixParameters m_parameters;
 };

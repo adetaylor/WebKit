@@ -174,7 +174,7 @@ enum TextAlign : uint8_t {
 String compositeOperatorName(WebCore::CompositeOperator, WebCore::BlendMode);
 String blendModeName(WebCore::BlendMode);
 using OptionalBlendMode = std::optional<WebCore::BlendMode>;
-using OptionalCompositeAndBlendOperator = std::optional<std::pair<WebCore::CompositeOperator, WebCore::BlendMode>>;
+using OptionalCompositeAndBlendOperator = std::optional<WebCore::CompositeMode>;
 NODELETE OptionalBlendMode parseBlendMode(String);
 NODELETE OptionalCompositeAndBlendOperator parseCompositeAndBlendOperator(String);
 

@@ -100,19 +100,6 @@ void RemoteSharedResourceCache::releaseNativeImage(RemoteNativeImageWriteReferen
     m_nativeImages.remove(WTF::move(write));
 }
 
-void RemoteSharedResourceCache::releaseSerializedImageBuffer(RemoteSerializedImageBufferIdentifier identifier)
-{
-    // Must wait due to using current accounting mechanism.
-    takeSerializedImageBuffer(identifier);
-}
-
-void RemoteSharedResourceCache::lowMemoryHandler()
-{
-#if HAVE(IOSURFACE)
-    Ref { m_ioSurfacePool }->discardAllSurfaces();
-#endif
-}
-
 #if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
 static bool useIOSurfaceWebKitBehavior(RemoteRenderingBackend& backend)
 {

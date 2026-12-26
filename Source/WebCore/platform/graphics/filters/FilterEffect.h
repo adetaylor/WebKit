@@ -25,6 +25,7 @@
 #include <WebCore/ColorSpace.h>
 #include <WebCore/FilterFunction.h>
 #include <wtf/CheckedPtr.h>
+#include <wtf/text/TextStream.h>
 
 namespace WTF {
 class TextStream;
@@ -42,6 +43,8 @@ public:
     virtual bool operator==(const FilterEffect&) const;
 
     const ColorSpace& operatingColorSpace() const LIFETIME_BOUND { return m_operatingColorSpace; }
+    ColorSpace operatingColorSpaceValue() const { return m_operatingColorSpace; }
+    bool operatingColorSpaceIsSRGB() const { return m_operatingColorSpace == ColorSpace::SRGB(); }
     virtual void setOperatingColorSpace(const ColorSpace& colorSpace) { m_operatingColorSpace = colorSpace; }
 
     // §16.3: output is tainted (currentColor on flood/lighting, cross-origin feImage, or input propagation).
@@ -52,6 +55,7 @@ public:
     unsigned numberOfImageInputs() const { return filterType() == FilterEffect::Type::SourceGraphic ? 1 : numberOfEffectInputs(); }
 
     FilterStyle createFilterStyle(GraphicsContext&, const Filter&, const FilterStyle& input, const std::optional<FilterEffectGeometry>& = std::nullopt) const;
+    FilterStyle createFilterStyle(NOESCAPE LentGraphicsContext context, const Filter& filter, FilterStyle input, std::optional<FilterEffectGeometry> geometry) const { return createFilterStyle(*context, filter, input, geometry); }
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
 

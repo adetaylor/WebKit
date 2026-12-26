@@ -122,8 +122,8 @@ private func drawComposite(
 
     case .FECOMPOSITE_OPERATOR_OVER:
         let context = drawing.context()
-        context.drawImageBuffer(inputImage2, inputImageRect2, .SourceOver)
-        context.drawImageBuffer(inputImage, inputImageRect, .SourceOver)
+        context.drawImageBuffer(inputImage2, inputImageRect2, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
+        context.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
 
     case .FECOMPOSITE_OPERATOR_IN:
         // Applies only to the intersected region.
@@ -137,23 +137,33 @@ private func drawComposite(
         let sourceRect = WebCore.FloatRect(destinationRect - inputRect.location())
         let source2Rect = WebCore.FloatRect(destinationRect - inputRect2.location())
         let context = drawing.context()
-        context.drawImageBuffer(inputImage2, adjustedDestinationRect, source2Rect, .SourceOver, .Normal)
-        context.drawImageBuffer(inputImage, adjustedDestinationRect, sourceRect, .SourceIn, .Normal)
+        context.drawImageBuffer(
+            inputImage2,
+            adjustedDestinationRect,
+            source2Rect,
+            WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver, .Normal)
+        )
+        context.drawImageBuffer(
+            inputImage,
+            adjustedDestinationRect,
+            sourceRect,
+            WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceIn, .Normal)
+        )
 
     case .FECOMPOSITE_OPERATOR_OUT:
         let context = drawing.context()
-        context.drawImageBuffer(inputImage, inputImageRect, .SourceOver)
-        context.drawImageBuffer(inputImage2, inputImageRect2, .DestinationOut)
+        context.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
+        context.drawImageBuffer(inputImage2, inputImageRect2, WebCore.GraphicsContextSwiftBridge.rasterOptions(.DestinationOut))
 
     case .FECOMPOSITE_OPERATOR_ATOP:
         let context = drawing.context()
-        context.drawImageBuffer(inputImage2, inputImageRect2, .SourceOver)
-        context.drawImageBuffer(inputImage, inputImageRect, .SourceAtop)
+        context.drawImageBuffer(inputImage2, inputImageRect2, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
+        context.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceAtop))
 
     case .FECOMPOSITE_OPERATOR_XOR:
         let context = drawing.context()
-        context.drawImageBuffer(inputImage2, inputImageRect2, .SourceOver)
-        context.drawImageBuffer(inputImage, inputImageRect, .XOR)
+        context.drawImageBuffer(inputImage2, inputImageRect2, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
+        context.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.XOR))
 
     case .FECOMPOSITE_OPERATOR_ARITHMETIC:
         assertionFailure()
@@ -161,8 +171,8 @@ private func drawComposite(
 
     case .FECOMPOSITE_OPERATOR_LIGHTER:
         let context = drawing.context()
-        context.drawImageBuffer(inputImage2, inputImageRect2, .SourceOver)
-        context.drawImageBuffer(inputImage, inputImageRect, .PlusLighter)
+        context.drawImageBuffer(inputImage2, inputImageRect2, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
+        context.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.PlusLighter))
 
     @unknown default:
         break

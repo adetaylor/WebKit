@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <WebCore/DisplayListItems.h>
 #include <WebCore/DisplayListRecorder.h>
 #include <wtf/RefCounted.h>
 #include <wtf/TZoneMalloc.h>
@@ -134,7 +135,40 @@ private:
 
     void appendStateChangeItemIfNecessary() final;
 
+    friend class LentRecorderImpl;
+
     Vector<Item> m_items;
 };
+
+// A RecorderImpl lent to Swift for the duration of a call. Its base Recorder has no import, so the members it inherits
+// (computeStateChanges() among them) have a member here, and so has each item that Swift appends to the Item variant of its list.
+class LentRecorderImpl {
+public:
+    explicit LentRecorderImpl(RecorderImpl& recorder LIFETIME_BOUND)
+        : m_recorder(recorder)
+    {
+    }
+
+    GraphicsContextState::ChangeFlags computeStateChanges() const { return m_recorder.computeStateChanges(); }
+    // GraphicsContextState::basicChangeFlags is not a member Swift can use.
+    bool changesAreBasic(GraphicsContextState::ChangeFlags changes) const { return changes.containsOnly(GraphicsContextState::basicChangeFlags); }
+    void commitStateChanges(GraphicsContextState::ChangeFlags changes) const { m_recorder.commitStateChanges(changes); }
+    std::optional<PackedColor::RGBA> fillPackedColor() const { return m_recorder.m_state.fillBrush().packedColor(); }
+    std::optional<PackedColor::RGBA> strokePackedColor() const { return m_recorder.m_state.strokeBrush().packedColor(); }
+    float strokeThickness() const { return m_recorder.m_state.strokeThickness(); }
+    void appendState() const { m_recorder.m_items.append(SetState(m_recorder.m_state)); }
+    void appendInlineFillColor(PackedColor::RGBA color) const { m_recorder.m_items.append(SetInlineFillColor(color)); }
+    // The color and the thickness that Swift has, which it passes as a flag and a value: the std::optional is made here.
+    void appendInlineStroke(bool hasColor, PackedColor::RGBA color, bool hasThickness, float thickness) const
+    {
+        m_recorder.m_items.append(SetInlineStroke(hasColor ? std::optional { color } : std::nullopt, hasThickness ? std::optional { thickness } : std::nullopt));
+    }
+
+private:
+    RecorderImpl& m_recorder;
+} SWIFT_NONSENDABLE;
+
+// Implemented in Swift, for the RecorderImpl member the name says.
+void appendStateChangeItemIfNecessaryOfRecorderImpl(LentRecorderImpl);
 
 }

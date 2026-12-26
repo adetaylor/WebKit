@@ -29,7 +29,6 @@
 #include "FloatRect.h"
 #include "GraphicsContext.h"
 #include "ImageBuffer.h"
-#include "ImageDecoder.h"
 #include "PlatformResource.h"
 #include "RenderingMode.h"
 #include "ShareableBitmap.h"
@@ -88,11 +87,6 @@ const std::optional<GainMap>& NativeImage::gainMap() const
     return m_gainMap;
 }
 
-bool NativeImage::hasHDRContent() const
-{
-    return colorSpace().usesITUR_2100TF();
-}
-
 void NativeImage::replacePlatformImage(PlatformImagePtr platformImage) const
 {
     ASSERT(platformImage);
@@ -128,39 +122,12 @@ RefPtr<NativeImage> NativeImage::rotatedImage(ImageOrientation orientation)
 
 #endif
 
-std::optional<Ref<NativeImage>> NativeImage::create(RefPtr<ShareableBitmap>&& bitmap)
-{
-    if (!bitmap)
-        return std::nullopt;
-    RefPtr image = bitmap->createNativeImage();
-    if (!image)
-        return std::nullopt;
-    return image.releaseNonNull();
-}
-
-RefPtr<NativeImage> NativeImage::create(FragmentedSharedBuffer& data, AlphaOption alphaOption, GammaAndColorProfileOption gammaAndColorProfileOption)
-{
-    RefPtr decoder = ImageDecoder::create(data, { }, alphaOption, gammaAndColorProfileOption);
-    if (!decoder)
-        return nullptr;
-
-    decoder->setData(data, true);
-    return create(decoder->createFrameImageAtIndex(decoder->primaryFrameIndex()));
-}
-
 RefPtr<NativeImage> NativeImage::createFromPlatformResource(StringView name)
 {
     RefPtr data = loadPlatformResource(name, "png"_s);
     if (!data)
         return nullptr;
     return create(*data);
-}
-
-RefPtr<ShareableBitmap> NativeImage::toShareableBitmap() const
-{
-    if (RefPtr bitmap = ShareableBitmap::createFromImageDraw(*this, colorSpace()))
-        return bitmap;
-    return ShareableBitmap::createFromImageDraw(*this, ColorSpace::SRGB());
 }
 
 } // namespace WebCore

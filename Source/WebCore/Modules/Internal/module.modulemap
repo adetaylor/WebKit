@@ -423,6 +423,30 @@ module WebCore_Internal [system] {
         export *
     }
 
+    explicit module ImageBufferCGBackend {
+        requires cplusplus20
+        header "../../platform/graphics/cg/ImageBufferCGBackend.h"
+        export *
+    }
+
+    explicit module ImageBufferIOSurfaceBackend {
+        requires cplusplus20
+        header "../../platform/graphics/cg/ImageBufferIOSurfaceBackend.h"
+        export *
+    }
+
+    explicit module ImageBufferCGBitmapBackend {
+        requires cplusplus20
+        header "../../platform/graphics/cg/ImageBufferCGBitmapBackend.h"
+        export *
+    }
+
+    explicit module ImageUtilities {
+        requires cplusplus20
+        header "../../platform/graphics/ImageUtilities.h"
+        export *
+    }
+
     explicit module NativeImage {
         requires cplusplus20
         header "../../platform/graphics/NativeImage.h"
@@ -438,6 +462,12 @@ module WebCore_Internal [system] {
     explicit module PathImpl {
         requires cplusplus20
         header "../../platform/graphics/PathImpl.h"
+        export *
+    }
+
+    explicit module PathStream {
+        requires cplusplus20
+        header "../../platform/graphics/PathStream.h"
         export *
     }
 
@@ -624,6 +654,12 @@ module WebCore_Internal [system] {
     explicit module GraphicsContextSwiftBridge {
         requires cplusplus20
         header "../../platform/graphics/GraphicsContextSwiftBridge.h"
+        export *
+    }
+
+    explicit module CGRendererBoundaryTypes {
+        requires cplusplus20
+        header "../../platform/graphics/cg/CGRendererBoundaryTypes.h"
         export *
     }
 

@@ -30,7 +30,6 @@
 #import "DisplayListRecorder.h"
 #import "Font.h"
 #import "GraphicsContextCG.h"
-#import "GraphicsContextCGCapture.h"
 #import "IOSurface.h"
 #import "IntRect.h"
 #import <CoreText/CoreText.h>
@@ -58,39 +57,26 @@
 // FIXME: More of this should use CoreGraphics instead of AppKit.
 // FIXME: More of this should move into GraphicsContextCG.cpp.
 
-namespace WebCore {
-
-#if ASSERT_ENABLED
-#define CAPTURE(call) \
-    GraphicsContextCGCapture::Scope captureScope(m_capture.get()); \
-    if (auto* capture = captureScope.outermost()) \
-        capture->call
-#else
-#define CAPTURE(call)
-#endif
-
 // NSColor, NSBezierPath, and NSGraphicsContext calls do not raise exceptions
 // so we don't block exceptions.
 
+namespace WebCore {
+
 void GraphicsContextCG::drawFocusRing(const Vector<FloatRect>& rects, float outlineWidth, const Color& color, float zoomFactor)
 {
-    CAPTURE(unsupported("drawFocusRing"_s));
     Path path;
     for (const auto& rect : rects)
         path.addRect(rect);
     drawFocusRing(path, outlineWidth, color, zoomFactor);
 }
 
-#undef CAPTURE
-
 } // namespace WebCore
 
-CGStyleRef CGRendererCreateFocusRingStyle(CGColorRef color, CGFloat radiusScale)
+#if PLATFORM(IOS_FAMILY)
+// UIKit is soft linked here, in C++, through PAL: the platform's focus ring style for CGRendererCreateFocusRingStyle().
+CGFocusRingStyle CGRendererPlatformFocusRingStyle()
 {
     CGFocusRingStyle focusRingStyle;
-#if USE(APPKIT)
-    NSInitializeCGFocusRingStyleForTime(NSFocusRingOnly, &focusRingStyle, std::numeric_limits<double>::max());
-#else
     focusRingStyle.version = 0;
     focusRingStyle.tint = kCGFocusRingTintBlue;
     focusRingStyle.ordering = kCGFocusRingOrderingNone;
@@ -98,15 +84,7 @@ CGStyleRef CGRendererCreateFocusRingStyle(CGColorRef color, CGFloat radiusScale)
     focusRingStyle.radius = [PAL::getUIFocusRingStyleClassSingleton() borderThickness];
     focusRingStyle.threshold = [PAL::getUIFocusRingStyleClassSingleton() alphaThreshold];
     focusRingStyle.bounds = CGRectZero;
-#endif
-
-    // radiusScale covers CSS zoom / page zoom (Cmd+/-), and page scale (pinch-to-zoom), canvas transforms and so on.
-    focusRingStyle.radius *= radiusScale;
-
-    // We want to respect the CGContext clipping and also not overpaint any
-    // existing focus ring. The way to do this is set accumulate to
-    // -1. According to CoreGraphics, the reasoning for this behavior has been
-    // lost in time.
-    focusRingStyle.accumulate = -1;
-    return CGStyleCreateFocusRingWithColor(&focusRingStyle, color);
+    focusRingStyle.accumulate = 0;
+    return focusRingStyle;
 }
+#endif

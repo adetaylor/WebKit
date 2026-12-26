@@ -24,7 +24,10 @@
 #if ENABLE_WEBCORE_SWIFT && USE_CG
 
 public import CoreGraphics
+import WebCore_Private.Core.CGRendererSwiftBridge
+import WebCore_Private.Core.NativeImage
 public import WebCore_Private.Core.ShareableBitmap
+import WebCore_Private.Core.ShareableGainMap
 import WebCore_Private.Core.SharedMemory
 
 // Safety: All stored properties are immutable `let` bindings, and the underlying `SharedMemory` mapping remains valid
@@ -68,7 +71,12 @@ public final class ShareableBitmapCore: @unchecked Sendable {
         self.bitmapInfo = bitmapInfo
         self.headroom = headroom
         self.sizeInBytes = sizeInBytes
-        precondition(sizeInBytes <= memory.size())
+        // ShareableBitmap::create checks the same before it constructs one: the rows and the bytes in them are not
+        // negative, and the rows (height * bytesPerRow, which is sizeInBytes) fit in the memory. createCGContext()
+        // has Core Graphics write that many bytes.
+        let (rowsByteCount, overflowed) = Int(height).multipliedReportingOverflow(by: bytesPerRow)
+        precondition(height >= 0 && bytesPerRow >= 0 && sizeInBytes >= 0)
+        precondition(!overflowed && rowsByteCount <= sizeInBytes && sizeInBytes <= memory.size())
     }
 
     // The start of the memory, which this object keeps.
@@ -110,6 +118,12 @@ public final class ShareableBitmapCore: @unchecked Sendable {
 
     // A context that draws into the bitmap, with the origin at the top left. The context keeps the bitmap.
     public func createCGContext() -> CGContext? {
+        // A width that is negative, or whose pixels don't fit in a row, is a context Core Graphics refuses; the C++
+        // got null from it, and so does this, without asking.
+        let (rowByteCount, overflowed) = Int(width).multipliedReportingOverflow(by: bytesPerPixel)
+        guard width >= 0, !overflowed, rowByteCount <= bytesPerRow else {
+            return nil
+        }
         let data = ContextData(self)
         // Safety: the +1 retain on data is balanced by the release callback below, or by the release on failure.
         let info = unsafe Unmanaged.passRetained(data)
@@ -266,6 +280,9 @@ public final class ShareableBitmapCore: @unchecked Sendable {
 }
 
 extension WebCore.ShareableBitmap {
+    // Safety: m_swiftState is the +1 reference to the core that the constructor made and the destructor releases. It is
+    // SWIFT_UNSAFE and the configuration and the memory it was made for are unavailable in Swift, so Swift changes none.
+    // The core's own initializer checks that its rows fit in that memory, so a context over it writes only inside it.
     /// Returns the retained `ShareableBitmapCore` associated with this bitmap.
     @_spi(WebKitGPU)
     public var core: ShareableBitmapCore {
@@ -280,7 +297,7 @@ extension WebCore.ShareableBitmap {
     }
 
     @unsafe
-    static func borrowed(_ swiftState: UInt) -> ShareableBitmapCore {
+    fileprivate static func borrowed(_ swiftState: UInt) -> ShareableBitmapCore {
         // Safety: swiftState is the pointer createSwiftState retained, which its bitmap owns until destroySwiftState().
         unsafe Unmanaged<ShareableBitmapCore>.fromOpaque(UnsafeRawPointer(bitPattern: swiftState)!).takeUnretainedValue()
     }
@@ -338,13 +355,84 @@ extension WebCore.ShareableBitmap {
             .map { unsafe Unmanaged.passRetained($0) }
     }
 
+    /// Paints the part of the bitmap's image in the source rectangle into the context, at the destination.
     @cxx
     @implementation
-    static func swiftPaint(_ image: CGImage?, _ context: CGContext?, _ scaleFactor: Float, _ destination: CGPoint, _ source: CGRect) {
-        guard let image, let context else {
+    func swiftPaint(
+        _ context: CGContext?,
+        _ scaleFactor: Float,
+        _ destination: WebCore.IntPoint,
+        _ source: WebCore.IntRect
+    ) {
+        guard let image = WebCore.shareableBitmapCopyPlatformImage(self), let context else {
             return
         }
-        ShareableBitmapCore.paint(image, in: context, scaleFactor: scaleFactor, destination: destination, source: source)
+        ShareableBitmapCore.paint(
+            image,
+            in: context,
+            scaleFactor: scaleFactor,
+            destination: CGPoint(x: Int(destination.x()), y: Int(destination.y())),
+            source: CGRect(x: Int(source.x()), y: Int(source.y()), width: Int(source.width()), height: Int(source.height()))
+        )
+    }
+
+    /// A bitmap over a copy of the image's own pixels; none if the image is not RGB, has no data provider or pixels, or
+    /// its pixels are not the size its geometry says.
+    @cxx
+    @implementation
+    public static func createFromImagePixels(_ image: borrowing WebCore.NativeImage) -> WebCore.RefPtrShareableBitmap {
+        guard WebCore.platformColorSpace(image.colorSpace()).model == .rgb,
+            let platformImage = WebCore.nativeImageCopyPlatformImage(image),
+            let provider = platformImage.dataProvider,
+            let pixels = WebCore.shareableBitmapCopyProviderDataCatchingException(image, provider)
+        else {
+            return WebCore.RefPtrShareableBitmap()
+        }
+        let byteCount = CFDataGetLength(pixels)
+        let check = shareableBitmapCheckImagePixels(WebCore.shareableBitmapImageGeometry(image), byteCount: byteCount)
+        if check == .SizeMismatch {
+            WebCore.shareableBitmapLogImagePixelsMismatch(image, byteCount)
+        }
+        guard check == .Copyable else {
+            return WebCore.RefPtrShareableBitmap()
+        }
+        return WebCore.ShareableBitmap.createFromCopiedImagePixels(image, pixels)
+    }
+}
+
+extension WebCore.ShareableBitmap {
+    // 2240
+    /// A native image of the bitmap that shares its backing store.
+    @cxx
+    @implementation
+    public func createNativeImage() -> WebCore.RefPtrNativeImage {
+        WebCore.NativeImage.create(createPlatformImage(WebCore.DontCopyBackingStore, .No))
+    }
+
+    /// The base image, or if the bitmap has a gain map and applying it works, the HDR image it gives.
+    @cxx
+    @implementation
+    public func createPlatformImage(
+        _ copyBehavior: WebCore.BackingStoreCopy,
+        _ shouldInterpolate: WebCore.ShouldInterpolate
+    ) -> WebCore.PlatformImagePtr {
+        let basePlatformImage = createBasePlatformImage(copyBehavior, shouldInterpolate)
+        guard Bool(fromCxx: basePlatformImage),
+            let shareableGainMap = Optional(fromCxx: configurationValue().shareableGainMap())
+        else {
+            return basePlatformImage
+        }
+
+        let outputPlatformImage = shareableGainMap.applyGainMapToBaseImage(basePlatformImage)
+        guard Bool(fromCxx: outputPlatformImage) else {
+            return basePlatformImage
+        }
+
+        #if ENABLE_DUMP_GAIN_MAP_IMAGES
+        ShareableBitmapDumpPlatformImages(basePlatformImage, outputPlatformImage)
+        #endif
+
+        return outputPlatformImage
     }
 }
 

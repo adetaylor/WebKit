@@ -178,6 +178,16 @@ func shareableBitmapLayout(_ request: WebCore.ShareableBitmapLayoutRequest) -> W
     )
 }
 
+// The C++ CheckedUint32 of a size, overflowed where the size has.
+@_expose(Cxx)
+func shareableBitmapCheckedSize(_ size: WebCore.ShareableBitmapCheckedSize) -> WTF.CheckedUint32 {
+    var result = WTF.CheckedUint32(size.value)
+    if size.hasOverflowed {
+        result.overflowed()
+    }
+    return result
+}
+
 @_expose(Cxx)
 func shareableBitmapSizeInBytes(_ geometry: WebCore.ShareableBitmapGeometry) -> WebCore.ShareableBitmapCheckedSize {
     geometry.bytesPerRow.multiplied(by: geometry.height)

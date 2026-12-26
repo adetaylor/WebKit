@@ -25,14 +25,19 @@
 
 #include <WebCore/LightSource.h>
 #include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class SpotLightSource : public LightSource {
+class SWIFT_PRIVATE_FILEID("WebCore/LightSources.swift") SpotLightSource : public LightSource {
 public:
+    // Declared first and defined in the .cpp: the key function, so this file emits the vtable (setSpecularExponent and setLimitingConeAngle are in Swift).
+    ~SpotLightSource() override;
+
     NODELETE WEBCORE_EXPORT static Ref<SpotLightSource> create(const FloatPoint3D& position, const FloatPoint3D& pointsAt, float specularExponent, float limitingConeAngle);
 
-    bool operator==(const SpotLightSource&) const;
+    bool operator==(const SpotLightSource& other) const { return LightSource::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const SpotLightSource&) const;
 
     const FloatPoint3D& position() const LIFETIME_BOUND { return m_position; }
     const FloatPoint3D& direction() const LIFETIME_BOUND { return m_pointsAt; }

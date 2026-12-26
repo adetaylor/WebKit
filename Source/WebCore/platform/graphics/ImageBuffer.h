@@ -66,6 +66,7 @@ namespace WebCore {
 
 using OptionalFloatSize = std::optional<FloatSize>;
 using FloatSizePair = std::pair<FloatSize, FloatSize>;
+using RefPtrGraphicsLayerContentsDisplayDelegate = RefPtr<GraphicsLayerContentsDisplayDelegate>;
 
 class BifurcatedGraphicsContext;
 class DynamicContentScalingDisplayList;
@@ -99,6 +100,25 @@ struct ImageBufferTransferHandle {
     ImageBufferParameters parameters;
     RenderingMode renderingMode;
     size_t memoryCost;
+};
+
+// An ImageBufferTransferHandle that may be absent, with its own flag, for the Swift implementations that return one: a
+// std::optional returned from a Swift implementation can arrive with the wrong engaged flag.
+// The handle means something only when hasValue is set.
+struct ImageBufferTransferHandleOrNone {
+    // A UUID has no empty value to name (its default constructor is private) and nor does a ColorSpace, so the absent
+    // one holds a new identifier and sRGB, which nothing reads.
+    static ImageBufferTransferHandleOrNone none() { return { { ImageBufferTransferIdentifier::createVersion4(), { { }, 1, ColorSpace::SRGB(), { }, { } }, RenderingMode::Unaccelerated, 0 }, false }; }
+
+    std::optional<ImageBufferTransferHandle> toOptional() const
+    {
+        if (!hasValue)
+            return std::nullopt;
+        return handle;
+    }
+
+    ImageBufferTransferHandle handle;
+    bool hasValue;
 };
 
 class SWIFT_PRIVATE_FILEID("WebCore/ImageBuffer.swift") ImageBuffer : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ImageBuffer> {
@@ -144,11 +164,11 @@ public:
     NODELETE WEBCORE_EXPORT static bool supportedPixelBufferFormats(PixelFormat);
 
     // These functions are used when clamping the ImageBuffer which is created for filter, masker or clipper.
-    static bool sizeNeedsClamping(const FloatSize&);
+    WEBCORE_EXPORT static bool sizeNeedsClamping(FloatSize);
     static OptionalFloatSize sizeNeedsClamping(FloatSize, FloatSize scale);
-    NODELETE static FloatSize clampedSize(const FloatSize&);
+    NODELETE WEBCORE_EXPORT static FloatSize clampedSize(FloatSize);
     NODELETE static FloatSizePair clampedSize(FloatSize, FloatSize scale);
-    NODELETE static FloatRect clampedRect(const FloatRect&);
+    NODELETE WEBCORE_EXPORT static FloatRect clampedRect(FloatRect);
 
     WEBCORE_EXPORT RefPtr<ImageBuffer> clone() const;
 
@@ -164,6 +184,10 @@ public:
     WEBCORE_EXPORT IntSize backendSize() const;
 
     WEBCORE_EXPORT virtual std::optional<RenderingMode> getEffectiveRenderingModeForTesting() const;
+    // Public for Swift's calls, which hold it through checked-pointer counters: the release of a replaced backend's
+    // reference traps, so Swift ends it before ensureBackendHandle(). Not LIFETIME_BOUND, which Swift cannot express
+    // on a class and would make every Swift call unsafe (rdar://193769594).
+    ImageBufferBackend* backend() const { return m_backend.get(); }
     bool hasBackend() const { return !!backend(); }
 
     WEBCORE_EXPORT void transferToNewContext(ImageBufferCreationContext);
@@ -222,7 +246,7 @@ public:
     SWIFT_UNSAFE WEBCORE_EXPORT static std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer(RefPtr<ImageBuffer>);
 
     WEBCORE_EXPORT virtual void convertToLuminanceMask();
-    WEBCORE_EXPORT virtual void transformToColorSpace(const ColorSpace& newColorSpace);
+    WEBCORE_EXPORT virtual void transformToColorSpace(ColorSpace newColorSpace);
 
     WEBCORE_EXPORT virtual RefPtr<PixelBuffer> getPixelBuffer(const PixelBufferFormat& outputFormat, const IntRect& srcRect, const ImageBufferAllocator& = ImageBufferAllocator::defaultAllocator()) const;
     WEBCORE_EXPORT virtual void putPixelBuffer(const PixelBufferSourceView&, const IntRect& srcRect, const IntPoint& destPoint = { }, AlphaPremultiplication destFormat = AlphaPremultiplication::Premultiplied);
@@ -232,6 +256,7 @@ public:
     WEBCORE_EXPORT virtual bool hasGraphicsContext() const;
     WEBCORE_EXPORT bool setVolatile();
     WEBCORE_EXPORT SetNonVolatileResult setNonVolatile();
+    bool takeForcedPurgeForTesting() { return std::exchange(m_hasForcedPurgeForTesting, false); } // For setNonVolatile().
     WEBCORE_EXPORT VolatilityState volatilityState() const;
     WEBCORE_EXPORT void setVolatilityState(VolatilityState);
     SWIFT_UNSAFE WEBCORE_EXPORT void setVolatileAndPurgeForTesting();
@@ -249,12 +274,17 @@ protected:
     SWIFT_UNSAFE WEBCORE_EXPORT virtual std::unique_ptr<SerializedImageBuffer> sinkIntoSerializedImageBuffer();
 
     SWIFT_UNSAFE WEBCORE_EXPORT void setBackend(std::unique_ptr<ImageBufferBackend>&&);
-    ImageBufferBackend* backend() const LIFETIME_BOUND { return m_backend.get(); }
 
-    Parameters m_parameters;
+    // Unavailable in Swift, which would write them through the file id: the parameters size the backend's memory. Swift
+    // records a new color space through setParametersColorSpace().
+    SWIFT_UNAVAILABLE_IN_SWIFT Parameters m_parameters;
     SWIFT_UNSAFE std::unique_ptr<ImageBufferBackend> m_backend;
-    RenderingResourceIdentifier m_renderingResourceIdentifier;
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderingResourceIdentifier m_renderingResourceIdentifier;
     bool m_hasForcedPurgeForTesting { false };
+
+private:
+    // For transformToColorSpace() in ImageBuffer.swift.
+    void setParametersColorSpace(const ColorSpace& colorSpace) { m_parameters.colorSpace = colorSpace; }
 };
 
 class SWIFT_PRIVATE_FILEID("WebCore/SerializedImageBuffer.swift") SerializedImageBuffer : public CanMakeThreadSafeCheckedPtr<SerializedImageBuffer> {
@@ -274,17 +304,42 @@ public:
     // Returns nullopt if this kind of buffer cannot cross a process boundary. The buffer is spent
     // either way.
     WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle(SerializedImageBufferUniquePtrArgument);
-    // What sinkIntoTransferHandle() passes the pointee to, so that Swift can implement it.
-    WEBCORE_EXPORT static std::optional<ImageBufferTransferHandle> sinkSerializedIntoTransferHandle(SerializedImageBuffer&);
+    // What sinkIntoTransferHandle() calls, implemented in Swift: a std::optional result of that size does not come back.
+    WEBCORE_EXPORT static ImageBufferTransferHandleOrNone sinkIntoTransferHandleOrNone(SerializedImageBufferUniquePtrArgument);
+    // What sinkIntoTransferHandleOrNone() passes the pointee to, so that Swift can implement it.
+    WEBCORE_EXPORT static ImageBufferTransferHandleOrNone sinkSerializedIntoTransferHandle(SerializedImageBuffer&);
 
     virtual bool isRemoteSerializedImageBufferProxy() const { return false; }
 
 protected:
     virtual RefPtr<ImageBuffer> sinkIntoImageBuffer() = 0;
-    virtual std::optional<ImageBufferTransferHandle> sinkIntoTransferHandle() { return std::nullopt; }
+    virtual ImageBufferTransferHandleOrNone sinkIntoTransferHandle() { return ImageBufferTransferHandleOrNone::none(); }
 } SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
-using OptionalImageBufferTransferHandle = std::optional<ImageBufferTransferHandle>;
+using RefPtrImageBuffer = RefPtr<ImageBuffer>;
+
+#if !USE(SKIA)
+// The default serialization of an ImageBuffer just assumes that we can pass it as-is, as long as this is the only reference.
+class SWIFT_PRIVATE_FILEID("WebCore/SerializedImageBuffer.swift") DefaultSerializedImageBuffer : public SerializedImageBuffer {
+    WTF_MAKE_TZONE_ALLOCATED(DefaultSerializedImageBuffer);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DefaultSerializedImageBuffer);
+public:
+    DefaultSerializedImageBuffer(ImageBuffer* image)
+        : m_buffer(image)
+    {
+    }
+
+    // Out of line, so that the vtable has a C++ translation unit: the two functions below are Swift's.
+    ~DefaultSerializedImageBuffer() override;
+    RefPtrImageBuffer sinkIntoImageBuffer() final;
+    size_t memoryCost() const final;
+    std::unique_ptr<SerializedImageBuffer> clone() const final;
+    RefPtrImageBuffer buffer() const { return m_buffer; }
+
+private:
+    const RefPtr<ImageBuffer> m_buffer;
+};
+#endif
 
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, const ImageBuffer&);
 

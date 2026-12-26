@@ -27,7 +27,6 @@
 #include "FEBlend.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -42,37 +41,10 @@ FEBlend::FEBlend(BlendMode mode, ColorSpace colorSpace)
 {
 }
 
-bool FEBlend::operator==(const FEBlend& other) const
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEBlend::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
-}
-
-bool FEBlend::setBlendMode(BlendMode mode)
-{
-    if (m_parameters.mode == mode)
-        return false;
-    m_parameters.mode = mode;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FEBlend::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-TextStream& FEBlend::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feBlend"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " mode=\"" << (m_parameters.mode == BlendMode::Normal ? "normal"_s : compositeOperatorName(CompositeOperator::SourceOver, m_parameters.mode));
-
-    ts << "\"]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

@@ -86,17 +86,18 @@ public:
     void putPixelBuffer(const WebCore::PixelBufferSourceView&, const WebCore::IntRect& srcRect, const WebCore::IntPoint& destPoint, WebCore::AlphaPremultiplication destFormat) final;
 
 private:
-    void adoptGraphicsContext(std::unique_ptr<WebCore::GraphicsContext>&&);
+    // Unsafe in Swift, as is m_context: replacing the context frees the one that context() returned by reference.
+    SWIFT_UNSAFE void adoptGraphicsContext(std::unique_ptr<WebCore::GraphicsContext>&&);
 
     unsigned bytesPerRow() const final;
     String debugDescription() const final;
 
     ImageBufferBackendSharing* toBackendSharing() final { return this; }
-    void releaseGraphicsContext() final;
+    SWIFT_UNSAFE void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final { return !!m_context; }
 
     SWIFT_UNSAFE const Ref<WebCore::ShareableBitmap> m_bitmap;
-    std::unique_ptr<WebCore::GraphicsContext> m_context;
+    SWIFT_UNSAFE std::unique_ptr<WebCore::GraphicsContext> m_context;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit

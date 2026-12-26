@@ -44,7 +44,6 @@ func feOffsetImageRect(
 }
 
 // FEOffset::calculateOutsets(), the negation of a negative offset wrapping on overflow.
-@_expose(Cxx)
 func feOffsetOutsets(_ offset: WebCore.FloatSize) -> WebCore.FilterOutsets {
     let adjustedOffset = WebCore.expandedIntSize(offset)
     let width = adjustedOffset.width()
@@ -75,7 +74,7 @@ func feOffsetApplySoftware(
     inputImageRect.move(context.scaledByFilterScale(offset))
 
     let drawing = WebCore.ImageBufferDrawing(resultImage)
-    drawing.context().drawImageBuffer(inputImage, inputImageRect, .SourceOver)
+    drawing.context().drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     return true
 }
 

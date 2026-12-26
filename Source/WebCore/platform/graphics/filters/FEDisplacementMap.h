@@ -28,19 +28,20 @@
 
 namespace WebCore {
 
-class FEDisplacementMap final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEDisplacementMap.swift") FEDisplacementMap final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEDisplacementMap);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEDisplacementMap);
 public:
     WEBCORE_EXPORT static Ref<FEDisplacementMap> create(ChannelSelectorType xChannelSelector, ChannelSelectorType yChannelSelector, float scale, ColorSpace = ColorSpace::SRGB(), bool in2IsTainted = false);
 
-    bool operator==(const FEDisplacementMap&) const;
+    bool operator==(const FEDisplacementMap& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEDisplacementMap&) const;
 
     ChannelSelectorType xChannelSelector() const { return m_parameters.xChannelSelector; }
-    NODELETE bool setXChannelSelector(const ChannelSelectorType);
+    NODELETE bool setXChannelSelector(ChannelSelectorType);
 
     ChannelSelectorType yChannelSelector() const { return m_parameters.yChannelSelector; }
-    NODELETE bool setYChannelSelector(const ChannelSelectorType);
+    NODELETE bool setYChannelSelector(ChannelSelectorType);
 
     float scale() const { return m_parameters.scale; }
     NODELETE bool setScale(float);
@@ -49,7 +50,7 @@ public:
     bool in2IsTainted() const { return m_parameters.in2IsTainted; }
     void setIn2IsTainted(bool tainted) { m_parameters.in2IsTainted = tainted; }
 
-    static IntOutsets calculateOutsets(const FloatSize& maxDisplacement);
+    static IntOutsets calculateOutsets(FloatSize maxDisplacement);
 
     const FEDisplacementMapParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -60,9 +61,9 @@ private:
 
     unsigned numberOfEffectInputs() const override { return 2; }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     FEDisplacementMapParameters m_parameters;
 };

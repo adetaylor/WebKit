@@ -42,68 +42,6 @@ FETurbulence::FETurbulence(TurbulenceType type, float baseFrequencyX, float base
 {
 }
 
-bool FETurbulence::operator==(const FETurbulence& other) const
-{
-    return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
-}
-
-bool FETurbulence::setType(TurbulenceType type)
-{
-    if (m_parameters.type == type)
-        return false;
-    m_parameters.type = type;
-    return true;
-}
-
-bool FETurbulence::setBaseFrequencyY(float baseFrequencyY)
-{
-    if (m_parameters.baseFrequencyY == baseFrequencyY)
-        return false;
-    m_parameters.baseFrequencyY = baseFrequencyY;
-    return true;
-}
-
-bool FETurbulence::setBaseFrequencyX(float baseFrequencyX)
-{
-    if (m_parameters.baseFrequencyX == baseFrequencyX)
-        return false;
-    m_parameters.baseFrequencyX = baseFrequencyX;
-    return true;
-}
-
-bool FETurbulence::setSeed(float seed)
-{
-    if (m_parameters.seed == seed)
-        return false;
-    m_parameters.seed = seed;
-    return true;
-}
-
-bool FETurbulence::setNumOctaves(int numOctaves)
-{
-    if (m_parameters.numOctaves == numOctaves)
-        return false;
-    m_parameters.numOctaves = numOctaves;
-    return true;
-}
-
-bool FETurbulence::setStitchTiles(bool stitch)
-{
-    if (m_parameters.stitchTiles == stitch)
-        return false;
-    m_parameters.stitchTiles = stitch;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FETurbulence::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 static TextStream& operator<<(TextStream& ts, TurbulenceType type)
 {
     switch (type) {

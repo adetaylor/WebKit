@@ -50,6 +50,7 @@ import WebCore_Private.Core.ImageBufferAllocator
 import WebCore_Private.Core.IntPoint
 import WebCore_Private.Core.IntRect
 import WebCore_Private.Core.IntSize
+import WebCore_Private.Core.NativeImage
 import WebCore_Private.Core.Path
 import WebCore_Private.Core.PathSegmentData
 import WebCore_Private.Core.PixelBuffer
@@ -174,10 +175,12 @@ private func shadowBlurDrawShadowBuffer(
         // but we may not have cleared it all, so clip to the filled part first.
         graphicsContext.clip(WebCore.FloatRect(layerOrigin, layerSize))
     }
-    guard graphicsContext.clipToImageBuffer(layerImage, WebCore.FloatRect(layerOrigin, bufferSize)) else {
+    // The image buffer is not drawn to after this.
+    guard let nativeImage = layerImage.createNativeImageReference().get() else {
         graphicsContext.restore()
         return
     }
+    graphicsContext.clipToNativeImage(nativeImage, WebCore.FloatRect(layerOrigin, bufferSize))
     graphicsContext.setFillColor(color)
 
     graphicsContext.clearDropShadow()
@@ -197,7 +200,7 @@ private func shadowBlurDrawImage(
     // because ImageBuffer::draw() knows that it doesn't have to copy the image bits.
     graphicsContext.save()
     graphicsContext.clearDropShadow()
-    graphicsContext.drawImageBuffer(image, destRect, srcRect, .SourceOver, .Normal)
+    graphicsContext.drawImageBuffer(image, destRect, srcRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver, .Normal))
     graphicsContext.restore()
 }
 

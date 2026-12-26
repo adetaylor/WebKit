@@ -86,7 +86,6 @@ func feDropShadowImageRect(
 }
 
 // FEDropShadow::calculateOutsets().
-@_expose(Cxx)
 func feDropShadowOutsets(_ offset: WebCore.FloatSize, _ stdDeviation: WebCore.FloatSize) -> WebCore.FilterOutsets {
     let outsetSize = feGaussianBlurOutsetSize(stdDeviation)
     let width = Float(outsetSize.width())
@@ -131,7 +130,7 @@ func feDropShadowApplySoftware(
     let drawing = WebCore.ImageBufferDrawing(resultImage)
     let resultContext = drawing.context()
     resultContext.setAlpha(parameters.shadowOpacity)
-    resultContext.drawImageBuffer(inputImage, inputImageRectWithOffset, .SourceOver)
+    resultContext.drawImageBuffer(inputImage, inputImageRectWithOffset, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     resultContext.setAlpha(1)
 
     if !feDropShadowBlur(resultImage, blurRadius, absoluteOffset, parameters.shadowColor, result.colorSpace) {
@@ -142,7 +141,7 @@ func feDropShadowApplySoftware(
     resultContext.setCompositeOperation(.SourceIn, .Normal)
     resultContext.fillRect(shadowRect, parameters.shadowColor)
     resultContext.setCompositeOperation(.DestinationOver, .Normal)
-    resultContext.drawImageBuffer(inputImage, inputImageRect, .SourceOver)
+    resultContext.drawImageBuffer(inputImage, inputImageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     return true
 }
 

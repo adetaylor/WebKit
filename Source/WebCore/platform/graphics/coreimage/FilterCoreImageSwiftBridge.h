@@ -29,6 +29,7 @@
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/IntRect.h>
 #include <wtf/Platform.h>
+#include <wtf/SystemTracing.h> // FilterEngine.swift calls tracePoint() around a Core Image render.
 
 #if USE(CORE_IMAGE)
 
@@ -63,10 +64,6 @@ CF_RETURNS_NOT_RETAINED inline IOSurfaceRef ioSurface(ImageBuffer& imageBuffer)
     auto* surface = imageBuffer.surface();
     return surface ? surface->surface() : nullptr;
 }
-
-// The trace points around the rendering of a filter's result (CoreImageRenderStart and CoreImageRenderEnd).
-void beginFilterResultRender();
-void endFilterResultRender();
 
 } // namespace WebCore::FilterCoreImageSwiftBridge
 

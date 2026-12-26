@@ -31,6 +31,7 @@
 #include "FloatRoundedRect.h"
 #include "FreeformGradientRendererCPU.h"
 #include "Gradient.h"
+#include "GraphicsContextSwiftBridge.h"
 #include "ImageBuffer.h"
 #include "ImageOrientation.h"
 #include "IntRect.h"
@@ -40,6 +41,7 @@
 #include "SystemImage.h"
 #include "TextRun.h"
 #include "VideoFrame.h"
+#include "WebCore-Swift.h"
 #include <unicode/ubidi.h>
 #include <wtf/MathExtras.h>
 #include <wtf/Scope.h>
@@ -145,11 +147,7 @@ void GraphicsContext::unwindStateStack()
 
 FloatSize GraphicsContext::platformShadowOffset(const FloatSize& shadowOffset) const
 {
-#if USE(CG)
-    if (shadowsIgnoreTransforms())
-        return { shadowOffset.width(), -shadowOffset.height() };
-#endif
-    return shadowOffset;
+    return shadowOffsetForPlatform(shadowsIgnoreTransforms(), shadowOffset);
 }
 
 void GraphicsContext::mergeLastChanges(const GraphicsContextState& state)
@@ -168,19 +166,7 @@ void GraphicsContext::mergeAllChanges(const GraphicsContextState& state)
 
 void GraphicsContext::drawRaisedEllipse(const FloatRect& rect, const Color& ellipseColor, const Color& shadowColor)
 {
-    save();
-
-    setStrokeColor(shadowColor);
-    setFillColor(shadowColor);
-
-    drawEllipse(FloatRect(rect.x(), rect.y() + 1, rect.width(), rect.height()));
-
-    setStrokeColor(ellipseColor);
-    setFillColor(ellipseColor);
-
-    drawEllipse(rect);
-
-    restore();
+    drawRaisedEllipseWithColors(GraphicsContextView { *this }, rect, ellipseColor, shadowColor);
 }
 
 void GraphicsContext::beginTransparencyLayer(float)
@@ -273,45 +259,16 @@ void GraphicsContext::drawBidiText(const FontCascade& font, const TextRun& run, 
     }
 }
 
-static IntSize scaledImageBufferSize(const FloatSize& size, const FloatSize& scale)
+IntSize GraphicsContext::compatibleImageBufferSize(const FloatSize& size) const
 {
     // Enlarge the buffer size if the context's transform is scaling it so we need a higher
     // resolution than one pixel per unit.
-    return expandedIntSize(size * scale);
-}
-
-static IntRect scaledImageBufferRect(const FloatRect& rect, const FloatSize& scale)
-{
-    auto scaledRect = rect;
-    scaledRect.scale(scale);
-    return enclosingIntRect(scaledRect);
-}
-
-static FloatSize clampingScaleForImageBufferSize(const FloatSize& size)
-{
-    FloatSize clampingScale(1, 1);
-    clampingScale = ImageBuffer::sizeNeedsClamping(size, clampingScale).value_or(clampingScale);
-    return clampingScale;
-}
-
-IntSize GraphicsContext::compatibleImageBufferSize(const FloatSize& size) const
-{
-    return scaledImageBufferSize(size, scaleFactor());
+    return expandedIntSize(size * scaleFactor());
 }
 
 RenderingMode GraphicsContext::renderingModeForCompatibleBuffer() const
 {
-    switch (renderingMode()) {
-    case RenderingMode::Accelerated:
-    case RenderingMode::Unaccelerated:
-        return renderingMode();
-    case RenderingMode::PDFDocument:
-    case RenderingMode::DisplayList:
-        // Compatible buffers are drawn into and then read back, masked or filtered, which needs pixels.
-        return RenderingMode::Unaccelerated;
-    }
-
-    return RenderingMode::Unaccelerated;
+    return compatibleBufferRenderingMode(renderingMode());
 }
 
 RefPtr<ImageBuffer> GraphicsContext::createImageBuffer(const FloatSize& size, float resolutionScale, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod>, ImageBufferFormat pixelFormat) const
@@ -324,47 +281,27 @@ RefPtr<ImageBuffer> GraphicsContext::createImageBuffer(const FloatSize& size, co
     return createImageBuffer(size, 1, colorSpace, std::nullopt, std::nullopt, { pixelFormat });
 }
 
-RefPtr<ImageBuffer> GraphicsContext::createScaledImageBuffer(const FloatSize& size, const FloatSize& scale, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod> renderingMethod) const
+static RefPtr<ImageBuffer> createImageBufferForLayout(const GraphicsContext& context, const ScaledImageBufferLayout& layout, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod> renderingMethod)
 {
-    auto expandedScaledSize = scaledImageBufferSize(size, scale);
-    if (expandedScaledSize.isEmpty())
+    if (layout.isEmpty)
         return nullptr;
 
-    auto clampingScale = clampingScaleForImageBufferSize(expandedScaledSize);
-
-    auto imageBuffer = createImageBuffer(expandedScaledSize * clampingScale, 1, colorSpace, renderingMode, renderingMethod);
+    auto imageBuffer = context.createImageBuffer(layout.bufferSize, 1, colorSpace, renderingMode, renderingMethod);
     if (!imageBuffer)
         return nullptr;
 
-    imageBuffer->context().scale(clampingScale);
-
-    // 'expandedScaledSize' is mapped to 'size'. So use 'expandedScaledSize / size'
-    // not 'scale' because they are not necessarily equal.
-    imageBuffer->context().scale(expandedScaledSize / size);
+    applyScaledImageBufferLayout(*imageBuffer, layout);
     return imageBuffer;
+}
+
+RefPtr<ImageBuffer> GraphicsContext::createScaledImageBuffer(const FloatSize& size, const FloatSize& scale, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod> renderingMethod) const
+{
+    return createImageBufferForLayout(*this, scaledImageBufferLayout(size, scale), colorSpace, renderingMode, renderingMethod);
 }
 
 RefPtr<ImageBuffer> GraphicsContext::createScaledImageBuffer(const FloatRect& rect, const FloatSize& scale, const ColorSpace& colorSpace, std::optional<RenderingMode> renderingMode, std::optional<RenderingMethod> renderingMethod) const
 {
-    auto expandedScaledRect = scaledImageBufferRect(rect, scale);
-    if (expandedScaledRect.isEmpty())
-        return nullptr;
-
-    auto clampingScale = clampingScaleForImageBufferSize(expandedScaledRect.size());
-
-    auto imageBuffer = createImageBuffer(expandedScaledRect.size() * clampingScale, 1, colorSpace, renderingMode, renderingMethod);
-    if (!imageBuffer)
-        return nullptr;
-
-    imageBuffer->context().scale(clampingScale);
-    
-    // 'rect' is mapped to a rectangle inside expandedScaledRect.
-    imageBuffer->context().translate(-expandedScaledRect.location());
-    
-    // The size of this rectangle is not necessarily equal to expandedScaledRect.size().
-    // So use 'scale' not 'expandedScaledRect.size() / rect.size()'.
-    imageBuffer->context().scale(scale);
-    return imageBuffer;
+    return createImageBufferForLayout(*this, scaledImageBufferLayout(rect, scale), colorSpace, renderingMode, renderingMethod);
 }
 
 RefPtr<ImageBuffer> GraphicsContext::createAlignedImageBuffer(const FloatSize& size, const ColorSpace& colorSpace, std::optional<RenderingMethod> renderingMethod) const
@@ -379,12 +316,12 @@ RefPtr<ImageBuffer> GraphicsContext::createAlignedImageBuffer(const FloatRect& r
 
 void GraphicsContext::drawNativeImage(const NativeImage& image, FloatPoint destination, RasterDrawingOptions options)
 {
-    drawNativeImage(image, FloatRect(destination, image.size()), FloatRect({ }, image.size()), options);
+    drawNativeImageAtPoint(GraphicsContextView { *this }, image, destination, options);
 }
 
 void GraphicsContext::drawNativeImage(const NativeImage& image, const FloatRect& destination, RasterDrawingOptions options)
 {
-    drawNativeImage(image, destination, FloatRect({ }, image.size()), options);
+    drawNativeImageInRect(GraphicsContextView { *this }, image, destination, options);
 }
 
 void GraphicsContext::drawSystemImage(SystemImage& systemImage, const FloatRect& destinationRect)
@@ -394,29 +331,26 @@ void GraphicsContext::drawSystemImage(SystemImage& systemImage, const FloatRect&
 
 RefPtr<NativeImage> GraphicsContext::nativeImageForDrawing(ImageBuffer& imageBuffer)
 {
-    if (m_isDeferred == IsDeferred::Yes || &imageBuffer.context() == this)
-        return imageBuffer.copyNativeImage();
-    return imageBuffer.createNativeImageReference();
+    return nativeImageOfImageBuffer(imageBuffer, m_isDeferred == IsDeferred::Yes || &imageBuffer.context() == this);
 }
 
 void GraphicsContext::drawImageBuffer(ImageBuffer& image, const FloatPoint& destination, RasterDrawingOptions imageDrawingOptions)
 {
-    drawImageBuffer(image, FloatRect(destination, image.logicalSize()), FloatRect({ }, image.logicalSize()), imageDrawingOptions);
+    drawImageBufferAtPoint(GraphicsContextView { *this }, image, destination, imageDrawingOptions);
 }
 
 void GraphicsContext::drawImageBuffer(ImageBuffer& image, const FloatRect& destination, RasterDrawingOptions imageDrawingOptions)
 {
-    drawImageBuffer(image, destination, FloatRect({ }, image.logicalSize()), imageDrawingOptions);
+    drawImageBufferInRect(GraphicsContextView { *this }, image, destination, imageDrawingOptions);
 }
 
 void GraphicsContext::drawImageBuffer(ImageBuffer& image, const FloatRect& destination, const FloatRect& source, RasterDrawingOptions options)
 {
-    FloatRect sourceScaled = source;
-    sourceScaled.scale(image.resolutionScale());
-    if (auto nativeImage = nativeImageForDrawing(image))
-        drawNativeImage(*nativeImage, destination, sourceScaled, options);
+    drawImageBufferWithSource(GraphicsContextView { *this }, image, destination, source, options, m_isDeferred == IsDeferred::Yes || &image.context() == this);
 }
 
+// These stay C++: they sink the image buffer into a native image, which Swift cannot do safely, since it could keep using
+// the buffer (ImageBuffer::sinkIntoNativeImage() is SWIFT_UNSAFE).
 void GraphicsContext::drawConsumingImageBuffer(RefPtr<ImageBuffer> image, const FloatPoint& destination, RasterDrawingOptions imageDrawingOptions)
 {
     if (!image)
@@ -457,18 +391,12 @@ void GraphicsContext::drawFilteredImageBuffer(ImageBuffer* sourceImage, const Fl
 
 void GraphicsContext::drawPattern(const SourceImage& image, const FloatRect& destRect, const FloatRect& tileRect, const AffineTransform& patternTransform, const FloatPoint& phase, const FloatSize& spacing, RasterDrawingOptions options)
 {
-    if (RefPtr nativeImage = image.nativeImageIfExists())
-        drawPattern(*nativeImage, destRect, tileRect, patternTransform, phase, spacing, options);
-    else if (RefPtr imageBuffer = image.imageBufferIfExists())
-        drawPattern(*imageBuffer, destRect, tileRect, patternTransform, phase, spacing, options);
+    drawPatternOfSourceImage(GraphicsContextView { *this }, image, destRect, tileRect, patternTransform, phase, spacing, options);
 }
 
 void GraphicsContext::drawPattern(ImageBuffer& image, const FloatRect& destRect, const FloatRect& source, const AffineTransform& patternTransform, const FloatPoint& phase, const FloatSize& spacing, RasterDrawingOptions options)
 {
-    FloatRect scaledSource = source;
-    scaledSource.scale(image.resolutionScale());
-    if (auto nativeImage = nativeImageForDrawing(image))
-        drawPattern(*nativeImage, destRect, scaledSource, patternTransform, phase, spacing, options);
+    drawPatternOfImageBuffer(GraphicsContextView { *this }, image, destRect, source, patternTransform, phase, spacing, options, m_isDeferred == IsDeferred::Yes || &image.context() == this);
 }
 
 void GraphicsContext::drawControlPart(ControlPart& part, const FloatRoundedRect& borderRect, float deviceScaleFactor, const ControlStyle& style)
@@ -489,44 +417,23 @@ void GraphicsContext::drawMeshGradient(MeshGradient& gradient, const FloatRect& 
 #if ENABLE(VIDEO)
 void GraphicsContext::drawVideoFrame(const VideoFrame& frame, const FloatRect& destination, ShouldDiscardAlpha shouldDiscardAlpha, RasterDrawingOptions options)
 {
-    RefPtr image = frame.copyNativeImage();
-    if (!image)
-        return;
-    IntSize size = image->size();
-    if (options.orientation().usesWidthAsHeight())
-        size = size.transposedSize();
-    // Copy is equivalent to SourceOver when the frame's alpha is not used, and cheaper.
-    auto compositeOperator = options.compositeOperator();
-    if (compositeOperator == CompositeOperator::SourceOver && (shouldDiscardAlpha == ShouldDiscardAlpha::Yes || !image->hasAlpha()))
-        compositeOperator = CompositeOperator::Copy;
-    drawNativeImage(*image, destination, { { }, size }, { options, compositeOperator });
+    drawVideoFrameOfView(GraphicsContextView { *this }, frame, destination, shouldDiscardAlpha == ShouldDiscardAlpha::Yes, options);
 }
 #endif
 
 void GraphicsContext::clipRoundedRect(const FloatRoundedRect& rect)
 {
-    Path path;
-    path.addRoundedRect(rect);
-    clipPath(path);
+    clipRoundedRectOfView(GraphicsContextView { *this }, rect);
 }
 
 void GraphicsContext::clipTransformedPath(const AffineTransform& pathTransform, const Path& path, WindRule windRule)
 {
-    auto transformedPath = path;
-    transformedPath.transform(pathTransform);
-    clipPath(transformedPath, windRule);
+    clipTransformedPathOfView(GraphicsContextView { *this }, pathTransform, path, windRule);
 }
 
 void GraphicsContext::clipOutRoundedRect(const FloatRoundedRect& rect)
 {
-    if (!rect.hasNonZeroRadii()) {
-        clipOut(rect.rect());
-        return;
-    }
-
-    Path path;
-    path.addRoundedRect(rect);
-    clipOut(path);
+    clipOutRoundedRectOfView(GraphicsContextView { *this }, rect);
 }
 
 IntRect GraphicsContext::clipBounds() const
@@ -542,43 +449,17 @@ void GraphicsContext::fillRect(const FloatRect& rect, const Gradient& gradient)
 
 void GraphicsContext::fillRect(const FloatRect& rect, const Color& color, CompositeOperator op, BlendMode blendMode)
 {
-    auto previousCompositeMode = compositeMode();
-    setCompositeOperation(op, blendMode);
-    fillRect(rect, color);
-    setCompositeMode(previousCompositeMode);
+    fillRectWithCompositeOperation(GraphicsContextView { *this }, rect, color, op, blendMode);
 }
 
 void GraphicsContext::fillRoundedRect(const FloatRoundedRect& rect, const Color& color, BlendMode blendMode)
 {
-    if (rect.hasNonZeroRadii()) {
-        auto previousCompositeMode = compositeMode();
-        setCompositeOperation(compositeOperation(), blendMode);
-        fillRoundedRectImpl(rect, color);
-        setCompositeMode(previousCompositeMode);
-    } else
-        fillRect(rect.rect(), color, compositeOperation(), blendMode);
+    fillRoundedRectWithBlendMode(GraphicsContextView { *this }, rect, color, blendMode);
 }
 
 void GraphicsContext::fillRectWithRoundedHole(const FloatRect& rect, const FloatRoundedRect& roundedHoleRect, const Color& color)
 {
-    Path path;
-    path.addRect(rect);
-
-    if (!roundedHoleRect.radii().isZero())
-        path.addRoundedRect(roundedHoleRect);
-    else
-        path.addRect(roundedHoleRect.rect());
-
-    WindRule oldFillRule = fillRule();
-    Color oldFillColor = fillColor();
-    
-    setFillRule(WindRule::EvenOdd);
-    setFillColor(color);
-
-    fillPath(path);
-    
-    setFillRule(oldFillRule);
-    setFillColor(oldFillColor);
+    fillRectWithRoundedHoleOfView(GraphicsContextView { *this }, rect, roundedHoleRect, color);
 }
 
 FloatSize GraphicsContext::scaleFactor() const
@@ -591,9 +472,7 @@ FloatSize GraphicsContext::scaleFactorForDrawing(const FloatRect& destRect, cons
 {
     if (srcRect.isEmpty())
         return scaleFactor();
-    AffineTransform transform = getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
-    auto transformedDestRect = transform.mapRect(destRect);
-    return transformedDestRect.size() / srcRect.size();
+    return scaleFactorForDrawingWithCTM(getCTM(GraphicsContext::DefinitelyIncludeDeviceScale), destRect, srcRect);
 }
 
 void GraphicsContext::drawPath(const Path& path)
@@ -615,16 +494,12 @@ void GraphicsContext::strokeLine(const PathDataLine& line)
 
 void GraphicsContext::fillEllipseAsPath(const FloatRect& ellipse)
 {
-    Path path;
-    path.addEllipseInRect(ellipse);
-    fillPath(path);
+    fillEllipseWithPath(GraphicsContextView { *this }, ellipse);
 }
 
 void GraphicsContext::strokeEllipseAsPath(const FloatRect& ellipse)
 {
-    Path path;
-    path.addEllipseInRect(ellipse);
-    strokePath(path);
+    strokeEllipseWithPath(GraphicsContextView { *this }, ellipse);
 }
 
 void GraphicsContext::drawLineForText(const FloatRect& rect, bool isPrinting, bool doubleUnderlines, StrokeStyle style)
@@ -654,37 +529,6 @@ FloatRect GraphicsContext::computeUnderlineBoundsForText(const FloatRect& rect, 
     return computeLineBoundsAndAntialiasingModeForText(rect, printing, dummyColor);
 }
 
-// computeLineBoundsAndAntialiasingModeForText() and computeRectsAndStrokeColorForLinesForText() of a context's CTM and
-// stroke color.
-static FloatRect lineBoundsAndAntialiasingModeForText(NOESCAPE const Invocable<AffineTransform()> auto& ctm, const FloatRect& rect, bool printing, Color& color)
-{
-    FloatPoint origin = rect.location();
-    float thickness = std::max(rect.height(), 0.5f);
-    if (printing)
-        return FloatRect(origin, FloatSize(rect.width(), thickness));
-
-    AffineTransform transform = ctm();
-    // Just compute scale in x dimension, assuming x and y scales are equal.
-    float scale = transform.b() ? std::hypot(transform.a(), transform.b()) : transform.a();
-    if (scale < 1.0) {
-        // This code always draws a line that is at least one-pixel line high,
-        // which tends to visually overwhelm text at small scales. To counter this
-        // effect, an alpha is applied to the underline color when text is at small scales.
-        static const float minimumUnderlineAlpha = 0.4f;
-        float shade = scale > minimumUnderlineAlpha ? scale : minimumUnderlineAlpha;
-        color = color.colorWithAlphaMultipliedBy(shade);
-    }
-
-    FloatPoint devicePoint = transform.mapPoint(rect.location());
-    // Visual overflow might occur here due to integral roundf/floorf/ceilf. visualOverflowForDecorations adjusts the overflow value for underline decoration.
-    if (auto inverse = transform.inverse()) {
-        // Snap away from the decorated text (toward increasing local y).
-        auto snappedDeviceY = transform.d() < 0 ? floorf(devicePoint.y()) : ceilf(devicePoint.y());
-        origin = inverse.value().mapPoint(FloatPoint { roundf(devicePoint.x()), snappedDeviceY });
-    }
-    return { origin, FloatSize { rect.width(), thickness } };
-}
-
 float GraphicsContext::dashedLineCornerWidthForStrokeWidth(float strokeWidth) const
 {
     float thickness = strokeThickness();
@@ -699,146 +543,27 @@ float GraphicsContext::dashedLinePatternWidthForStrokeWidth(float strokeWidth) c
 
 float GraphicsContext::dashedLinePatternOffsetForPatternAndStrokeWidth(float patternWidth, float strokeWidth) const
 {
-    // Pattern starts with full fill and ends with the empty fill.
-    // 1. Let's start with the empty phase after the corner.
-    // 2. Check if we've got odd or even number of patterns and whether they fully cover the line.
-    // 3. In case of even number of patterns and/or remainder, move the pattern start position
-    // so that the pattern is balanced between the corners.
-    float patternOffset = patternWidth;
-    int numberOfSegments = std::floor(strokeWidth / patternWidth);
-    bool oddNumberOfSegments = numberOfSegments % 2;
-    float remainder = strokeWidth - (numberOfSegments * patternWidth);
-    if (oddNumberOfSegments && remainder)
-        patternOffset -= remainder / 2.0f;
-    else if (!oddNumberOfSegments) {
-        if (remainder)
-            patternOffset += patternOffset - (patternWidth + remainder) / 2.0f;
-        else
-            patternOffset += patternWidth / 2.0f;
-    }
-
-    return patternOffset;
+    return dashedLinePatternOffset(patternWidth, strokeWidth);
 }
 
 Vector<FloatPoint> GraphicsContext::centerLineAndCutOffCorners(bool isVerticalLine, float cornerWidth, FloatPoint point1, FloatPoint point2) const
 {
-    // Center line and cut off corners for pattern painting.
-    if (isVerticalLine) {
-        float centerOffset = (point2.x() - point1.x()) / 2.0f;
-        point1.move(centerOffset, cornerWidth);
-        point2.move(-centerOffset, -cornerWidth);
-    } else {
-        float centerOffset = (point2.y() - point1.y()) / 2.0f;
-        point1.move(cornerWidth, centerOffset);
-        point2.move(-cornerWidth, -centerOffset);
-    }
-
-    return { point1, point2 };
-}
-
-struct LinesForText {
-#if USE(CG)
-    Vector<CGRect, 4> rects;
-#else
-    Vector<FloatRect, 4> rects;
-#endif
-    Color strokeColor;
-};
-
-static LinesForText rectsAndStrokeColorForLinesForText(NOESCAPE const Invocable<AffineTransform()> auto& ctm, NOESCAPE const Invocable<Color()> auto& contextStrokeColor, const FloatPoint& point, float thickness, std::span<const FloatSegment> lineSegments, bool isPrinting, bool doubleLines, StrokeStyle strokeStyle)
-{
-#if USE(CG)
-    auto makeRect = [](float x, float y, float width, float height) -> CGRect {
-        return { { x, y }, { width, height } };
-    };
-#else
-    auto makeRect = [](float x, float y, float width, float height) -> FloatRect {
-        return { x, y, width, height };
-    };
-#endif
-
-    LinesForText result;
-    auto& rects = result.rects;
-    auto& strokeColor = result.strokeColor;
-    if (lineSegments.empty())
-        return result;
-    strokeColor = contextStrokeColor();
-    FloatRect bounds = lineBoundsAndAntialiasingModeForText(ctm, FloatRect { point, FloatSize { lineSegments.back().end, thickness } }, isPrinting, strokeColor);
-    if (bounds.isEmpty())
-        return result;
-
-    rects.reserveInitialCapacity((doubleLines ? 2 : 1) * lineSegments.size());
-
-    float dashWidth = 0;
-    switch (strokeStyle) {
-    case StrokeStyle::DottedStroke:
-        dashWidth = bounds.height();
-        break;
-    case StrokeStyle::DashedStroke:
-        dashWidth = 2 * bounds.height();
-        break;
-    case StrokeStyle::SolidStroke:
-    default:
-        break;
-    }
-
-    if (dashWidth) {
-        for (const auto& lineSegment : lineSegments) {
-            auto left = lineSegment.begin;
-            auto width = lineSegment.length();
-            auto doubleWidth = 2 * dashWidth;
-            auto quotient = truncateDoubleToInt32(left / doubleWidth);
-            auto startOffset = left - quotient * doubleWidth;
-            auto effectiveLeft = left + startOffset;
-            auto startParticle = truncateDoubleToInt32(std::floor(effectiveLeft / doubleWidth));
-            auto endParticle = truncateDoubleToInt32(std::ceil((left + width) / doubleWidth));
-
-            for (auto j = startParticle; j < endParticle; ++j) {
-                auto actualDashWidth = dashWidth;
-                auto dashStart = bounds.x() + j * doubleWidth;
-
-                if (j == startParticle && startOffset > 0 && startOffset < dashWidth) {
-                    actualDashWidth -= startOffset;
-                    dashStart += startOffset;
-                }
-
-                if (j == endParticle - 1) {
-                    auto remainingWidth = left + width - (j * doubleWidth);
-                    if (remainingWidth < dashWidth)
-                        actualDashWidth = remainingWidth;
-                }
-
-                rects.append(makeRect(dashStart, bounds.y(), actualDashWidth, bounds.height()));
-            }
-        }
-    } else {
-        for (const auto& lineSegment : lineSegments)
-            rects.append(makeRect(bounds.x() + lineSegment.begin, bounds.y(), lineSegment.length(), bounds.height()));
-    }
-    if (doubleLines) {
-        // The space between double underlines is equal to the height of the underline.
-        float y = bounds.y() + 2 * bounds.height();
-        for (const auto& lineSegment : lineSegments)
-            rects.append(makeRect(bounds.x() + lineSegment.begin, y, lineSegment.length(), bounds.height()));
-    }
-    return result;
+    return centerLineAndCutOffCornersOfLine(isVerticalLine, cornerWidth, point1, point2);
 }
 
 FloatRect GraphicsContext::computeLineBoundsAndAntialiasingModeForText(const FloatRect& rect, bool printing, Color& color)
 {
-    return lineBoundsAndAntialiasingModeForText([&] {
-        return getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
-    }, rect, printing, color);
+    auto result = WebCore::computeLineBoundsAndAntialiasingModeForText(printing ? AffineTransform { } : getCTM(GraphicsContext::DefinitelyIncludeDeviceScale), rect, printing, color);
+    color = result.color;
+    return result.bounds;
 }
 
-auto GraphicsContext::computeRectsAndStrokeColorForLinesForText(const FloatPoint& point, float thickness, std::span<const FloatSegment> lineSegments, bool isPrinting, bool doubleLines, StrokeStyle strokeStyle) -> RectsAndStrokeColor
+RectsAndStrokeColor GraphicsContext::computeRectsAndStrokeColorForLinesForText(const FloatPoint& point, float thickness, std::span<const FloatSegment> lineSegments, bool isPrinting, bool doubleLines, StrokeStyle strokeStyle)
 {
-    auto [rects, color] = rectsAndStrokeColorForLinesForText([&] {
-        return getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
-    }, [&] {
-        return strokeColor();
-    }, point, thickness, lineSegments, isPrinting, doubleLines, strokeStyle);
-    return { WTF::move(rects), WTF::move(color) };
+    // The color and the transform are read only where the lines need them: reading either changes the context's state.
+    Color color = lineSegments.empty() ? Color { } : strokeColor();
+    AffineTransform ctm = lineSegments.empty() || isPrinting ? AffineTransform { } : getCTM(GraphicsContext::DefinitelyIncludeDeviceScale);
+    return WebCore::computeRectsAndStrokeColorForLinesForText(ctm, color, point, thickness, lineSegments, isPrinting, doubleLines, strokeStyle);
 }
 
 } // namespace WebCore

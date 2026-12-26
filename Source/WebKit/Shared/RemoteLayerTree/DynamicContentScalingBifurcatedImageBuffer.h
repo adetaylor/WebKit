@@ -54,7 +54,7 @@ public:
 protected:
     std::optional<WebCore::DynamicContentScalingDisplayList> dynamicContentScalingDisplayList() final;
 
-    void releaseGraphicsContext() final;
+    SWIFT_UNSAFE void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final;
 
     mutable std::unique_ptr<WebCore::BifurcatedGraphicsContext> m_context;

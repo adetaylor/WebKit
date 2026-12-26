@@ -25,7 +25,6 @@
 #include "FEImage.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -48,27 +47,10 @@ bool FEImage::operator==(const FEImage& other) const
         && m_parameters == other.m_parameters;
 }
 
-OptionSet<FilterRenderingMode> FEImage::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEImage::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-TextStream& FEImage::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feImage"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    if (!m_parameters.sourceImageRect.isEmpty())
-        ts << " image-size=\""_s << m_parameters.sourceImageRect.width() << 'x' << m_parameters.sourceImageRect.height() << '"';
-
-    // FIXME: should this dump also object returned by FEImage::image() ?
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

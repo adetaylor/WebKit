@@ -33,6 +33,7 @@
 #include <WebCore/PlatformPath.h>
 #include <WebCore/WindRule.h>
 #include <wtf/DataRef.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Variant.h>
 
@@ -43,13 +44,14 @@ class LayoutRoundedRect;
 class PathArcLengthMapper;
 class PathTraversalState;
 
-class Path {
+// Not Sendable in Swift: its const members (contains, length, platformPath, ...) convert the storage in place.
+class SWIFT_NONSENDABLE Path {
     WTF_MAKE_TZONE_ALLOCATED(Path);
 public:
     Path() = default;
     Path(PathSegment&&);
     WEBCORE_EXPORT Path(Vector<PathSegment>&&);
-    explicit Path(const Vector<FloatPoint>& points);
+    WEBCORE_EXPORT explicit Path(const Vector<FloatPoint>& points);
     WEBCORE_EXPORT Path(Ref<PathImpl>&&);
 
     static Path createNonTransient(Vector<PathSegment>&&);
@@ -97,8 +99,8 @@ public:
     WEBCORE_EXPORT Vector<PathSegment> segments() const;
 
     WEBCORE_EXPORT float length() const;
-    bool isClosed() const;
-    bool hasSubpaths() const;
+    WEBCORE_EXPORT bool isClosed() const;
+    WEBCORE_EXPORT bool hasSubpaths() const;
     FloatPoint currentPoint() const;
     WEBCORE_EXPORT PathTraversalState traversalStateAtLength(float length) const;
     WEBCORE_EXPORT FloatPoint pointAtLength(float length) const;

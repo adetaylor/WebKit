@@ -407,7 +407,7 @@ final class RemoteCGRenderer {
         #if ENABLE_AX_CUSTOM_COLOR_MODE
         let invertContent = options.invertContent()
         if invertContent == .Yes || invertContent == .Forced {
-            CGRendererSetInvertColorMatrix(image.nativeImage, sourceRect, options, &facts)
+            facts = CGRendererInvertedImageFacts(image.nativeImage, sourceRect, options, facts)
         }
         #endif
         return facts
@@ -1312,23 +1312,27 @@ final class RemoteCGRenderer {
         guard let pixelBuffer = videoFrames.source()?.readBuffer(frame.bufferTag()) else {
             return
         }
-        var facts = CGRendererImageFacts()
-        facts.resolutionScale = 1
-        facts.found = true
-        var hasAlpha = false
-        let image = CGRendererCopyVideoFrameImage(
+        let nativeImageRef = CGRendererVideoFrameNativeImage(
             pixelBuffer,
             frame.time,
             frame.mirrored,
             frame.rotation,
             frame.colorSpace,
-            frame.shouldIgnoreAlpha,
-            &facts,
-            &hasAlpha
+            frame.shouldIgnoreAlpha
         )
-        guard let image else {
+        guard
+            let nativeImage = nativeImageRef.get(),
+            let image = WebCore.nativeImageCopyStoredPlatformImage(nativeImage)
+        else {
             return
         }
+        var facts = CGRendererImageFacts()
+        facts.resolutionScale = 1
+        facts.found = true
+        facts.width = Float(nativeImage.size().width())
+        facts.height = Float(nativeImage.size().height())
+        facts.headroom = nativeImage.headroom().headroom
+        let hasAlpha = nativeImage.hasAlpha()
         var imageOptions = CGRendererImageOptionsFor(options)
         let usesWidthAsHeight = (5...8).contains(imageOptions.orientation)
         let width = usesWidthAsHeight ? facts.height : facts.width

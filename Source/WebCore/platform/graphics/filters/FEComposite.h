@@ -28,13 +28,14 @@
 
 namespace WebCore {
 
-class FEComposite final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEComposite.swift") FEComposite final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEComposite);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEComposite);
 public:
     WEBCORE_EXPORT static Ref<FEComposite> create(const CompositeOperationType&, float k1, float k2, float k3, float k4, ColorSpace = ColorSpace::SRGB());
 
-    bool operator==(const FEComposite&) const;
+    bool operator==(const FEComposite& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEComposite&) const;
 
     CompositeOperationType operation() const { return m_parameters.operation; }
     NODELETE bool setOperation(CompositeOperationType);
@@ -60,9 +61,9 @@ private:
 
     unsigned numberOfEffectInputs() const override { return 2; }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode>) const override;
 
     FECompositeParameters m_parameters;
 };
