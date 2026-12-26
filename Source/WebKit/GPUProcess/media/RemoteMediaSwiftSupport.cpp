@@ -133,23 +133,6 @@ PlatformMediaCapabilitiesEncodingInfo createMediaEncodingConfiguration(const Pla
 }
 
 #if ENABLE(VIDEO) && ENABLE(GPU_PROCESS_MEDIA_SWIFT)
-void sendAddDataCue(IPC::Connection& connection, uint64_t mediaPlayerIdentifier, TrackID trackID, const MediaTime& start, const MediaTime& end, const SharedBuffer& data)
-{
-    connection.send(Messages::MediaPlayerPrivateRemote::AddDataCue(trackID, start, end, data.span()), mediaPlayerIdentifier);
-}
-
-void sendParseWebVTTCueData(IPC::Connection& connection, uint64_t mediaPlayerIdentifier, TrackID trackID, const SharedBuffer& data)
-{
-    connection.send(Messages::MediaPlayerPrivateRemote::ParseWebVTTCueData(trackID, data.span()), mediaPlayerIdentifier);
-}
-
-#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-void sendMediaPlayerKeyNeeded(IPC::Connection& connection, uint64_t mediaPlayerIdentifier, const SharedBuffer& message)
-{
-    connection.send(Messages::MediaPlayerPrivateRemote::MediaPlayerKeyNeeded(message.span()), mediaPlayerIdentifier);
-}
-#endif
-
 void sendGenericCue(IPC::Connection& connection, uint64_t mediaPlayerIdentifier, TrackID trackID, RemoteTextTrackCueChange change, InbandGenericCue& cue)
 {
     switch (change) {

@@ -2438,10 +2438,14 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerProxyMessageReceiver.swift
         PROPERTIES GENERATED TRUE)
     list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/WebProcess/cocoa/PlaybackSessionManager.swift
+        ${WEBKIT_DIR}/WebProcess/cocoa/VideoPresentationManager.swift
         ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/PlaybackSessionManagerProxyMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/VideoPresentationManagerProxyMessageReceiver.swift
+        ${WEBKIT_DIR}/UIProcess/Cocoa/PlaybackSessionManagerProxy.swift
+        ${WEBKIT_DIR}/UIProcess/Cocoa/VideoPresentationManagerProxy.swift
     )
 endif ()
 

@@ -50,6 +50,7 @@
 #include "PlatformMediaSessionManager.h"
 #include "Settings.h"
 #include "UserMediaController.h"
+#include <cmath>
 #include <wtf/Borrow.h>
 #include <wtf/CryptographicallyRandomNumber.h>
 #include <wtf/JSONValues.h>
@@ -57,6 +58,15 @@
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
+
+// FIXME: (rdar://192728798) Implement currentPosition in Swift when a std::optional<double> can be the result of an @cxx @implementation.
+std::optional<double> MediaSession::currentPosition() const
+{
+    auto position = currentPositionOrNaN();
+    if (std::isnan(position))
+        return std::nullopt;
+    return position;
+}
 
 static uint64_t nextLogIdentifier()
 {
@@ -208,51 +218,10 @@ MediaSession::~MediaSession()
         m_defaultMetadata->resetMediaSession();
 }
 
-void MediaSession::suspend(ReasonForSuspension reason)
-{
-#if ENABLE(MEDIA_SESSION_COORDINATOR)
-    if (reason == ReasonForSuspension::BackForwardCache)
-        m_coordinator->leave();
-#else
-    UNUSED_PARAM(reason);
-#endif
-}
-
-void MediaSession::stop()
-{
-#if ENABLE(MEDIA_SESSION_COORDINATOR)
-    m_coordinator->close();
-#endif
-}
-
 bool MediaSession::virtualHasPendingActivity() const
 {
     return hasActiveActionHandlers();
 }
-
-void MediaSession::setMetadata(RefPtr<MediaMetadata>&& metadata)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    if (m_metadata)
-        protect(m_metadata)->resetMediaSession();
-    m_metadata = WTF::move(metadata);
-    if (m_metadata)
-        protect(m_metadata)->setMediaSession(*this);
-    notifyMetadataObservers(m_metadata);
-}
-
-#if ENABLE(MEDIA_SESSION_COORDINATOR)
-void MediaSession::setReadyState(MediaSessionReadyState state)
-{
-    if (m_readyState == state)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, state);
-
-    m_readyState = state;
-    notifyReadyStateObservers();
-}
-#endif
 
 #if ENABLE(MEDIA_SESSION_PLAYLIST)
 ExceptionOr<void> MediaSession::setPlaylist(ScriptExecutionContext& context, Vector<Ref<MediaMetadata>>&& playlist)
@@ -265,7 +234,7 @@ ExceptionOr<void> MediaSession::setPlaylist(ScriptExecutionContext& context, Vec
         auto resolvedEntry = MediaMetadata::create(context, { entry->metadata() });
         if (resolvedEntry.hasException())
             return resolvedEntry.releaseException();
-        
+
         resolvedPlaylist.append(resolvedEntry.releaseReturnValue());
     }
 
@@ -274,29 +243,6 @@ ExceptionOr<void> MediaSession::setPlaylist(ScriptExecutionContext& context, Vec
     return { };
 }
 #endif
-
-void MediaSession::setPlaybackState(MediaSessionPlaybackState state)
-{
-    if (m_playbackState == state)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, state);
-
-    updateReportedPosition();
-
-    if (state == MediaSessionPlaybackState::Playing) {
-        // Registers this session in the manager's sessions() set synchronously, the same way
-        // HTMLMediaElement::playInternal() already does — independent of whether the admission below
-        // ever completes, so beginInterruption()'s forEachSession() can find this session immediately,
-        // not just once its (now always asynchronous) admission settles.
-        m_platformSession->setActive(true);
-        m_platformSession->clientWillBeginPlayback();
-    } else if (m_playbackState == MediaSessionPlaybackState::Playing)
-        m_platformSession->clientWillPausePlayback();
-
-    m_playbackState = state;
-    notifyPlaybackStateObservers();
-}
 
 #if ENABLE(MEDIA_SESSION_CALL_TO_ACTION)
 ExceptionOr<void> MediaSession::setActionHandler(MediaSessionAction action, RefPtr<MediaSessionActionHandler>&& handler, MediaSessionActionHandlerOptions&& options)
@@ -439,46 +385,6 @@ bool MediaSession::callActionHandler(const MediaSessionActionDetails& actionDeta
     return true;
 }
 
-ExceptionOr<void> MediaSession::setPositionState(std::optional<MediaPositionState>&& state)
-{
-    if (state)
-        ALWAYS_LOG(LOGIDENTIFIER, state.value());
-    else
-        ALWAYS_LOG(LOGIDENTIFIER, "{ }");
-
-    if (!state) {
-        m_positionState = std::nullopt;
-        notifyPositionStateObservers();
-        return { };
-    }
-
-    if (!(state->duration >= 0
-        && state->position >= 0
-        && state->position <= state->duration
-        && std::isfinite(state->playbackRate)
-        && state->playbackRate))
-        return Exception { ExceptionCode::TypeError };
-
-    m_positionState = WTF::move(state);
-    m_lastReportedPosition = m_positionState->position;
-    m_timeAtLastPositionUpdate = MonotonicTime::now();
-    notifyPositionStateObservers();
-
-    return { };
-}
-
-std::optional<double> MediaSession::currentPosition() const
-{
-    if (!m_positionState || !m_lastReportedPosition)
-        return std::nullopt;
-
-    auto actualPlaybackRate = m_playbackState == MediaSessionPlaybackState::Playing ? m_positionState->playbackRate : 0;
-
-    auto elapsedTime = (MonotonicTime::now() - m_timeAtLastPositionUpdate) * actualPlaybackRate;
-
-    return std::max(0., std::min(*m_lastReportedPosition + elapsedTime.value(), m_positionState->duration));
-}
-
 Document* MediaSession::document() const
 {
     if (!m_navigator || !m_navigator->window())
@@ -568,29 +474,6 @@ RefPtr<HTMLMediaElement> MediaSession::activeMediaElement() const
         return nullptr;
 
     return page->bestMediaElementForRemoteControls(MediaElementSession::PlaybackControlsPurpose::MediaSession, document.get());
-}
-
-void MediaSession::updateReportedPosition()
-{
-    auto currentPosition = this->currentPosition();
-    if (m_positionState && currentPosition) {
-        m_lastReportedPosition = m_positionState->position = *currentPosition;
-        m_timeAtLastPositionUpdate = MonotonicTime::now();
-    }
-}
-
-void MediaSession::willBeginPlayback()
-{
-    updateReportedPosition();
-    m_playbackState = MediaSessionPlaybackState::Playing;
-    notifyPositionStateObservers();
-}
-
-void MediaSession::willPausePlayback()
-{
-    updateReportedPosition();
-    m_playbackState = MediaSessionPlaybackState::Paused;
-    notifyPositionStateObservers();
 }
 
 static Vector<URL> fallbackArtwork(DocumentLoader* loader)
@@ -706,43 +589,6 @@ String MediaPositionState::toJSONString() const
     return object->toJSONString();
 }
 
-void MediaSession::mayResumePlayback(bool shouldResume)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, "shouldResume: "_s, shouldResume);
-    if (shouldResume)
-        callActionHandler({ MediaSessionAction::Play });
-}
-
-void MediaSession::suspendPlayback()
-{
-#if PLATFORM(COCOA)
-    if (m_shouldSuppressMediaSessionPauseActionOnInterruption)
-        return;
-#endif
-
-    ALWAYS_LOG(LOGIDENTIFIER);
-    callActionHandler({ MediaSessionAction::Pause });
-}
-
-bool MediaSession::isPlaying() const
-{
-    return m_playbackState == MediaSessionPlaybackState::Playing;
-}
-
-bool MediaSession::isEnded() const
-{
-    if (isPlaying() && m_positionState)
-        return m_positionState->position >= m_positionState->duration;
-    return false;
-}
-
-MediaTime MediaSession::mediaSessionDuration() const
-{
-    if (m_positionState)
-        return MediaTime::createWithDouble(m_positionState->duration);
-    return MediaTime::zeroTime();
-}
-
 std::optional<MediaSessionGroupIdentifier> MediaSession::mediaSessionGroupIdentifier() const
 {
     auto* document = this->document();
@@ -757,94 +603,6 @@ RefPtr<CaptionUserPreferences> MediaSession::captionPreferences()
     }
 
     return nullptr;
-}
-
-void MediaSession::captionPreferencesChanged()
-{
-    RefPtr captionPreferences = this->captionPreferences();
-    if (!captionPreferences)
-        return;
-
-    auto newDisplayMode = captionPreferences->captionDisplayMode();
-    if (newDisplayMode == m_captionDisplayMode)
-        return;
-    m_captionDisplayMode = newDisplayMode;
-
-    if (!m_needsYouTubeCaptionsQuirk)
-        return;
-
-    switch (newDisplayMode) {
-    case CaptionUserPreferencesDisplayMode::AlwaysOn:
-        if (m_captionsEnabled)
-            break;
-
-        ALWAYS_LOG(LOGIDENTIFIER, "newMode: ", newDisplayMode, ", sending toggle action");
-        callActionHandler({ .action = MediaSessionAction::Togglecaptions }, { });
-        break;
-    case CaptionUserPreferencesDisplayMode::ForcedOnly:
-        if (!m_captionsEnabled)
-            break;
-
-        ALWAYS_LOG(LOGIDENTIFIER, "newMode: ", newDisplayMode, ", sending toggle action");
-        callActionHandler({ .action = MediaSessionAction::Togglecaptions }, { });
-        break;
-    case CaptionUserPreferencesDisplayMode::Automatic:
-    case CaptionUserPreferencesDisplayMode::Manual:
-        // No-op
-        break;
-    }
-}
-
-CaptionUserPreferencesDisplayMode MediaSession::captionDisplayMode()
-{
-    if (m_captionDisplayMode)
-        return *m_captionDisplayMode;
-
-    if (RefPtr captionPreferences = this->captionPreferences()) {
-        m_captionDisplayMode = captionPreferences->captionDisplayMode();
-        return *m_captionDisplayMode;
-    }
-
-    return CaptionUserPreferencesDisplayMode::ForcedOnly;
-}
-
-void MediaSession::setCaptionTracks(Vector<MediaSessionCaptionTrack>&& tracks)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, "count: ", tracks.size());
-    m_captionTracks = WTF::move(tracks);
-    if (RefPtr mediaElement = activeMediaElement())
-        mediaElement->mediaSessionCaptionTracksChanged();
-}
-
-void MediaSession::setCaptionsEnabled(bool enabled)
-{
-    if (m_captionsEnabled == enabled)
-        return;
-    m_captionsEnabled = enabled;
-
-    ALWAYS_LOG(LOGIDENTIFIER, enabled);
-
-    if (RefPtr mediaElement = activeMediaElement())
-        mediaElement->mediaSessionCaptionsEnabledChanged();
-}
-
-void MediaSession::presentationModeChanged()
-{
-    RefPtr mediaElement = activeMediaElement();
-    if (!mediaElement)
-        return;
-
-    auto fullscreenMode = mediaElement->fullscreenMode();
-    if (fullscreenMode == MediaPlayerEnums::VideoFullscreenModeNone)
-        return;
-
-    if (captionDisplayMode() == CaptionUserPreferencesDisplayMode::AlwaysOn && !m_captionsEnabled) {
-        ALWAYS_LOG(LOGIDENTIFIER, "newMode: ", fullscreenMode, ", sending toggle action");
-        callActionHandler({ .action = MediaSessionAction::Togglecaptions }, { });
-    } else if (captionDisplayMode() == CaptionUserPreferencesDisplayMode::ForcedOnly && !m_captionsEnabled) {
-        ALWAYS_LOG(LOGIDENTIFIER, "newMode: ", fullscreenMode, ", sending toggle action");
-        callActionHandler({ .action = MediaSessionAction::Togglecaptions }, { });
-    }
 }
 
 }

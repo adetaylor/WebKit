@@ -34,6 +34,7 @@
 #include <WebCore/MediaSessionReadyState.h>
 #include <wtf/AbstractRefCountedAndCanMakeWeakPtr.h>
 #include <wtf/MonotonicTime.h>
+#include <wtf/RefCountable.h>
 #include <wtf/WeakPtr.h>
 
 namespace WTF {
@@ -42,14 +43,17 @@ class Logger;
 
 namespace WebCore {
 
+// The handler a Swift implementation takes: a box that the function takes the handler from once (RefCountable.h).
+using MediaSessionCoordinatorBoolHandlerArgument = MoveOnlyArgument<CompletionHandler<void(bool)>>;
+
 class MediaSessionCoordinatorClient : public AbstractRefCountedAndCanMakeWeakPtr<MediaSessionCoordinatorClient> {
 public:
     virtual ~MediaSessionCoordinatorClient() = default;
 
-    virtual void seekSessionToTime(double, CompletionHandler<void(bool)>&&) = 0;
-    virtual void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, CompletionHandler<void(bool)>&&) = 0;
-    virtual void pauseSession(CompletionHandler<void(bool)>&&) = 0;
-    virtual void setSessionTrack(const String&, CompletionHandler<void(bool)>&&) = 0;
+    virtual void seekSessionToTime(double, MediaSessionCoordinatorBoolHandlerArgument) = 0;
+    virtual void playSession(std::optional<double> atTime, std::optional<MonotonicTime> hostTime, MediaSessionCoordinatorBoolHandlerArgument) = 0;
+    virtual void pauseSession(MediaSessionCoordinatorBoolHandlerArgument) = 0;
+    virtual void setSessionTrack(String, MediaSessionCoordinatorBoolHandlerArgument) = 0;
     virtual void coordinatorStateChanged(WebCore::MediaSessionCoordinatorState) = 0;
 };
 

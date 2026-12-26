@@ -111,15 +111,10 @@ WebCore::PlatformMediaCapabilitiesDecodingInfo createMediaDecodingConfiguration(
 WebCore::PlatformMediaCapabilitiesEncodingInfo createMediaEncodingConfiguration(const WebCore::PlatformMediaEncodingConfiguration&);
 
 #if ENABLE(VIDEO) && ENABLE(GPU_PROCESS_MEDIA_SWIFT)
-// A text track's cues for the web process (MediaPlayerPrivateRemote.messages.in), for Swift, which can't import a generic
-// cue's GenericCueData or a data cue's SerializedPlatformDataCueValue, or pass the senders a std::span.
-void sendAddDataCue(IPC::Connection&, uint64_t mediaPlayerIdentifier, WebCore::TrackID, const MediaTime& start, const MediaTime& end, const WebCore::SharedBuffer&);
-void sendParseWebVTTCueData(IPC::Connection&, uint64_t mediaPlayerIdentifier, WebCore::TrackID, const WebCore::SharedBuffer&);
+// A text track's generic and data cues for the web process (MediaPlayerPrivateRemote.messages.in), for Swift, which can't
+// import a generic cue's GenericCueData or a data cue's SerializedPlatformDataCueValue.
 enum class RemoteTextTrackCueChange : uint8_t { Add, Update, Remove };
 void sendGenericCue(IPC::Connection&, uint64_t mediaPlayerIdentifier, WebCore::TrackID, RemoteTextTrackCueChange, WebCore::InbandGenericCue&);
-#if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-void sendMediaPlayerKeyNeeded(IPC::Connection&, uint64_t mediaPlayerIdentifier, const WebCore::SharedBuffer& message);
-#endif
 #if ENABLE(DATACUE_VALUE)
 // The type is the added cue's.
 void sendDataCue(IPC::Connection&, uint64_t mediaPlayerIdentifier, WebCore::TrackID, RemoteTextTrackCueChange, const MediaTime& start, const MediaTime& end, WebCore::SerializedPlatformDataCue&, const String& type);

@@ -60,6 +60,10 @@ WEBCORE_EXPORT bool vpxFrameIsKeyframe(uint32_t codec, std::span<const uint8_t> 
 
 NODELETE WEBCORE_EXPORT void setVP9TestingShouldEnableDecoder(bool);
 NODELETE WEBCORE_EXPORT void setVP9TestingSWDecodersAlwaysEnabled(bool);
+WEBCORE_EXPORT void setVP9TestingHardwareDecoderDisabled(std::optional<bool>);
+WEBCORE_EXPORT void setVP9TestingDecoderDisabled(std::optional<bool>);
+WEBCORE_EXPORT void setVP9TestingScreenSizeAndScale(std::optional<ScreenDataOverrides>);
+WEBCORE_EXPORT void resetVP9TestingOverridesToDefaultValues();
 
 class SWIFT_UNAVAILABLE_IN_SWIFT VP9TestingOverrides {
 public:

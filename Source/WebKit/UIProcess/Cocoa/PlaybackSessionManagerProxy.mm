@@ -638,18 +638,6 @@ IPC::Connection* PlaybackSessionManagerProxy::connectionToWebProcess(PlaybackSes
     return &process->connection();
 }
 
-IPC::Connection* PlaybackSessionManagerProxy::connectionToMainFrameProcess(uint64_t& destinationID) const
-{
-    RefPtr page = m_page;
-    if (!page)
-        return nullptr;
-    Ref process = page->legacyMainFrameProcess();
-    if (process->state() != AuxiliaryProcessProxy::State::Running)
-        return nullptr;
-    destinationID = page->webPageIDInMainFrameProcess().toUInt64();
-    return &process->connection();
-}
-
 static Ref<PlatformPlaybackSessionInterface> playbackSessionInterface(WebPageProxy& page, PlaybackSessionModel& model)
 {
 #if HAVE(AVEXPERIENCECONTROLLER)
@@ -942,126 +930,6 @@ void PlaybackSessionManagerProxy::handleControlledElementIDResponse(IPC::Connect
 
 #pragma mark Messages to PlaybackSessionManager
 
-void PlaybackSessionManagerProxy::play(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::Play(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::pause(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::Pause(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::togglePlayState(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::TogglePlayState(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::beginScrubbing(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::BeginScrubbing(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::endScrubbing(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::EndScrubbing(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::seekToTime(PlaybackSessionContextIdentifier contextId, double time, double toleranceBefore, double toleranceAfter)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SeekToTime(contextId.object(), time, toleranceBefore, toleranceAfter));
-}
-
-void PlaybackSessionManagerProxy::fastSeek(PlaybackSessionContextIdentifier contextId, double time)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::FastSeek(contextId.object(), time));
-}
-
-void PlaybackSessionManagerProxy::beginScanningForward(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::BeginScanningForward(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::beginScanningBackward(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::BeginScanningBackward(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::endScanning(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::EndScanning(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::setDefaultPlaybackRate(PlaybackSessionContextIdentifier contextId, double defaultPlaybackRate)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetDefaultPlaybackRate(contextId.object(), defaultPlaybackRate));
-}
-
-void PlaybackSessionManagerProxy::setPlaybackRate(PlaybackSessionContextIdentifier contextId, double playbackRate)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetPlaybackRate(contextId.object(), playbackRate));
-}
-
-void PlaybackSessionManagerProxy::selectAudioMediaOption(PlaybackSessionContextIdentifier contextId, uint64_t index)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SelectAudioMediaOption(contextId.object(), index));
-}
-
-void PlaybackSessionManagerProxy::selectLegibleMediaOption(PlaybackSessionContextIdentifier contextId, uint64_t index)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SelectLegibleMediaOption(contextId.object(), index));
-}
-
-void PlaybackSessionManagerProxy::togglePictureInPicture(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::TogglePictureInPicture(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::enterFullscreen(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::EnterFullscreen(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::setPlayerIdentifierForVideoElement(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetPlayerIdentifierForVideoElement(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::exitFullscreen(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::ExitFullscreen(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::enterInWindow(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::EnterInWindow(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::exitInWindow(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::ExitInWindow(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::toggleMuted(PlaybackSessionContextIdentifier contextId)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::ToggleMuted(contextId.object()));
-}
-
-void PlaybackSessionManagerProxy::setMuted(PlaybackSessionContextIdentifier contextId, bool muted)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetMuted(contextId.object(), muted));
-}
-
-void PlaybackSessionManagerProxy::setVolume(PlaybackSessionContextIdentifier contextId, double volume)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetVolume(contextId.object(), volume));
-}
-
-void PlaybackSessionManagerProxy::setPlayingOnSecondScreen(PlaybackSessionContextIdentifier contextId, bool value)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetPlayingOnSecondScreen(contextId.object(), value));
-}
-
 #if HAVE(PIP_SKIP_PREROLL)
 void PlaybackSessionManagerProxy::skipAd(PlaybackSessionContextIdentifier contextId)
 {
@@ -1075,11 +943,6 @@ void PlaybackSessionManagerProxy::triggerCallToAction(PlaybackSessionContextIden
     sendToWebProcess(contextId, Messages::PlaybackSessionManager::TriggerCallToAction(contextId.object()));
 }
 #endif
-
-void PlaybackSessionManagerProxy::sendRemoteCommand(PlaybackSessionContextIdentifier contextId, WebCore::PlatformMediaSession::RemoteControlCommandType command, WebCore::PlatformMediaSession::RemoteCommandArgument argument)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SendRemoteCommand(contextId.object(), command, argument));
-}
 
 void PlaybackSessionManagerProxy::setVideoReceiverEndpoint(PlaybackSessionContextIdentifier contextId, const WebCore::VideoReceiverEndpoint& endpoint, WebCore::VideoReceiverEndpointIdentifier endpointIdentifier)
 {
@@ -1186,11 +1049,6 @@ void PlaybackSessionManagerProxy::removeNowPlayingMetadataObserver(PlaybackSessi
 {
     if (RefPtr page = m_page.get())
         page->removeNowPlayingMetadataObserver(nowPlayingInfo);
-}
-
-void PlaybackSessionManagerProxy::setSoundStageSize(PlaybackSessionContextIdentifier contextId, WebCore::AudioSessionSoundStageSize size)
-{
-    sendToWebProcess(contextId, Messages::PlaybackSessionManager::SetSoundStageSize(contextId.object(), size));
 }
 
 bool PlaybackSessionManagerProxy::wirelessVideoPlaybackDisabled()

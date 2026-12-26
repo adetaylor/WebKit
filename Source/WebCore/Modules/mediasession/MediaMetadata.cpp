@@ -125,46 +125,6 @@ Ref<MediaMetadata> MediaMetadata::create(MediaSession& session, Vector<URL>&& im
 MediaMetadata::MediaMetadata() = default;
 MediaMetadata::~MediaMetadata() = default;
 
-void MediaMetadata::setMediaSession(MediaSession& session)
-{
-    m_session = session;
-    refreshArtworkImage();
-}
-
-void MediaMetadata::resetMediaSession()
-{
-    m_session.clear();
-    m_artworkLoader = nullptr;
-    m_artworkImage = std::nullopt;
-}
-
-void MediaMetadata::setTitle(const String& title)
-{
-    if (m_metadata.title == title)
-        return;
-
-    m_metadata.title = title;
-    metadataUpdated();
-}
-
-void MediaMetadata::setArtist(const String& artist)
-{
-    if (m_metadata.artist == artist)
-        return;
-
-    m_metadata.artist = artist;
-    metadataUpdated();
-}
-
-void MediaMetadata::setAlbum(const String& album)
-{
-    if (m_metadata.album == album)
-        return;
-
-    m_metadata.album = album;
-    metadataUpdated();
-}
-
 ExceptionOr<void> MediaMetadata::setArtwork(ScriptExecutionContext& context, Vector<MediaImage>&& artwork)
 {
     ASSERT(!m_defaultImages.size());
@@ -299,23 +259,6 @@ void MediaMetadata::tryNextArtworkImage(uint32_t index, Vector<Pair>&& artworks)
 void MediaMetadata::setArtworkImage(std::optional<SizedImage>&& image)
 {
     m_artworkImage = WTF::move(image);
-}
-
-#if ENABLE(MEDIA_SESSION_PLAYLIST)
-void MediaMetadata::setTrackIdentifier(const String& identifier)
-{
-    if (m_metadata.trackIdentifier == identifier)
-        return;
-
-    m_metadata.trackIdentifier = identifier;
-    metadataUpdated();
-}
-#endif
-
-void MediaMetadata::metadataUpdated()
-{
-    if (RefPtr session = m_session.get())
-        session->metadataUpdated(*this);
 }
 
 }

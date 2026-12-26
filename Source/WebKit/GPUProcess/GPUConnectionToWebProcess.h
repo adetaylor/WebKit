@@ -84,11 +84,14 @@ enum class Critical : bool;
 enum class Synchronous : bool;
 }
 
+namespace IPC {
+template<typename> class CxxDecodedArgument;
+}
+
 namespace WebCore {
 class CDMInstance;
 class LegacyCDMSessionClientSwiftAdapter;
 class MediaPlayer;
-class SecurityOrigin;
 class SecurityOriginData;
 }
 
@@ -123,7 +126,6 @@ struct GPUProcessConnectionParameters;
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
 using OptionalMachSendRightAnnotated = std::optional<WTF::MachSendRightAnnotated>;
 #endif
-struct MediaOverridesForTesting;
 
 #if USE(GRAPHICS_LAYER_WC)
 class RemoteWCLayerTreeHost;
@@ -221,12 +223,6 @@ public:
 #if ENABLE(VIDEO) && PLATFORM(COCOA)
     RemoteAudioVideoRendererProxyManager& remoteAudioVideoRendererProxyManager() LIFETIME_BOUND;
 #endif
-#if ENABLE(VIDEO)
-    // FIXME: Implement canDecodeExtendedType in Swift when Swift can implement a member taking a CompletionHandler&&.
-    void canDecodeExtendedType(WebCore::PlatformMediaDecodingType, WebCore::ContentType, CompletionHandler<void(bool)>&&) const;
-    bool swiftCanDecodeExtendedType(WebCore::PlatformMediaDecodingType, WebCore::ContentType) const;
-#endif
-
     PAL::SessionID sessionID() const { return m_sessionID; }
 
     bool isLockdownModeEnabled() const { return m_isLockdownModeEnabled; }
@@ -242,7 +238,7 @@ public:
 
 #if ENABLE(MEDIA_STREAM)
     SWIFT_MAIN_ACTOR void updateCaptureOrigin(WebCore::SecurityOriginData);
-    NODELETE bool setCaptureAttributionString();
+    SWIFT_MAIN_ACTOR bool setCaptureAttributionString();
 #endif
 #if ENABLE(VIDEO)
     NODELETE RemoteVideoFrameObjectHeap& videoFrameObjectHeap() const;
@@ -254,9 +250,15 @@ public:
     const WebCore::ProcessIdentity& webProcessIdentity() const LIFETIME_BOUND { return m_webProcessIdentity; }
     // FIXME: Remove these when Swift can read the reference accessor above without unsafe.
     WebCore::ProcessIdentity webProcessIdentityValue() const { return m_webProcessIdentity; }
+    // FIXME: Remove this when Swift can test HAVE(TASK_IDENTITY_TOKEN).
+    MachSendRight webProcessResourceOwnerValue() const
+    {
 #if HAVE(TASK_IDENTITY_TOKEN)
-    MachSendRight webProcessResourceOwnerValue() const { return MachSendRight { m_webProcessIdentity.taskId() }; }
+        return MachSendRight { m_webProcessIdentity.taskId() };
+#else
+        return { };
 #endif
+    }
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
     // Implemented in Swift: whether the identifier is a CDM instance's at all, since the Swift ClearKey instances have no
     // C++ instance.
@@ -294,10 +296,16 @@ public:
     SWIFT_MAIN_ACTOR size_t swiftRenderingBackendCount();
 
 #if HAVE(AUDIT_TOKEN)
-    const HashMap<WebCore::PageIdentifier, CoreIPCAuditToken>& presentingApplicationAuditTokens() const LIFETIME_BOUND { return m_presentingApplicationAuditTokens; }
-    std::optional<audit_token_t> presentingApplicationAuditToken(WebCore::PageIdentifier) const;
-    ProcessID presentingApplicationPID(WebCore::PageIdentifier) const;
-    void setPresentingApplicationAuditToken(WebCore::PageIdentifier, std::optional<CoreIPCAuditToken>);
+    // Implemented in Swift: the Swift state holds the audit token of the application presenting each page.
+    SWIFT_MAIN_ACTOR ProcessID presentingApplicationPID(WebCore::PageIdentifier) const;
+    SWIFT_MAIN_ACTOR void setPresentingApplicationAuditToken(WebCore::PageIdentifier, std::optional<CoreIPCAuditToken>);
+#if PLATFORM(IOS_FAMILY)
+    // FIXME: Remove these when the iOS callers of the tokens are in Swift.
+    SWIFT_MAIN_ACTOR bool hasPresentingApplicationAuditToken(WebCore::PageIdentifier) const;
+    SWIFT_MAIN_ACTOR ProcessID firstPresentingApplicationPID() const;
+    SWIFT_MAIN_ACTOR size_t presentingApplicationAuditTokenCount() const;
+    SWIFT_MAIN_ACTOR audit_token_t presentingApplicationAuditTokenAt(size_t) const;
+#endif
 #endif
 #if PLATFORM(COCOA)
     const String& applicationBundleIdentifier() const LIFETIME_BOUND { return m_applicationBundleIdentifier; }
@@ -308,10 +316,6 @@ public:
     SWIFT_MAIN_ACTOR void setMediaPlaybackEnvironment(WebCore::PageIdentifier, String);
     SWIFT_MAIN_ACTOR String displayCaptureEnvironment(WebCore::PageIdentifier);
     SWIFT_MAIN_ACTOR void setDisplayCaptureEnvironment(WebCore::PageIdentifier, String);
-#endif
-
-#if ENABLE(IPC_TESTING_API)
-    void takeInvalidMessageStringForTesting(CompletionHandler<void(String&&)>&&);
 #endif
 
     bool isAlwaysOnLoggingAllowed() const { return m_sessionID.isAlwaysOnLoggingAllowed() || m_sharedPreferencesForWebProcess.allowPrivacySensitiveOperationsInNonPersistentDataStores; }
@@ -355,14 +359,8 @@ private:
 #endif
 
     // Implemented in Swift: the Swift state holds the rendering backends and the owners of the WebGL and WebGPU receivers until
-    // they are released or the connection closes, and stops them then.
-    SWIFT_MAIN_ACTOR bool swiftHasRenderingBackend(uint64_t identifier);
-    // Before the backend starts listening for IPC.
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-    SWIFT_MAIN_ACTOR void swiftAddRenderingBackend(uint64_t identifier, RemoteRenderingBackend&, RemoteVideoFrameObjectHeap&, WebCore::ProcessIdentity webProcessIdentity, bool hasWebProcessIdentity);
-#else
+    // they are released or the connection closes, and stops them then. Each is called before its receiver gets messages.
     SWIFT_MAIN_ACTOR void swiftAddRenderingBackend(uint64_t identifier, RemoteRenderingBackend&);
-#endif
 #if ENABLE(WEBGL)
     SWIFT_MAIN_ACTOR void swiftAddGraphicsContextGL(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&, WebCore::GraphicsContextGLAttributes);
 #if !PLATFORM(COCOA)
@@ -370,23 +368,19 @@ private:
 #endif
 #endif
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-    SWIFT_MAIN_ACTOR void swiftAddGPU(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&, MachSendRight webProcessResourceOwner, RemoteVideoFrameObjectHeap&, WebCore::ProcessIdentity webProcessIdentity, bool hasWebProcessIdentity);
-#else
-    SWIFT_MAIN_ACTOR void swiftAddGPU(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&, MachSendRight webProcessResourceOwner);
-#endif
+    SWIFT_MAIN_ACTOR void swiftAddGPU(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&);
 #endif
     SWIFT_MAIN_ACTOR void swiftCloseStreamReceivers();
-    RefPtr<IPC::StreamServerConnection> tryCreateStreamConnection(IPC::StreamServerConnection::Handle&&);
-#if ENABLE(GPU_PROCESS_CORE_SWIFT)
-    // Implemented in Swift: whether to make the receiver, after the checks of the message, which mark it invalid if they
-    // fail.
+
+    // FIXME: Remove these when Swift can move a decoded stream handle, and make receivers with rvalue-reference parameters, itself.
+    SWIFT_MAIN_ACTOR bool createRenderingBackendForHandle(uint64_t identifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>&, bool isNew);
 #if ENABLE(WEBGL)
-    SWIFT_MAIN_ACTOR bool swiftShouldCreateGraphicsContextGL(uint64_t identifier, bool supportsDraftExtensions, uint64_t renderingBackendIdentifier);
+    SWIFT_MAIN_ACTOR bool createGraphicsContextGLForHandle(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>&, const WebCore::GraphicsContextGLAttributes&);
 #endif
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
-    SWIFT_MAIN_ACTOR bool swiftShouldCreateGPU(uint64_t identifier, uint64_t renderingBackendIdentifier);
-#endif
+    SWIFT_MAIN_ACTOR bool createGPUForHandle(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>&);
+#else
+    bool discardStreamConnectionOfHandle(IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>&);
 #endif
 
 #if PLATFORM(COCOA) && USE(LIBWEBRTC)
@@ -422,19 +416,6 @@ private:
     void setAudioDestinationSceneIdentifier(RemoteAudioDestinationIdentifier, String&& sceneIdentifier);
 #endif
 
-    void createRenderingBackend(RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-
-#if ENABLE(WEBGL)
-    void createGraphicsContextGL(RemoteGraphicsContextGLIdentifier, WebCore::GraphicsContextGLAttributes, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-#endif
-
-#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
-    void createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-#else
-    // No WebGPU on this port: the messages exist on every port, and CreateGPU only validates its arguments.
-    void createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-#endif
-
     void setNowPlayingInfoForPage(WebCore::NowPlayingInfo&&, std::optional<WebCore::PageIdentifier>);
     SWIFT_MAIN_ACTOR void abandonSnapshotFrame(RemoteSnapshotIdentifier, WebCore::FrameIdentifier);
     SWIFT_MAIN_ACTOR void failSnapshot(RemoteSnapshotIdentifier);
@@ -450,12 +431,6 @@ private:
     void setNowPlayingManagerRemoteCommands(uint32_t commands, bool supportsSeeking);
 #endif
     void postNowPlayingRemoteControlCommandForTesting(WebCore::PlatformMediaSessionRemoteControlCommandType, const WebCore::PlatformMediaSessionRemoteCommandArgument&);
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-    // FIXME: Implement hostedVideoLayerBoundsForTesting in Swift when Swift can implement a member taking a CompletionHandler&&.
-    void hostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier, CompletionHandler<void(std::optional<WebCore::FloatRect>)>&&);
-    SWIFT_MAIN_ACTOR std::optional<WebCore::FloatRect> swiftHostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier);
-#endif
-
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
     void updateSampleBufferDisplayLayerBoundsAndPosition(WebKit::SampleBufferDisplayLayerIdentifier, WebCore::FloatRect, std::optional<WTF::MachSendRightAnnotated>&&);
 #endif
@@ -471,7 +446,6 @@ private:
 #endif
 
     SWIFT_MAIN_ACTOR void releaseTransferredImageBuffer(WebCore::ImageBufferTransferIdentifier);
-    void setMediaOverridesForTesting(MediaOverridesForTesting);
 
 #if USE(GRAPHICS_LAYER_WC)
     void createWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier, uint64_t nativeWindow, bool usesOffscreenRendering);
@@ -530,17 +504,11 @@ private:
     RefPtr<RemoteSampleBufferDisplayLayerMessageForwarder> m_sampleBufferDisplayLayers;
 #endif
 
-#if ENABLE(MEDIA_STREAM)
-    Ref<WebCore::SecurityOrigin> m_captureOrigin;
-#endif
 #if ENABLE(VIDEO)
     IPC::ScopedActiveMessageReceiveQueue<RemoteVideoFrameObjectHeap> m_videoFrameObjectHeap;
 #endif
 #if PLATFORM(COCOA) && USE(LIBWEBRTC)
     RefPtr<LibWebRTCCodecsProxyMessageForwarder> m_libWebRTCCodecsProxy;
-#endif
-#if HAVE(AUDIT_TOKEN)
-    HashMap<WebCore::PageIdentifier, CoreIPCAuditToken> m_presentingApplicationAuditTokens;
 #endif
 #if PLATFORM(COCOA)
     SWIFT_UNSAFE const String m_applicationBundleIdentifier;

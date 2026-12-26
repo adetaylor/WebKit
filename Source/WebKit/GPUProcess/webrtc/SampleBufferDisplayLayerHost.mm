@@ -85,19 +85,6 @@ SampleBufferDisplayLayerHost* SampleBufferDisplayLayerHost::create(IntSize size,
     return &host.leakRef();
 }
 
-RefPtr<SampleBufferDisplayLayerHost> SampleBufferDisplayLayerHost::createForCapturePreview(IntSize previewSize)
-{
-    constexpr bool hideRootLayer = false;
-    constexpr bool shouldMaintainAspectRatio = true;
-    constexpr bool canShowWhileLocked = false;
-    RefPtr host = adoptRef(create(previewSize, hideRootLayer, shouldMaintainAspectRatio, canShowWhileLocked, [](bool) {
-        RELEASE_LOG_ERROR(WebRTC, "CapturePreviewManager display layer status failed");
-    }, [](uint64_t, uint64_t) { }));
-    if (!host)
-        RELEASE_LOG_ERROR(WebRTC, "CapturePreviewManager unable to create or initialize a display layer");
-    return host;
-}
-
 void SampleBufferDisplayLayerHost::encodeHostingContext(IPC::SwiftReplyEncoder& encoder) const
 {
     encoder.encodeWithArgumentCoder(HostingContext { m_hostingContext });

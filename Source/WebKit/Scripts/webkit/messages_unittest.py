@@ -485,6 +485,26 @@ messages -> TestReceiver%s {
         swift = messages.generate_swift_message_handler(receiver)
         self.assertEqual(swift.count('#if ENABLE_SWIFT_FLAG\n'), 2)
 
+        # A C++ receiver with no message that takes Swift types, and no 'SwiftState=', has no Swift dispatch: Swift does not
+        # import the empty SwiftDispatch namespace its declaration would be, so neither the header nor the Swift file has it.
+        receiver = parse_swift_implementation('    CxxMessage(uint32_t value)\n    OtherCxxMessage()', attributes=('SwiftImplementation',))
+        self.assertFalse(any(receiver.takes_swift_types(message) for message in receiver.messages))
+        header = messages.generate_messages_header(receiver)
+        self.assertNotIn('SwiftDispatch', header)
+        self.assertNotIn('class TestReceiver;', header)
+        self.assertNotIn('SwiftCoding.h', header)
+        handler = messages.generate_message_handler(receiver)
+        self.assertNotIn('SwiftDispatch', handler)
+        self.assertIn('IPC::handleMessage<Messages::TestReceiver::CxxMessage>(connection, decoder, this, &TestReceiver::cxxMessage);', handler)
+        self.assertNotIn('extension SwiftDispatch', messages.generate_swift_message_handler(receiver))
+
+        # One message that takes Swift types brings both back.
+        receiver = parse_swift_implementation('    CxxMessage(uint32_t value)\n    SwiftMessage(uint32_t value) SwiftTypes', attributes=('SwiftImplementation',))
+        header = messages.generate_messages_header(receiver)
+        self.assertIn('namespace SwiftDispatch {\nnamespace TestReceiver {\n', header)
+        self.assertIn('class TestReceiver;', header)
+        self.assertIn('extension SwiftDispatch.TestReceiver {\n', messages.generate_swift_message_handler(receiver))
+
     def test_cxx_senders(self):
         receiver = parser.parse(io.StringIO("""
 [

@@ -27,16 +27,17 @@
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
     SwiftImplementation,
+    CxxDecodedTakers,
     SwiftSends=RemoteAudioHardwareListener GPUConnectionToWebProcess GPUProcessConnection
 ]
 messages -> GPUConnectionToWebProcess WantsDispatchMessage {
-    void CreateRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle connectionHandle) AllowedWhenWaitingForSyncReply SentFromCxx
+    void CreateRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, [CxxDecoded] IPC::StreamServerConnectionHandle connectionHandle) AllowedWhenWaitingForSyncReply SentFromCxx SwiftTypes
     void ReleaseRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier) AllowedWhenWaitingForSyncReply SwiftTypes
 #if ENABLE(WEBGL)
-    [EnabledBy=WebGLEnabled] void CreateGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier, struct WebCore::GraphicsContextGLAttributes attributes, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx
+    [EnabledBy=WebGLEnabled] void CreateGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier, [CxxDecoded] struct WebCore::GraphicsContextGLAttributes attributes, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, [CxxDecoded] IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx SwiftTypes
     [EnabledBy=WebGLEnabled] void ReleaseGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier) AllowedWhenWaitingForSyncReply SwiftTypes
 #endif
-    [EnabledBy=WebGPUEnabled] void CreateGPU(WebKit::RemoteGPUIdentifier identifier, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx
+    [EnabledBy=WebGPUEnabled] void CreateGPU(WebKit::RemoteGPUIdentifier identifier, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, [CxxDecoded] IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx SwiftTypes
     [EnabledBy=WebGPUEnabled] void ReleaseGPU(WebKit::RemoteGPUIdentifier identifier) AllowedWhenWaitingForSyncReply SwiftTypes
     void ClearNowPlayingInfoForPage(std::optional<WebCore::PageIdentifier> pageIdentifier) SwiftTypes
     void AbandonSnapshotFrame(WebKit::RemoteSnapshotIdentifier snapshotIdentifier, WebCore::FrameIdentifier frameIdentifier) SentFromCxx
@@ -47,7 +48,7 @@ messages -> GPUConnectionToWebProcess WantsDispatchMessage {
     [EnabledBy=AllowTestOnlyIPC] IsRemoteCommandTargetSessionForTesting(WebCore::MediaSessionIdentifier identifier) -> (bool isTarget) SwiftTypes
     [EnabledBy=AllowTestOnlyIPC] PostNowPlayingRemoteControlCommandForTesting(enum:uint8_t WebCore::PlatformMediaSessionRemoteControlCommandType type, struct WebCore::PlatformMediaSessionRemoteCommandArgument argument) SentFromCxx
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
-    [EnabledBy=AllowTestOnlyIPC] HostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier mediaElementIdentifier) -> (std::optional<WebCore::FloatRect> bounds)
+    [EnabledBy=AllowTestOnlyIPC] HostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier mediaElementIdentifier) -> (std::optional<WebCore::FloatRect> bounds) SwiftTypes
 #endif
 #if USE(AUDIO_SESSION)
     [EnabledBy=UseGPUProcessForMediaEnabled && MediaPlaybackEnabled] EnsureAudioSession() -> (struct WebKit::RemoteAudioSessionConfiguration configuration) Synchronous SwiftTypes SwiftSyncHandler
@@ -61,7 +62,7 @@ messages -> GPUConnectionToWebProcess WantsDispatchMessage {
     CreateVisibilityPropagationContextForPage(WebKit::WebPageProxyIdentifier pageProxyID, WebCore::PageIdentifier pageID, bool canShowWhileLocked);
     DestroyVisibilityPropagationContextForPage(WebKit::WebPageProxyIdentifier pageProxyID, WebCore::PageIdentifier pageID);
 #endif
-    SetMediaOverridesForTesting(struct WebKit::MediaOverridesForTesting configuration) SentFromCxx
+    SetMediaOverridesForTesting(struct WebKit::MediaOverridesForTesting configuration) SentFromCxx SwiftTypes
     CreateAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier) SwiftTypes
     ReleaseAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier) SwiftTypes
     CreateRemoteCommandListener(WebKit::RemoteRemoteCommandListenerIdentifier identifier) SwiftTypes
@@ -74,7 +75,7 @@ messages -> GPUConnectionToWebProcess WantsDispatchMessage {
     ReleaseWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier identifier) AllowedWhenWaitingForSyncReply
 #endif
 #if ENABLE(VIDEO)
-    CanDecodeExtendedType(enum:uint8_t WebCore::PlatformMediaDecodingType platformType, WebCore::ContentType contentType) -> (bool supported);
+    CanDecodeExtendedType(enum:uint8_t WebCore::PlatformMediaDecodingType platformType, WebCore::ContentType contentType) -> (bool supported) SwiftTypes
 #endif
 
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
@@ -91,7 +92,7 @@ messages -> GPUConnectionToWebProcess WantsDispatchMessage {
 #endif
 
 #if ENABLE(IPC_TESTING_API)
-    TakeInvalidMessageStringForTesting() -> (String error) Synchronous
+    TakeInvalidMessageStringForTesting() -> (String error) Synchronous SwiftTypes SwiftSyncHandler
 #endif
 }
 

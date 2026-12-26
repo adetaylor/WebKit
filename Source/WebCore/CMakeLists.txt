@@ -3606,6 +3606,11 @@ set(WebCore_MEDIA_SOURCE_SWIFT_SOURCES
     platform/graphics/SourceBufferPrivate.swift
     platform/graphics/TrackBuffer.swift
 )
+# DOMAudioSession's members are implemented in Swift on the ports that have the DOM audio session (the Cocoa ports,
+# PlatformEnableCocoa.h); the sources are added to WebCore below.
+set(WebCore_DOM_AUDIO_SESSION_SWIFT_SOURCES
+    Modules/audiosession/DOMAudioSession.swift
+)
 # The audio DSP is Swift on every port with Web Audio (there is no C++ for it). Its interop .cpp files include
 # WebCoreSwift-Generated.h, so they build in WebCore_SwiftInterop, like the other ports' above; the Swift
 # sources are added to WebCore below.
@@ -4161,6 +4166,9 @@ if (APPLE)
         ${WEBCORE_DIR}/loader/ResourceMonitorThrottlerClearCallbackHolder.swift
         ${WEBCORE_DIR}/loader/ServerTimingParser.swift
         ${WEBCORE_DIR}/loader/cocoa/PrivateClickMeasurementCocoa.swift
+        ${WEBCORE_DIR}/Modules/mediasession/MediaMetadata.swift
+        ${WEBCORE_DIR}/Modules/mediasession/MediaSession.swift
+        ${WEBCORE_DIR}/Modules/mediasession/MediaSessionCoordinator.swift
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
         ${WEBCORE_DIR}/platform/RemoteCommandListener.swift
         ${WEBCORE_DIR}/platform/network/CacheValidation.swift
@@ -4169,6 +4177,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/network/ParsedContentRange.swift
         ${WEBCORE_DIR}/platform/network/ParsedContentType.swift
         ${WEBCORE_DIR}/platform/network/RFC8941.swift
+        ${WEBCORE_DIR}/html/MediaElementSession.swift
         ${WEBCORE_DIR}/platform/audio/MediaSessionManagerInterface.swift
         ${WEBCORE_DIR}/platform/audio/PlatformMediaSession.swift
         ${WEBCORE_DIR}/platform/audio/cocoa/AudioCaptureUnit.swift
@@ -4188,6 +4197,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/audio/cocoa/MediaSessionManagerCocoa.swift
         ${WEBCORE_DIR}/platform/audio/mac/AudioSessionMac.swift
         ${WEBCORE_DIR}/platform/audio/mac/SharedRoutingArbitrator.swift
+        ${WEBCORE_DIR}/platform/cocoa/PlaybackSessionModelMediaElement.swift
         ${WEBCORE_DIR}/platform/cocoa/SharedMemoryMapping.swift
         ${WEBCORE_DIR}/platform/graphics/BezierUtilities.swift
         ${WEBCORE_DIR}/platform/graphics/CornerShapeUtilities.swift
@@ -4764,6 +4774,16 @@ if (APPLE)
     # OpenTypeTables.swift's MATH reader is compiled when MathML is enabled, as OpenTypeMathData.cpp is.
     if (ENABLE_MATHML)
         webkit_target_add_swift_options(WebCore "-D ENABLE_MATHML")
+    endif ()
+    # The media session's Swift is compiled under the conditions of the C++ it replaced.
+    if (ENABLE_MEDIA_SESSION)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION")
+    endif ()
+    if (ENABLE_MEDIA_SESSION_COORDINATOR)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION_COORDINATOR")
+    endif ()
+    if (ENABLE_MEDIA_SESSION_PLAYLIST)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION_PLAYLIST")
     endif ()
     # The scrolling thread, which PlatformEnableCocoa.h turns on for PLATFORM(MAC), as WebCore.xcconfig's
     # platform-enabled-swift-args.resp gives it.
@@ -5892,6 +5912,24 @@ else ()
         webkit_target_add_swift_options(WebCore "-D ENABLE_MATHML")
         list(APPEND _webcore_swift_core_submodules platform/graphics/opentype/OpenTypeMathData.h)
     endif ()
+    if (ENABLE_MEDIA_SESSION)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION")
+        target_sources(WebCore PRIVATE
+            ${WEBCORE_DIR}/Modules/mediasession/MediaMetadata.swift
+            ${WEBCORE_DIR}/Modules/mediasession/MediaSession.swift
+            ${WEBCORE_DIR}/Modules/mediasession/MediaSessionCoordinator.swift)
+        list(APPEND _webcore_swift_core_submodules
+            Modules/mediasession/MediaMetadata.h
+            Modules/mediasession/MediaSession.h
+            Modules/mediasession/MediaSessionCoordinator.h
+        )
+        if (ENABLE_MEDIA_SESSION_COORDINATOR)
+            webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION_COORDINATOR")
+        endif ()
+        if (ENABLE_MEDIA_SESSION_PLAYLIST)
+            webkit_target_add_swift_options(WebCore "-D ENABLE_MEDIA_SESSION_PLAYLIST")
+        endif ()
+    endif ()
     if (ENABLE_VIDEO)
         # The media player's and the tracks' Swift clients (MediaPlayer.h, *TrackPrivate.h), which the GPU process's media
         # Swift (GPU_PROCESS_MEDIA_SWIFT) implements, and the headers they import one by one. WebCore's Swift sees only the
@@ -5899,11 +5937,14 @@ else ()
         # wireless playback) are off on GTK and WPE, in their C++ too.
         webkit_target_add_swift_options(WebCore "-D ENABLE_VIDEO")
         target_sources(WebCore PRIVATE
+            ${WEBCORE_DIR}/html/MediaElementSession.swift
             ${WEBCORE_DIR}/platform/SwiftDelegateBox.swift
             ${WEBCORE_DIR}/platform/graphics/SwiftMediaPlayerClientAdapter.swift
             ${WEBCORE_DIR}/platform/graphics/TrackPrivateClientSwiftAdapters.swift
         )
         list(APPEND _webcore_swift_core_submodules
+            html/HTMLMediaElement.h
+            html/MediaElementSession.h
             platform/SharedBuffer.h
 
             platform/graphics/AudioTrackPrivate.h
@@ -6576,6 +6617,11 @@ target_sources(WebCore PRIVATE ${WebCore_WEBGPU_DOM_SWIFT_SOURCES})
 if (ENABLE_MEDIA_SOURCE)
     list(TRANSFORM WebCore_MEDIA_SOURCE_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
     target_sources(WebCore PRIVATE ${WebCore_MEDIA_SOURCE_SWIFT_SOURCES})
+endif ()
+
+if (APPLE)
+    list(TRANSFORM WebCore_DOM_AUDIO_SESSION_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
+    target_sources(WebCore PRIVATE ${WebCore_DOM_AUDIO_SESSION_SWIFT_SOURCES})
 endif ()
 
 if (ENABLE_WEB_AUDIO)

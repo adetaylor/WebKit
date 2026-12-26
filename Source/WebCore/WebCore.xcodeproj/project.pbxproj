@@ -542,6 +542,7 @@
 		0782894825C23FE500A7BA03 /* MediaMetadata.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDDEA2D2538CE0400A1300C /* MediaMetadata.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0782894B25C36FED00A7BA03 /* MediaImage.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDDEA322538CE3500A1300C /* MediaImage.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0782894C25C3700B00A7BA03 /* MediaMetadataInit.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDDEA302538CE1E00A1300C /* MediaMetadataInit.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		CDBA1F352F8C58FA00D30314 /* MediaSessionCaptionTrack.h in Headers */ = {isa = PBXBuildFile; fileRef = CDBA1F332F8C58FA00D30314 /* MediaSessionCaptionTrack.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0783228518013ED800999E0C /* MediaStreamAudioSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 0783228318013ED800999E0C /* MediaStreamAudioSource.h */; };
 		07846343145B151A00A58DF1 /* JSTrackEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 07846341145B151A00A58DF1 /* JSTrackEvent.h */; };
 		07846385145B1B8E00A58DF1 /* JSTrackCustom.h in Headers */ = {isa = PBXBuildFile; fileRef = 07846384145B1B8E00A58DF1 /* JSTrackCustom.h */; };
@@ -787,7 +788,11 @@
 		F5170163D0E54BFDB546A3EA /* AudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8A2BD34C2042D0B377766B /* AudioSession.swift */; };
 		BFE47AF7FA3D193F093FAAF3 /* AudioSessionMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7E222F7B6FBF93DA1474E6 /* AudioSessionMac.swift */; };
 		EEB26BC9E54B168C61BAB853 /* RemoteCommandListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6188066D60CC8F77D251DC /* RemoteCommandListener.swift */; };
+		3F2A91C4D7E05B6A8C1E4D31 /* MediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D30 /* MediaSession.swift */; };
+		0319CE53EBD44B7715D7EDE7 /* MediaMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2329FEA834B367547B066BAA /* MediaMetadata.swift */; };
+		C67490D54CE77E6C5F182041 /* MediaSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596D8473DF5E093A01F49D1A /* MediaSessionCoordinator.swift */; };
 		3F2A91C4D7E05B6A8C1E4D03 /* PlatformMediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D02 /* PlatformMediaSession.swift */; };
+		3F2A91C4D7E05B6A8C1E4D13 /* MediaElementSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D12 /* MediaElementSession.swift */; };
 		3F2A91C4D7E05B6A8C1E4D05 /* MediaSessionManagerInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2A91C4D7E05B6A8C1E4D04 /* MediaSessionManagerInterface.swift */; };
 		A64D84BB2A5C4AC4A64E5F95 /* SharedRoutingArbitrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08BB99C5D5C24D449919C676 /* SharedRoutingArbitrator.swift */; };
 		349C0CEA3BB44EE2963EC295 /* CompressorKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E567949FD7F54C3083743BB8 /* CompressorKernel.swift */; };
@@ -2107,6 +2112,7 @@
 		41201F3727F2F74900D56CC2 /* NotificationEventType.h in Headers */ = {isa = PBXBuildFile; fileRef = 41201F3627F2F74600D56CC2 /* NotificationEventType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4123081B138C429700BCCFCA /* WebCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 93F19B1A08245E5A001E9ABC /* WebCore.framework */; };
 		41230913138C42FF00BCCFCA /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F8216299029F4FB501000131 /* JavaScriptCore.framework */; };
+		C4D5A0B1E2F3A4B5C6D7E8F1 /* DOMAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5A0B1E2F3A4B5C6D7E8F2 /* DOMAudioSession.swift */; };
 		412752D2294C7F2B00387637 /* DOMAudioSession.h in Headers */ = {isa = PBXBuildFile; fileRef = 41621A8D293E00A7006E9442 /* DOMAudioSession.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		412827B227E4AC3C005ADDE2 /* VideoFrame.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B5A3DAD27ABF8C4006C6F97 /* VideoFrame.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4129C9971F59B963009D7403 /* FetchBodySource.h in Headers */ = {isa = PBXBuildFile; fileRef = 413015D61C7B570400091C6F /* FetchBodySource.h */; };
@@ -7103,6 +7109,7 @@
 		F829CFD3C7FA9FA96C68A2B0 /* AudioUnitOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6682717444D224A2211C145 /* AudioUnitOwner.swift */; };
 		21A98D15F974449D96E4F159 /* AudioOutputUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E4F2D1DFCD7B6317938525 /* AudioOutputUnit.swift */; };
 		4DF387C47E44390AF87FA221 /* AudioUnitRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60E2A667FE90190D9E975B53 /* AudioUnitRendering.swift */; };
+		3A7C1E5B9D2F4068A1B3C5D7 /* PlaybackSessionModelMediaElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E8B2A4C6D1F3079B2C4E6A8 /* PlaybackSessionModelMediaElement.swift */; };
 		91BFA2DFFE7253718EDCB168 /* SharedMemoryMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B66FAB0B2328AC7FA9D253 /* SharedMemoryMapping.swift */; };
 		CDC7470424BE2FC700C1868B /* PowerSourceNotifier.h in Headers */ = {isa = PBXBuildFile; fileRef = CDC7470024BE267900C1868B /* PowerSourceNotifier.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDC8B5A2180463470016E685 /* MediaPlayerPrivateMediaSourceAVFObjC.mm in Sources */ = {isa = PBXBuildFile; fileRef = CDC8B5A0180463470016E685 /* MediaPlayerPrivateMediaSourceAVFObjC.mm */; };
@@ -12323,6 +12330,7 @@
 		41621A8B293E0070006E9442 /* Navigator+AudioSession.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; name = "Navigator+AudioSession.idl"; path = "audiosession/Navigator+AudioSession.idl"; sourceTree = "<group>"; };
 		41621A8C293E00A7006E9442 /* NavigatorAudioSession.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NavigatorAudioSession.h; path = audiosession/NavigatorAudioSession.h; sourceTree = "<group>"; };
 		41621A8D293E00A7006E9442 /* DOMAudioSession.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = DOMAudioSession.h; path = audiosession/DOMAudioSession.h; sourceTree = "<group>"; };
+		C4D5A0B1E2F3A4B5C6D7E8F2 /* DOMAudioSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = DOMAudioSession.swift; path = audiosession/DOMAudioSession.swift; sourceTree = "<group>"; };
 		41621A8E293E00A7006E9442 /* DOMAudioSession.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = DOMAudioSession.cpp; path = audiosession/DOMAudioSession.cpp; sourceTree = "<group>"; };
 		41621A8F293E00A8006E9442 /* NavigatorAudioSession.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = NavigatorAudioSession.cpp; path = audiosession/NavigatorAudioSession.cpp; sourceTree = "<group>"; };
 		4162A44D101145AE00DFF3ED /* DedicatedWorkerGlobalScope.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = DedicatedWorkerGlobalScope.cpp; sourceTree = "<group>"; };
@@ -23047,6 +23055,7 @@
 		C6682717444D224A2211C145 /* AudioUnitOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioUnitOwner.swift; sourceTree = "<group>"; };
 		83E4F2D1DFCD7B6317938525 /* AudioOutputUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputUnit.swift; sourceTree = "<group>"; };
 		60E2A667FE90190D9E975B53 /* AudioUnitRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioUnitRendering.swift; sourceTree = "<group>"; };
+		5E8B2A4C6D1F3079B2C4E6A8 /* PlaybackSessionModelMediaElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSessionModelMediaElement.swift; sourceTree = "<group>"; };
 		45B66FAB0B2328AC7FA9D253 /* SharedMemoryMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMemoryMapping.swift; sourceTree = "<group>"; };
 		23C11178A44EF240B0FC3F05 /* CARingBufferSwiftBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CARingBufferSwiftBridge.h; sourceTree = "<group>"; };
 		12E4398BC7BEBE46F0A45731 /* AudioOutputUnit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioOutputUnit.h; sourceTree = "<group>"; };
@@ -25389,7 +25398,11 @@
 		3F8A2BD34C2042D0B377766B /* AudioSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioSession.swift; sourceTree = "<group>"; };
 		DA7E222F7B6FBF93DA1474E6 /* AudioSessionMac.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioSessionMac.swift; sourceTree = "<group>"; };
 		BB6188066D60CC8F77D251DC /* RemoteCommandListener.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteCommandListener.swift; sourceTree = "<group>"; };
+		3F2A91C4D7E05B6A8C1E4D30 /* MediaSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSession.swift; sourceTree = "<group>"; };
+		2329FEA834B367547B066BAA /* MediaMetadata.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaMetadata.swift; sourceTree = "<group>"; };
+		596D8473DF5E093A01F49D1A /* MediaSessionCoordinator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSessionCoordinator.swift; sourceTree = "<group>"; };
 		3F2A91C4D7E05B6A8C1E4D02 /* PlatformMediaSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PlatformMediaSession.swift; sourceTree = "<group>"; };
+		3F2A91C4D7E05B6A8C1E4D12 /* MediaElementSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaElementSession.swift; sourceTree = "<group>"; };
 		3F2A91C4D7E05B6A8C1E4D04 /* MediaSessionManagerInterface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaSessionManagerInterface.swift; sourceTree = "<group>"; };
 		08BB99C5D5C24D449919C676 /* SharedRoutingArbitrator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SharedRoutingArbitrator.swift; sourceTree = "<group>"; };
 		E567949FD7F54C3083743BB8 /* CompressorKernel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompressorKernel.swift; sourceTree = "<group>"; };
@@ -29002,6 +29015,7 @@
 			children = (
 				41621A8E293E00A7006E9442 /* DOMAudioSession.cpp */,
 				41621A8D293E00A7006E9442 /* DOMAudioSession.h */,
+				C4D5A0B1E2F3A4B5C6D7E8F2 /* DOMAudioSession.swift */,
 				41621A8A293E0070006E9442 /* DOMAudioSession.idl */,
 				41621A8B293E0070006E9442 /* Navigator+AudioSession.idl */,
 				41621A8F293E00A8006E9442 /* NavigatorAudioSession.cpp */,
@@ -35365,6 +35379,7 @@
 				97205AB41239291000B17380 /* MediaDocument.h */,
 				07FE99DA18807A7D00256648 /* MediaElementSession.cpp */,
 				07FE99DB18807A7D00256648 /* MediaElementSession.h */,
+				3F2A91C4D7E05B6A8C1E4D12 /* MediaElementSession.swift */,
 				2D9BF7011DBFBB24007A7D99 /* MediaEncryptedEvent.cpp */,
 				2D9BF7021DBFBB24007A7D99 /* MediaEncryptedEvent.h */,
 				2D9BF7031DBFBB24007A7D99 /* MediaEncryptedEvent.idl */,
@@ -36621,6 +36636,7 @@
 				5CFC9C822B71ABF200F8D289 /* SerializedPlatformDataCueValue.mm */,
 				1A4A95510B4EDCFF002D8C3C /* SharedBufferCocoa.mm */,
 				4688C4B42B6B0697003533C9 /* SharedMemoryCocoa.mm */,
+				5E8B2A4C6D1F3079B2C4E6A8 /* PlaybackSessionModelMediaElement.swift */,
 				45B66FAB0B2328AC7FA9D253 /* SharedMemoryMapping.swift */,
 				41DC04FB27A83C92008CF968 /* SharedVideoFrameInfo.h */,
 				41DC04FD27A83C93008CF968 /* SharedVideoFrameInfo.mm */,
@@ -42656,6 +42672,9 @@
 				CDDDEA332538CE6200A1300C /* MediaPositionState.idl */,
 				CDDDEA242538CD8000A1300C /* MediaSession.cpp */,
 				CDDDEA232538CD8000A1300C /* MediaSession.h */,
+				2329FEA834B367547B066BAA /* MediaMetadata.swift */,
+				3F2A91C4D7E05B6A8C1E4D30 /* MediaSession.swift */,
+				596D8473DF5E093A01F49D1A /* MediaSessionCoordinator.swift */,
 				CDDDEA222538CD8000A1300C /* MediaSession.idl */,
 				CDDDEA2B2538CDE300A1300C /* MediaSessionAction.h */,
 				CDDDEA2A2538CDE300A1300C /* MediaSessionAction.idl */,
@@ -50108,6 +50127,7 @@
 				A8EA800E0A19516E00A8EF5F /* MediaList.h in Headers */,
 				0782894825C23FE500A7BA03 /* MediaMetadata.h in Headers */,
 				0782894C25C3700B00A7BA03 /* MediaMetadataInit.h in Headers */,
+				CDBA1F352F8C58FA00D30314 /* MediaSessionCaptionTrack.h in Headers */,
 				34D6913D83C54474255F32FD /* MediaParsersCxxBridging.h in Headers */,
 				49C1635FCC3E3B7CC587E3D0 /* MediaParsersShellSupport.h in Headers */,
 				6E890A9F566840529009001F /* MediaParsersTesting.h in Headers */,
@@ -53789,6 +53809,7 @@
 				73E14E1EBB9AAFBF11B33DC6 /* AudioCaptureDevices.swift in Sources */,
 				752E4FD6896824EABC5CF74E /* AudioCaptureUnit.swift in Sources */,
 				B3E1C0D25F3B4A6E9C1D2E03 /* AudioContext.swift in Sources */,
+				C4D5A0B1E2F3A4B5C6D7E8F1 /* DOMAudioSession.swift in Sources */,
 				3272A4D9C454A8793AFBCC67 /* AudioControlThread.swift in Sources */,
 				5E7A1C3D9B2F4A6081D3C5E7 /* AudioDestinationCocoa.swift in Sources */,
 				DEBF3BE43898438E88D036E6 /* AudioDSP.swift in Sources */,
@@ -54386,7 +54407,11 @@
 				7E1A5C01A0B14D2E8F300004 /* PlaceholderModelPlayer.swift in Sources */,
 				4D1CC9AFD21FB6B1D7789729 /* PlatformControlMac.swift in Sources */,
 				CEA284662141E84900E407E8 /* PlatformEventFactoryIOS.mm in Sources */,
+				0319CE53EBD44B7715D7EDE7 /* MediaMetadata.swift in Sources */,
+				3F2A91C4D7E05B6A8C1E4D31 /* MediaSession.swift in Sources */,
+				C67490D54CE77E6C5F182041 /* MediaSessionCoordinator.swift in Sources */,
 				3F2A91C4D7E05B6A8C1E4D03 /* PlatformMediaSession.swift in Sources */,
+				3F2A91C4D7E05B6A8C1E4D13 /* MediaElementSession.swift in Sources */,
 				AA12DF491743DF83004DAFDF /* PlatformSpeechSynthesizerCocoa.mm in Sources */,
 				A19311042D113B7C003C8410 /* PlatformTimeRangesCocoa.mm in Sources */,
 				1F95C34F2B644B28006F7B93 /* PlaybackSessionInterfaceAVKitLegacy.mm in Sources */,
@@ -54544,6 +54569,7 @@
 				4B8E6F1A9C2D5073E8A1B4C6 /* PlatformDynamicRangeLimit.swift in Sources */,
 				5E1C7A2D9F3B4E6A8D0B1C25 /* GraphicsTypes.swift in Sources */,
 				B6F201102EAC22B200BBF4AA /* ShareableSpatialImage.cpp in Sources */,
+				3A7C1E5B9D2F4068A1B3C5D7 /* PlaybackSessionModelMediaElement.swift in Sources */,
 				91BFA2DFFE7253718EDCB168 /* SharedMemoryMapping.swift in Sources */,
 				A64D84BB2A5C4AC4A64E5F95 /* SharedRoutingArbitrator.swift in Sources */,
 				41DF2D5E27A9452A00F25A21 /* SharedVideoFrameInfo.mm in Sources */,

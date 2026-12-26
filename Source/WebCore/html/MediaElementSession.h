@@ -69,7 +69,7 @@ struct MediaPositionState;
 
 enum class MediaSessionPlaybackState : uint8_t;
 
-class MediaElementSession final : public PlatformMediaSession {
+class SWIFT_PRIVATE_FILEID("WebCore/MediaElementSession.swift") MediaElementSession final : public PlatformMediaSession {
     WTF_MAKE_TZONE_ALLOCATED(MediaElementSession);
 public:
     static Ref<MediaElementSession> create(HTMLMediaElement& element)
@@ -248,6 +248,19 @@ private:
 
     void addMediaUsageManagerSessionIfNecessary();
 
+    // FIXME: Remove when Swift's super reaches PlatformMediaSession's implementation of these virtual functions.
+    void clientWillBeginAutoplayingInBase() { PlatformMediaSession::clientWillBeginAutoplaying(); }
+    void setStateInBase(State state) { PlatformMediaSession::setState(state); }
+    bool clientWillPausePlaybackInBase() { return PlatformMediaSession::clientWillPausePlayback(); }
+    void clientCharacteristicsChangedInBase(bool positionChanged) { PlatformMediaSession::clientCharacteristicsChanged(positionChanged); }
+
+    // FIXME: Remove this when Swift can import WebCore::Timer.
+    void stopClientDataBufferingTimer()
+    {
+        if (m_clientDataBufferingTimer.isActive())
+            m_clientDataBufferingTimer.stop();
+    }
+
     WeakPtr<HTMLMediaElement> m_element;
     BehaviorRestrictions m_restrictions;
 
@@ -286,6 +299,12 @@ private:
 };
 
 String convertEnumerationToString(const MediaPlaybackDenialReason);
+
+bool autoplayPermittedWhileInvisible(const HTMLMediaElement&);
+
+// FIXME: Remove when the main content checks are in Swift.
+bool isElementLargeEnoughForMainContent(const HTMLMediaElement&, MediaSessionMainContentPurpose);
+bool isElementMainContentForPurposesOfAutoplay(const HTMLMediaElement&, bool shouldHitTestMainFrame);
 
 } // namespace WebCore
 

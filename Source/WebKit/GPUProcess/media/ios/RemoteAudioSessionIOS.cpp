@@ -58,13 +58,8 @@ void RemoteAudioSessionIOS::providePresentingApplicationPID(GPUConnectionToWebPr
     // and it's not straightforward to know in the GPU process which page is responsible for activating
     // the shared AVAudioSession. In reality, all pages in a given web process share a presenting
     // application, so it's sufficient to use the first page's audit token.
-    auto& auditTokens = webProcessConnection.presentingApplicationAuditTokens();
-    if (!auditTokens.isEmpty())
-        pid = webProcessConnection.presentingApplicationPID(*auditTokens.keys().begin());
-#ifndef NDEBUG
-    for (auto& pageIdentifier : auditTokens.keys())
-        ASSERT(pid == webProcessConnection.presentingApplicationPID(pageIdentifier));
-#endif
+    if (webProcessConnection.presentingApplicationAuditTokenCount())
+        pid = webProcessConnection.firstPresentingApplicationPID();
 #endif
 
     protect(MediaSessionHelper::sharedHelper())->providePresentingApplicationPID(pid);
@@ -93,8 +88,8 @@ void RemoteAudioSessionPresentingProcesses::add(GPUConnectionToWebProcess& gpuCo
     m_shouldAppendParentProcess = true;
     if (!isActive)
         return;
-    for (auto& token : gpuConnectionToWebProcess.presentingApplicationAuditTokens().values())
-        m_processes.append(token.auditToken());
+    for (size_t index = 0, count = gpuConnectionToWebProcess.presentingApplicationAuditTokenCount(); index < count; ++index)
+        m_processes.append(gpuConnectionToWebProcess.presentingApplicationAuditTokenAt(index));
 }
 
 void RemoteAudioSessionPresentingProcesses::commit()

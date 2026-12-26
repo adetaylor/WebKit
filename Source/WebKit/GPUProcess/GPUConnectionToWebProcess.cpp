@@ -37,7 +37,6 @@
 #include "GPUProcessProxyMessages.h"
 #include "LibWebRTCCodecsProxyMessages.h"
 #include "Logging.h"
-#include "MediaOverridesForTesting.h"
 #include "MessageSenderInlines.h"
 #include "RemoteGPUMessages.h"
 #include "RemoteMediaPlayerManagerProxy.h"
@@ -70,17 +69,10 @@
 #include "RemoteMediaSessionHelperProxy.h"
 #endif
 
-#if PLATFORM(COCOA)
-#include <WebCore/SystemBattery.h>
-#endif
-
 #if ENABLE(AV1) && PLATFORM(COCOA)
 #include <WebCore/AV1UtilitiesCocoa.h>
 #endif
 
-#if ENABLE(VP9) && PLATFORM(COCOA)
-#include <WebCore/VP9UtilitiesCocoa.h>
-#endif
 #if (ENABLE(OPUS) || ENABLE(VORBIS)) && PLATFORM(COCOA)
 #include <WebCore/WebMAudioUtilitiesCocoa.h>
 #endif
@@ -93,10 +85,6 @@
 #if ENABLE(WEB_AUDIO) && PLATFORM(IOS_FAMILY) && HAVE(SPATIAL_AUDIO_EXPERIENCE)
 #include <WebCore/AudioOutputUnit.h>
 #include <WebCore/SpatialAudioExperienceHelper.h>
-#endif
-
-#if ENABLE(MEDIA_STREAM)
-#include <WebCore/SecurityOrigin.h>
 #endif
 
 #if USE(GRAPHICS_LAYER_WC)
@@ -118,7 +106,6 @@
 #include "LayerHostingContext.h"
 #endif
 
-#define MESSAGE_CHECK(assertion) MESSAGE_CHECK_BASE(assertion, m_connection)
 
 namespace WebKit {
 using namespace WebCore;
@@ -142,14 +129,8 @@ GPUConnectionToWebProcess::GPUConnectionToWebProcess(GPUProcess& gpuProcess, Web
     })
 #endif
     , m_sessionID(sessionID)
-#if ENABLE(MEDIA_STREAM)
-    , m_captureOrigin(SecurityOrigin::createOpaque())
-#endif
 #if ENABLE(VIDEO)
     , m_videoFrameObjectHeap(RemoteVideoFrameObjectHeap::create(m_connection.get()))
-#endif
-#if HAVE(AUDIT_TOKEN)
-    , m_presentingApplicationAuditTokens(WTF::move(parameters.presentingApplicationAuditTokens))
 #endif
 #if PLATFORM(COCOA)
     , m_applicationBundleIdentifier(parameters.applicationBundleIdentifier)
@@ -163,6 +144,11 @@ GPUConnectionToWebProcess::GPUConnectionToWebProcess(GPUProcess& gpuProcess, Web
     RELEASE_ASSERT(RunLoop::isMain());
 
     m_swiftState = createSwiftState(m_webProcessIdentifier.toUInt64(), m_isLockdownModeEnabled);
+#if HAVE(AUDIT_TOKEN)
+    // FIXME: Move the tokens into the Swift state when Swift can take the parameters' map.
+    for (auto& [pageIdentifier, auditToken] : parameters.presentingApplicationAuditTokens)
+        setPresentingApplicationAuditToken(pageIdentifier, auditToken);
+#endif
 
 #if PLATFORM(COCOA) && USE(LIBWEBRTC)
     Ref codecsQueue = gpuProcess.libWebRTCCodecsQueue();
@@ -373,13 +359,6 @@ RemoteAudioVideoRendererProxyManager& GPUConnectionToWebProcess::remoteAudioVide
 }
 #endif
 
-#if ENABLE(VIDEO)
-void GPUConnectionToWebProcess::canDecodeExtendedType(PlatformMediaDecodingType platformType, ContentType contentType, CompletionHandler<void(bool)>&& completionHandler) const
-{
-    completionHandler(swiftCanDecodeExtendedType(platformType, WTF::move(contentType)));
-}
-#endif
-
 #if PLATFORM(IOS_FAMILY)
 void GPUConnectionToWebProcess::providePresentingApplicationPID(WebCore::PageIdentifier pageIdentifier) const
 {
@@ -394,28 +373,6 @@ void GPUConnectionToWebProcess::providePresentingApplicationPID(WebCore::PageIde
 }
 #endif
 
-void GPUConnectionToWebProcess::createRenderingBackend(RemoteRenderingBackendIdentifier identifier, IPC::StreamServerConnection::Handle&& connectionHandle)
-{
-    IPC::StreamServerConnectionParameters params;
-#if ENABLE(IPC_TESTING_API)
-    params.ignoreInvalidMessageForTesting = connection().ignoreInvalidMessageForTesting();
-#endif
-    auto streamConnection = IPC::StreamServerConnection::tryCreate(WTF::move(connectionHandle), params);
-    MESSAGE_CHECK(streamConnection);
-
-    if (swiftHasRenderingBackend(identifier.toUInt64())) {
-        streamConnection->invalidate();
-        MESSAGE_CHECK(false);
-    }
-    Ref renderingBackend = RemoteRenderingBackend::create(*this, identifier, streamConnection.releaseNonNull());
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-    swiftAddRenderingBackend(identifier.toUInt64(), renderingBackend, videoFrameObjectHeap(), webProcessIdentity(), !!webProcessIdentity());
-#else
-    swiftAddRenderingBackend(identifier.toUInt64(), renderingBackend);
-#endif
-    renderingBackend->startListeningForIPC();
-}
-
 Function<void(IPC::MessageName)> GPUConnectionToWebProcess::terminateWebProcessOnInvalidMessage()
 {
     return [weakThis = ThreadSafeWeakPtr { *this }, webProcessIdentifier = webProcessIdentifier()](IPC::MessageName messageName) {
@@ -427,25 +384,43 @@ Function<void(IPC::MessageName)> GPUConnectionToWebProcess::terminateWebProcessO
     };
 }
 
-// The stream connections of the receivers that Swift makes, which can't take their handles, and of CreateGPU's check.
-RefPtr<IPC::StreamServerConnection> GPUConnectionToWebProcess::tryCreateStreamConnection(IPC::StreamServerConnection::Handle&& connectionHandle)
+static RefPtr<IPC::StreamServerConnection> tryCreateStreamConnection(GPUConnectionToWebProcess& connectionToWebProcess, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>& handle)
 {
+    auto value = handle.take();
+    RELEASE_ASSERT(value);
     IPC::StreamServerConnectionParameters params;
 #if ENABLE(IPC_TESTING_API)
-    params.ignoreInvalidMessageForTesting = connection().ignoreInvalidMessageForTesting();
+    params.ignoreInvalidMessageForTesting = connectionToWebProcess.connection().ignoreInvalidMessageForTesting();
 #endif
-    return IPC::StreamServerConnection::tryCreate(WTF::move(connectionHandle), params);
+    return IPC::StreamServerConnection::tryCreate(WTF::move(*value), params);
+}
+
+bool GPUConnectionToWebProcess::createRenderingBackendForHandle(uint64_t identifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>& handle, bool isNew)
+{
+    RefPtr streamConnection = tryCreateStreamConnection(*this, handle);
+    if (!streamConnection)
+        return false;
+    if (!isNew) {
+        // Nothing keeps the connection, which must be invalidated before it is destroyed. Its caller fails the message
+        // check on the duplicate identifier, so that the connection has the reason the C++ check recorded.
+        streamConnection->invalidate();
+        return true;
+    }
+    Ref renderingBackend = RemoteRenderingBackend::create(*this, RemoteRenderingBackendIdentifier { identifier }, streamConnection.releaseNonNull());
+    swiftAddRenderingBackend(identifier, renderingBackend);
+    renderingBackend->startListeningForIPC();
+    return true;
 }
 
 #if ENABLE(WEBGL)
-void GPUConnectionToWebProcess::createGraphicsContextGL(RemoteGraphicsContextGLIdentifier identifier, WebCore::GraphicsContextGLAttributes attributes, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
+bool GPUConnectionToWebProcess::createGraphicsContextGLForHandle(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>& handle, const WebCore::GraphicsContextGLAttributes& attributes)
 {
-    if (!swiftShouldCreateGraphicsContextGL(identifier.toUInt64(), attributes.supportWebGLDraftExtensions, renderingBackendIdentifier.toUInt64()))
-        return;
-    RefPtr streamConnection = tryCreateStreamConnection(WTF::move(connectionHandle));
-    MESSAGE_CHECK(streamConnection);
-    Ref owner = IPC::SwiftReceiverOwner::create(streamConnection.releaseNonNull(), remoteGraphicsContextGLStreamWorkQueueSingleton(), Messages::RemoteGraphicsContextGL::messageReceiverName(), identifier.toUInt64(), sharedPreferencesForWebProcessValue(), terminateWebProcessOnInvalidMessage());
-    swiftAddGraphicsContextGL(identifier.toUInt64(), renderingBackendIdentifier.toUInt64(), owner, attributes);
+    RefPtr streamConnection = tryCreateStreamConnection(*this, handle);
+    if (!streamConnection)
+        return false;
+    Ref owner = IPC::SwiftReceiverOwner::create(streamConnection.releaseNonNull(), remoteGraphicsContextGLStreamWorkQueueSingleton(), Messages::RemoteGraphicsContextGL::messageReceiverName(), identifier, sharedPreferencesForWebProcessValue(), terminateWebProcessOnInvalidMessage());
+    swiftAddGraphicsContextGL(identifier, renderingBackendIdentifier, owner, attributes);
+    return true;
 }
 
 #if !PLATFORM(COCOA)
@@ -455,45 +430,34 @@ void GPUConnectionToWebProcess::createGraphicsContextGLResources(WebCore::Graphi
     RemoteGraphicsContextGLResources::create(*this, WTF::move(attributes), RemoteGraphicsContextGLIdentifier { identifier }, renderingBackend, owner);
 }
 #endif
+#endif
 
+#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
+bool GPUConnectionToWebProcess::createGPUForHandle(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>& handle)
+{
+    RefPtr streamConnection = tryCreateStreamConnection(*this, handle);
+    if (!streamConnection)
+        return false;
+    Ref owner = IPC::SwiftReceiverOwner::create(streamConnection.releaseNonNull(), "WebGPU work queue"_s, Messages::RemoteGPU::messageReceiverName(), identifier, sharedPreferencesForWebProcessValue(), terminateWebProcessOnInvalidMessage());
+    swiftAddGPU(identifier, renderingBackendIdentifier, owner);
+    return true;
+}
+#else
+bool GPUConnectionToWebProcess::discardStreamConnectionOfHandle(IPC::CxxDecodedArgument<IPC::StreamServerConnection::Handle>& handle)
+{
+    RefPtr streamConnection = tryCreateStreamConnection(*this, handle);
+    if (!streamConnection)
+        return false;
+    // Nothing keeps the connection, which must be invalidated before it is destroyed.
+    streamConnection->invalidate();
+    return true;
+}
 #endif
 
 #if ENABLE(LINEAR_MEDIA_PLAYER)
 VideoReceiverEndpointManager& GPUConnectionToWebProcess::videoReceiverEndpointManager() LIFETIME_BOUND
 {
     return m_videoReceiverEndpointManager.get(*this);
-}
-#endif
-
-#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
-void GPUConnectionToWebProcess::createGPU(RemoteGPUIdentifier identifier, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
-{
-    if (!swiftShouldCreateGPU(identifier.toUInt64(), renderingBackendIdentifier.toUInt64()))
-        return;
-    RefPtr streamConnection = tryCreateStreamConnection(WTF::move(connectionHandle));
-    MESSAGE_CHECK(streamConnection);
-    Ref owner = IPC::SwiftReceiverOwner::create(streamConnection.releaseNonNull(), "WebGPU work queue"_s, Messages::RemoteGPU::messageReceiverName(), identifier.toUInt64(), sharedPreferencesForWebProcessValue(), terminateWebProcessOnInvalidMessage());
-#if HAVE(TASK_IDENTITY_TOKEN)
-    MachSendRight webProcessResourceOwner { webProcessIdentity().taskId() };
-#else
-    MachSendRight webProcessResourceOwner;
-#endif
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-    swiftAddGPU(identifier.toUInt64(), renderingBackendIdentifier.toUInt64(), owner, WTF::move(webProcessResourceOwner), videoFrameObjectHeap(), webProcessIdentity(), !!webProcessIdentity());
-#else
-    swiftAddGPU(identifier.toUInt64(), renderingBackendIdentifier.toUInt64(), owner, WTF::move(webProcessResourceOwner));
-#endif
-}
-
-#else
-void GPUConnectionToWebProcess::createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnection::Handle&& connectionHandle)
-{
-    if (!swiftHasRenderingBackend(renderingBackendIdentifier.toUInt64()))
-        return;
-    RefPtr streamConnection = tryCreateStreamConnection(WTF::move(connectionHandle));
-    MESSAGE_CHECK(streamConnection);
-    // Nothing keeps the connection, which must be invalidated before it is destroyed.
-    streamConnection->invalidate();
 }
 #endif
 
@@ -527,13 +491,6 @@ void GPUConnectionToWebProcess::postNowPlayingRemoteControlCommandForTesting(Web
 {
     gpuProcess().nowPlayingManager().didReceiveRemoteControlCommand(type, argument);
 }
-
-#if PLATFORM(COCOA) && ENABLE(VIDEO)
-void GPUConnectionToWebProcess::hostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier mediaElementIdentifier, CompletionHandler<void(std::optional<WebCore::FloatRect>)>&& completionHandler)
-{
-    completionHandler(swiftHostedVideoLayerBoundsForTesting(mediaElementIdentifier));
-}
-#endif
 
 void GPUConnectionToWebProcess::setNowPlayingManagerRemoteCommands(uint32_t commandMask, bool supportsSeeking)
 {
@@ -572,30 +529,6 @@ void GPUConnectionToWebProcess::setMonitorsWirelessRoutes(bool monitors)
 }
 #endif
 
-void GPUConnectionToWebProcess::setMediaOverridesForTesting(MediaOverridesForTesting overrides)
-{
-    if (!m_sharedPreferencesForWebProcess.allowTestOnlyIPC) {
-        MESSAGE_CHECK(!overrides.systemHasAC && !overrides.systemHasBattery && !overrides.vp9HardwareDecoderDisabled && !overrides.vp9DecoderDisabled && !overrides.vp9ScreenSizeAndScale);
-#if PLATFORM(COCOA)
-#if ENABLE(VP9)
-        VP9TestingOverrides::singleton().resetOverridesToDefaultValues();
-#endif
-        SystemBatteryStatusTestingOverrides::singleton().resetOverridesToDefaultValues();
-#endif
-        return;
-    }
-#if ENABLE(VP9) && PLATFORM(COCOA)
-    VP9TestingOverrides::singleton().setHardwareDecoderDisabled(WTF::move(overrides.vp9HardwareDecoderDisabled));
-    VP9TestingOverrides::singleton().setVP9DecoderDisabled(WTF::move(overrides.vp9DecoderDisabled));
-    VP9TestingOverrides::singleton().setVP9ScreenSizeAndScale(WTF::move(overrides.vp9ScreenSizeAndScale));
-#endif
-
-#if PLATFORM(COCOA)
-    SystemBatteryStatusTestingOverrides::singleton().setHasAC(WTF::move(overrides.systemHasAC));
-    SystemBatteryStatusTestingOverrides::singleton().setHasBattery(WTF::move(overrides.systemHasBattery));
-#endif
-}
-
 bool GPUConnectionToWebProcess::dispatchSyncMessage(IPC::Connection& connection, IPC::Decoder& decoder, UniqueRef<IPC::Encoder>& replyEncoder)
 {
     switch (decoder.messageReceiverName()) {
@@ -625,17 +558,6 @@ bool GPUConnectionToWebProcess::dispatchSyncMessage(IPC::Connection& connection,
     return swiftRoutesUnregisteredReceiver(decoder.messageReceiverName());
 }
 
-#if ENABLE(MEDIA_STREAM)
-bool GPUConnectionToWebProcess::setCaptureAttributionString()
-{
-#if PLATFORM(COCOA)
-    return gpuProcess().setCaptureAttributionString(m_captureOrigin->data());
-#else
-    return false;
-#endif
-}
-#endif // ENABLE(MEDIA_STREAM)
-
 #if ENABLE(VIDEO)
 RemoteVideoFrameObjectHeap& GPUConnectionToWebProcess::videoFrameObjectHeap() const
 {
@@ -651,40 +573,6 @@ void GPUConnectionToWebProcess::updateSampleBufferDisplayLayerBoundsAndPosition(
 }
 #endif
 
-#if HAVE(AUDIT_TOKEN)
-std::optional<audit_token_t> GPUConnectionToWebProcess::presentingApplicationAuditToken(WebCore::PageIdentifier pageIdentifier) const
-{
-    auto iterator = m_presentingApplicationAuditTokens.find(pageIdentifier);
-    if (iterator != m_presentingApplicationAuditTokens.end())
-        return iterator->value.auditToken();
-
-    if (auto parentAuditToken = protect(m_gpuProcess->parentProcessConnection())->getAuditToken())
-        return *parentAuditToken;
-
-    return std::nullopt;
-}
-
-void GPUConnectionToWebProcess::setPresentingApplicationAuditToken(WebCore::PageIdentifier pageIdentifier, std::optional<CoreIPCAuditToken> auditToken)
-{
-    if (auditToken)
-        m_presentingApplicationAuditTokens.set(pageIdentifier, *auditToken);
-    else
-        m_presentingApplicationAuditTokens.remove(pageIdentifier);
-}
-#endif
-
-#if ENABLE(IPC_TESTING_API)
-void GPUConnectionToWebProcess::takeInvalidMessageStringForTesting(CompletionHandler<void(String&&)>&& callback)
-{
-    String error = connection().takeErrorString();
-    if (error.isNull())
-        error = emptyString();
-    callback(WTF::move(error));
-}
-#endif
-
 } // namespace WebKit
-
-#undef MESSAGE_CHECK
 
 #endif // ENABLE(GPU_PROCESS)

@@ -79,12 +79,20 @@ final class GPUProcessState {
     var capturePreviewLayer: WebKit.SampleBufferDisplayLayerHost?
     var capturePreviewVideoDeviceID = ""
     var capturePreviewVideoPage: WebCore.PageIdentifier?
+    fileprivate var capturePreviewSandboxExtensions: [WebKit.SandboxExtension] = []
     #endif
     var lastCaptureEnvironment: (process: WebCore.ProcessIdentifier, page: WebCore.PageIdentifier)?
     #endif
     #endif
 
     fileprivate nonisolated init() {
+    }
+}
+
+extension GPUProcessState: CustomReflectable {
+    // FIXME: Drop this when a mirror of a main-actor state no longer copies fields the main thread mutates.
+    nonisolated var customMirror: Mirror {
+        Mirror(self, children: [:])
     }
 }
 
@@ -1250,10 +1258,8 @@ extension WebKit.GPUProcess {
     #if WTF_PLATFORM_COCOA
     // FIXME: The manager is per process while requests are per page, so for now fail a second page's prompt while another
     // is up until we figure out a better solution.
-    @cxx
-    @implementation
     @MainActor
-    func swiftCanStartCapturePreview(_ pageIdentifier: WebCore.PageIdentifier) -> Bool {
+    private func canStartCapturePreview(_ pageIdentifier: WebCore.PageIdentifier) -> Bool {
         if let page = state.capturePreviewPage, page.toUInt64() != pageIdentifier.toUInt64() {
             WebKit.LogChannel.WebRTC().releaseLog.error("GPUProcess::startCapturePreview: a preview is already running for another page")
             return false
@@ -1262,11 +1268,8 @@ extension WebKit.GPUProcess {
         return true
     }
 
-    // After C++ has consumed the preview's sandbox extensions.
-    @cxx
-    @implementation
     @MainActor
-    func swiftPrepareCapturePreview(
+    private func prepareCapturePreview(
         _ pageIdentifier: WebCore.PageIdentifier,
         _ hasCamera: Bool,
         _ applicationBundleIdentifier: WTF.String,
@@ -1290,13 +1293,13 @@ extension WebKit.GPUProcess {
         return true
     }
 
-    // With the layer C++ made for the camera, if there is one.
+    // FIXME: (rdar://192229333) C++ unpacks the capture devices because the receiver takes rvalue references and a CompletionHandler, which an @cxx @implementation cannot.
     @cxx
     @implementation
     @MainActor
     func swiftStartCapturePreviewForPage(
         _ pageIdentifier: WebCore.PageIdentifier,
-        _ layer: WebKit.SampleBufferDisplayLayerHost?,
+        _ hasCamera: Bool,
         _ videoDeviceID: WTF.String,
         _ videoDeviceLabel: WTF.String,
         _ videoDeviceIsDefault: Bool,
@@ -1304,9 +1307,32 @@ extension WebKit.GPUProcess {
         _ audioDeviceLabel: WTF.String,
         _ audioDeviceIsDefault: Bool,
         _ previewSize: WebCore.IntSize,
-        _ orientation: Int32
+        _ orientation: Int32,
+        _ sandboxExtensions: WebKit.GPUProcessSandboxExtensionsArgument,
+        _ applicationBundleIdentifier: WTF.String,
+        _ origin: WebCore.SecurityOriginData
     ) -> WebCore.HostingContext {
         let state = state
+        guard canStartCapturePreview(pageIdentifier) else {
+            return WebCore.HostingContext()
+        }
+        // Do not consumePermanently(): the preview's extensions are revoked when the prompt is dismissed. If the user
+        // gives permission to capture the sandbox will be extended as necessary.
+        var handles = sandboxExtensions.take()
+        var extensions: [WebKit.SandboxExtension] = []
+        while !handles.isEmpty() {
+            let created = WebKit.SandboxExtension.create(consuming: handles.takeLast())
+            if let sandboxExtension = withExtendedLifetime(created, { created.get() }) {
+                extensions.append(sandboxExtension)
+            }
+        }
+        for sandboxExtension in extensions.reversed() where sandboxExtension.consume() {
+            state.capturePreviewSandboxExtensions.append(sandboxExtension)
+        }
+        guard prepareCapturePreview(pageIdentifier, hasCamera, applicationBundleIdentifier, origin) else {
+            return WebCore.HostingContext()
+        }
+        let layer = hasCamera ? makeCapturePreviewLayer(previewSize) : nil
         let result = CapturePreviewStart(
             rawValue: swiftStartCapturePreview(
                 pageIdentifier.toUInt64(),
@@ -1337,6 +1363,29 @@ extension WebKit.GPUProcess {
     }
 
     @MainActor
+    private func makeCapturePreviewLayer(_ previewSize: WebCore.IntSize) -> WebKit.SampleBufferDisplayLayerHost? {
+        let host = WebKit.SampleBufferDisplayLayerHost.create(
+            previewSize,
+            false,
+            true,
+            false,
+            consuming: WebKit.SampleBufferDisplayLayerHostStatusHandler(Self.capturePreviewLayerFailed),
+            consuming: WebKit.SampleBufferDisplayLayerHostCountersHandler(Self.capturePreviewLayerCounted)
+        )
+        if host == nil {
+            WebKit.LogChannel.WebRTC().releaseLog.error("CapturePreviewManager unable to create or initialize a display layer")
+        }
+        return host
+    }
+
+    private nonisolated static func capturePreviewLayerFailed(_ didFail: Bool) {
+        WebKit.LogChannel.WebRTC().releaseLog.error("CapturePreviewManager display layer status failed")
+    }
+
+    private nonisolated static func capturePreviewLayerCounted(_ totalFrameCount: UInt64, _ droppedFrameCount: UInt64) {
+    }
+
+    @MainActor
     private func setUpCapturePreviewEnvironment(
         _ pageIdentifier: WebCore.PageIdentifier,
         _ origin: WebCore.SecurityOriginData,
@@ -1352,6 +1401,16 @@ extension WebKit.GPUProcess {
         #else
         return true
         #endif
+    }
+
+    @MainActor
+    private func revokeCapturePreviewSandboxExtensions() {
+        let state = state
+        let extensions = state.capturePreviewSandboxExtensions
+        state.capturePreviewSandboxExtensions = []
+        for sandboxExtension in extensions {
+            _ = sandboxExtension.revoke()
+        }
     }
 
     @cxx

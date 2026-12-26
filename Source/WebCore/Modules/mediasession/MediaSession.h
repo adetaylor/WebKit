@@ -62,6 +62,12 @@ template<typename> class ExceptionOr;
 
 enum class CaptionUserPreferencesDisplayMode : uint8_t;
 
+// Names for the instantiations Swift cannot spell inline.
+using MediaSessionExceptionOrVoid = ExceptionOr<void>;
+using RefPtrMediaMetadata = RefPtr<MediaMetadata>;
+using OptionalMediaPositionState = std::optional<MediaPositionState>;
+using MediaSessionCaptionTrackVector = Vector<MediaSessionCaptionTrack>;
+
 class MediaSessionObserver : public AbstractRefCountedAndCanMakeWeakPtr<MediaSessionObserver> {
 public:
     virtual ~MediaSessionObserver() = default;
@@ -76,21 +82,22 @@ public:
 #endif
 };
 
-class MediaSession final
+// Safety: a MediaSession is created, used and destroyed on the main thread only (its Navigator creates it through NavigatorMediaSession, and hasObserver asserts it), and no Swift-visible factory hands one to another thread.
+class SWIFT_PRIVATE_FILEID("WebCore/MediaSession.swift") MediaSession final
     : public RefCounted<MediaSession>
     , public PlatformMediaSessionClient
     , public ActiveDOMObject {
     WTF_MAKE_TZONE_ALLOCATED(MediaSession);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MediaSession);
 public:
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     static Ref<MediaSession> create(Navigator&);
     WEBCORE_EXPORT virtual ~MediaSession();
 
     MediaMetadata* metadata() const LIFETIME_BOUND { return m_metadata.get(); };
-    void setMetadata(RefPtr<MediaMetadata>&&);
+    void setMetadata(RefPtr<MediaMetadata>);
     void metadataUpdated(const MediaMetadata&);
 
     MediaSessionPlaybackState playbackState() const { return m_playbackState; };
@@ -106,10 +113,11 @@ public:
 
     template <typename Visitor> void visitActionHandlersInGCThread(Visitor&) const;
 
-    ExceptionOr<void> setPositionState(std::optional<MediaPositionState>&&);
+    ExceptionOr<void> setPositionState(std::optional<MediaPositionState>);
     std::optional<MediaPositionState> positionState() const { return m_positionState; }
 
     WEBCORE_EXPORT std::optional<double> currentPosition() const;
+    double currentPositionOrNaN() const;
     void willBeginPlayback();
     void willPausePlayback();
 
@@ -136,7 +144,7 @@ public:
     WEBCORE_EXPORT bool callActionHandler(const MediaSessionActionDetails&, TriggerGestureIndicator = TriggerGestureIndicator::Yes);
 
 #if !RELEASE_LOG_DISABLED
-    const Logger& logger() const LIFETIME_BOUND { return *m_logger.get(); }
+    const Logger& logger() const { return *m_logger.get(); }
 #endif
 
     NODELETE bool hasObserver(MediaSessionObserver&) const;
@@ -162,7 +170,7 @@ public:
     void captionPreferencesChanged();
     CaptionUserPreferencesDisplayMode captionDisplayMode();
 
-    void setCaptionTracks(Vector<MediaSessionCaptionTrack>&&);
+    void setCaptionTracks(Vector<MediaSessionCaptionTrack>);
     const Vector<MediaSessionCaptionTrack>& captionTracks() const LIFETIME_BOUND { return m_captionTracks; }
 
     void setCaptionsEnabled(bool);

@@ -68,7 +68,6 @@ class SWIFT_UNCHECKED_SENDABLE SampleBufferDisplayLayerHost final : public Threa
 public:
     // On the main thread. Null if the layer can't be made or initialized.
     SWIFT_MAIN_ACTOR static SampleBufferDisplayLayerHost* WTF_NULLABLE create(WebCore::IntSize, bool hideRootLayer, bool shouldMaintainAspectRatio, bool canShowWhileLocked, SampleBufferDisplayLayerHostStatusHandler&&, SampleBufferDisplayLayerHostCountersHandler&&) SWIFT_RETURNS_RETAINED;
-    SWIFT_MAIN_ACTOR static RefPtr<SampleBufferDisplayLayerHost> createForCapturePreview(WebCore::IntSize);
     ~SampleBufferDisplayLayerHost();
 
     WebCore::HostingContext hostingContext() const { return m_hostingContext; }

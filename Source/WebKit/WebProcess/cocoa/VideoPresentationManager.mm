@@ -215,7 +215,7 @@ IPC::Connection* VideoPresentationManager::proxyConnection() const
 
 uint64_t VideoPresentationManager::proxyDestinationID() const
 {
-    return m_page ? m_page->webPageProxyID() : 0;
+    return m_page ? m_page->identifier().toUInt64() : 0;
 }
 
 bool VideoPresentationManager::hasVideoPlayingInPictureInPicture() const
@@ -383,61 +383,6 @@ void VideoPresentationManager::setupRemoteLayerHosting(HTMLVideoElement& videoEl
 void VideoPresentationManager::willRemoveLayerForID(WebCore::MediaPlayerClientIdentifier contextId)
 {
     removeClientForContext(contextId);
-}
-
-void VideoPresentationManager::setPlayerIdentifierForVideoElement(HTMLVideoElement& videoElement)
-{
-    RefPtr player = videoElement.player();
-    if (!player)
-        return;
-
-    auto identifier = player->identifier();
-    if (!identifier)
-        return;
-
-    auto contextId = m_playbackSessionManager->contextIdForMediaElement(videoElement);
-    setPlayerIdentifier(contextId, identifier);
-}
-
-void VideoPresentationManager::swapFullscreenModes(WebCore::HTMLVideoElement& firstElement, WebCore::HTMLVideoElement& secondElement)
-{
-    auto firstContextId = m_playbackSessionManager->contextIdForMediaElement(firstElement);
-    auto secondContextId = m_playbackSessionManager->contextIdForMediaElement(secondElement);
-
-    auto firstFullscreenMode = firstElement.fullscreenMode();
-    auto secondFullscreenMode = secondElement.fullscreenMode();
-
-    firstElement.setFullscreenMode(secondFullscreenMode);
-    secondElement.setFullscreenMode(firstFullscreenMode);
-
-    // Do not allow our client context count to get out of sync; this will cause
-    // the interfaces to be torn down prematurely. Also, notify the media elements
-    // that they either entered or exited fullscreen mode.
-    auto firstIsInFullscreen = firstElement.fullscreenMode() & HTMLMediaElement::VideoFullscreenModeStandard;
-    auto firstWasInFullscreen = firstFullscreenMode & HTMLMediaElement::VideoFullscreenModeStandard;
-
-    if (firstIsInFullscreen != firstWasInFullscreen) {
-        if (firstIsInFullscreen) {
-            firstElement.didEnterFullscreenOrPictureInPicture({ });
-            addClientForContext(firstContextId);
-        } else {
-            firstElement.didExitFullscreenOrPictureInPicture();
-            removeClientForContext(firstContextId);
-        }
-    }
-
-    auto secondIsInFullscreen = secondElement.fullscreenMode() & HTMLMediaElement::VideoFullscreenModeStandard;
-    auto secondWasInFullscreen = secondFullscreenMode & HTMLMediaElement::VideoFullscreenModeStandard;
-
-    if (secondIsInFullscreen != secondWasInFullscreen) {
-        if (secondIsInFullscreen) {
-            secondElement.didEnterFullscreenOrPictureInPicture({ });
-            addClientForContext(secondContextId);
-        } else {
-            secondElement.didExitFullscreenOrPictureInPicture();
-            removeClientForContext(secondContextId);
-        }
-    }
 }
 
 void VideoPresentationManager::enterVideoFullscreenForVideoElement(HTMLVideoElement& videoElement, HTMLMediaElementEnums::VideoFullscreenMode mode, bool standby)
@@ -616,46 +561,10 @@ void VideoPresentationManager::clearVideoFullscreenMode(HTMLVideoElement& videoE
 
 #pragma mark Interface to VideoPresentationInterfaceContext:
 
-void VideoPresentationManager::hasVideoChanged(WebCore::MediaPlayerClientIdentifier contextId, bool hasVideo)
-{
-    if (m_page)
-        m_page->send(Messages::VideoPresentationManagerProxy::SetHasVideo(contextId, hasVideo));
-}
-
-void VideoPresentationManager::documentVisibilityChanged(WebCore::MediaPlayerClientIdentifier contextId, bool isDocumentVisibile)
-{
-    if (RefPtr page = m_page.get())
-        page->send(Messages::VideoPresentationManagerProxy::SetDocumentVisibility(contextId, isDocumentVisibile));
-}
-
-void VideoPresentationManager::isChildOfElementFullscreenChanged(WebCore::MediaPlayerClientIdentifier contextId, bool isChildOfElementFullscreen)
-{
-    if (RefPtr page = m_page.get())
-        page->send(Messages::VideoPresentationManagerProxy::SetIsChildOfElementFullscreen(contextId, isChildOfElementFullscreen));
-}
-
-void VideoPresentationManager::audioSessionCategoryChanged(WebCore::MediaPlayerClientIdentifier contextId, WebCore::AudioSessionCategory category, WebCore::AudioSessionMode mode, WebCore::RouteSharingPolicy policy)
-{
-    if (RefPtr page = m_page.get())
-        page->send(Messages::VideoPresentationManagerProxy::AudioSessionCategoryChanged(contextId, category, mode, policy));
-}
-
 void VideoPresentationManager::routingContextUIDChanged(WebCore::MediaPlayerClientIdentifier contextId, const String& routingContextUID)
 {
     if (RefPtr page = m_page.get())
         page->send(Messages::VideoPresentationManagerProxy::RoutingContextUIDChanged(contextId, routingContextUID));
-}
-
-void VideoPresentationManager::hasObjectViewBoxChanged(WebCore::MediaPlayerClientIdentifier contextId, bool hasObjectViewBox)
-{
-    if (RefPtr page = m_page.get())
-        page->send(Messages::VideoPresentationManagerProxy::SetHasObjectViewBox(contextId, hasObjectViewBox));
-}
-
-void VideoPresentationManager::hasBeenInteractedWith(WebCore::MediaPlayerClientIdentifier contextId)
-{
-    if (RefPtr page = m_page.get())
-        page->send(Messages::VideoPresentationManagerProxy::HasBeenInteractedWith(contextId));
 }
 
 void VideoPresentationManager::videoDimensionsChanged(WebCore::MediaPlayerClientIdentifier contextId, const FloatSize& videoDimensions)
@@ -671,11 +580,6 @@ void VideoPresentationManager::setPlayerIdentifier(WebCore::MediaPlayerClientIde
 }
 
 #pragma mark Messages from VideoPresentationManagerProxy:
-
-void VideoPresentationManager::requestFullscreenMode(WebCore::MediaPlayerClientIdentifier contextId, WebCore::HTMLMediaElementEnums::VideoFullscreenMode mode, bool finishedWithMedia)
-{
-    ensureModel(contextId)->requestFullscreenMode(mode, finishedWithMedia);
-}
 
 void VideoPresentationManager::fullscreenModeChanged(WebCore::MediaPlayerClientIdentifier contextId, WebCore::HTMLMediaElementEnums::VideoFullscreenMode videoFullscreenMode)
 {
@@ -994,28 +898,6 @@ void VideoPresentationManager::updateTextTrackRepresentationForVideoElement(WebC
     if (!contextId)
         return;
     m_page->send(Messages::VideoPresentationManagerProxy::TextTrackRepresentationUpdate(*contextId, WTF::move(textTrack)));
-}
-
-void VideoPresentationManager::setTextTrackRepresentationContentScaleForVideoElement(WebCore::HTMLVideoElement& videoElement, float scale)
-{
-    if (!m_page)
-        return;
-    auto contextId = m_videoElements.get(videoElement);
-    if (!contextId)
-        return;
-    m_page->send(Messages::VideoPresentationManagerProxy::TextTrackRepresentationSetContentsScale(*contextId, scale));
-
-}
-
-void VideoPresentationManager::setTextTrackRepresentationIsHiddenForVideoElement(WebCore::HTMLVideoElement& videoElement, bool hidden)
-{
-    if (!m_page)
-        return;
-    auto contextId = m_videoElements.get(videoElement);
-    if (!contextId)
-        return;
-    m_page->send(Messages::VideoPresentationManagerProxy::TextTrackRepresentationSetHidden(*contextId, hidden));
-
 }
 
 void VideoPresentationManager::setRequiresTextTrackRepresentation(WebCore::MediaPlayerClientIdentifier contextId, bool requiresTextTrackRepresentation)

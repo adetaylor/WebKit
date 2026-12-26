@@ -39,11 +39,9 @@
 #import "SandboxInitializationParameters.h"
 #import <WebCore/NowPlayingManager.h>
 #import <WebCore/UTIUtilities.h>
-#import <wtf/Borrow.h>
 #import <wtf/MemoryPressureHandler.h>
 
 #if ENABLE(MEDIA_STREAM)
-#import "SampleBufferDisplayLayerHost.h"
 #import <WebCore/CoreAudioCaptureUnit.h>
 #import <WebCore/RealtimeMediaSourceCenter.h>
 #import <pal/cocoa/AVFoundationSoftLink.h>
@@ -209,19 +207,8 @@ void GPUProcess::ensureAVCaptureServerConnection()
 
 void GPUProcess::startCapturePreview(std::optional<WebCore::CaptureDevice>&& videoDevice, std::optional<WebCore::CaptureDevice>&& audioDevice, WebCore::PageIdentifier pageIdentifier, WebCore::IntSize previewSize, WebCore::IntDegrees orientation, Vector<SandboxExtension::Handle>&& sandboxExtensions, String&& applicationBundleIdentifier, WebCore::SecurityOriginData&& origin, CompletionHandler<void(WebCore::HostingContext)>&& completionHandler)
 {
-    if (!swiftCanStartCapturePreview(pageIdentifier))
-        return completionHandler({ });
-    // Do not consumePermanently(): the preview's extensions are revoked when the prompt is dismissed. If the user
-    // gives permission to capture the sandbox will be extended as necessary.
-    for (auto& handle : borrow(sandboxExtensions)) {
-        if (RefPtr extension = SandboxExtension::create(WTF::move(handle)); extension && extension->consume())
-            m_capturePreviewSandboxExtensions.append(extension.releaseNonNull());
-    }
-    if (!swiftPrepareCapturePreview(pageIdentifier, !!videoDevice, WTF::move(applicationBundleIdentifier), WTF::move(origin)))
-        return completionHandler({ });
-    RefPtr layer = videoDevice ? SampleBufferDisplayLayerHost::createForCapturePreview(previewSize) : nullptr;
-    completionHandler(swiftStartCapturePreviewForPage(pageIdentifier, layer.get(), videoDevice ? videoDevice->persistentId() : String { }, videoDevice ? videoDevice->label() : String { }, videoDevice && videoDevice->isDefault(),
-        audioDevice ? audioDevice->persistentId() : String { }, audioDevice ? audioDevice->label() : String { }, audioDevice && audioDevice->isDefault(), previewSize, orientation));
+    completionHandler(swiftStartCapturePreviewForPage(pageIdentifier, !!videoDevice, videoDevice ? videoDevice->persistentId() : String { }, videoDevice ? videoDevice->label() : String { }, videoDevice && videoDevice->isDefault(),
+        audioDevice ? audioDevice->persistentId() : String { }, audioDevice ? audioDevice->label() : String { }, audioDevice && audioDevice->isDefault(), previewSize, orientation, WTF::move(sandboxExtensions), WTF::move(applicationBundleIdentifier), WTF::move(origin)));
 }
 
 void GPUProcess::setShouldListenToVoiceActivity(bool shouldListen)
@@ -231,12 +218,6 @@ void GPUProcess::setShouldListenToVoiceActivity(bool shouldListen)
     RealtimeMediaSourceCenter::singleton().audioCaptureFactory().enableMutedSpeechActivityEventListener([] {
         protect(GPUProcess::singleton().parentProcessConnection())->send(Messages::GPUProcessProxy::VoiceActivityDetected { }, 0);
     });
-}
-
-void GPUProcess::revokeCapturePreviewSandboxExtensions()
-{
-    for (auto& extension : std::exchange(m_capturePreviewSandboxExtensions, { }))
-        extension->revoke();
 }
 
 #if PLATFORM(IOS_FAMILY)
@@ -471,7 +452,7 @@ bool GPUProcess::platformSetUpCapturePreviewEnvironment(WebCore::PageIdentifier 
 {
     auto isConnectionForPage = [&](GPUConnectionToWebProcess& connection) {
 #if HAVE(AUDIT_TOKEN)
-        if (connection.presentingApplicationAuditTokens().contains(pageIdentifier))
+        if (connection.hasPresentingApplicationAuditToken(pageIdentifier))
             return true;
 #endif
 #if ENABLE(EXTENSION_CAPABILITIES)
@@ -501,7 +482,7 @@ bool GPUProcess::platformSetUpCapturePreviewEnvironment(WebCore::PageIdentifier 
 #endif
 
 #if HAVE(AUDIT_TOKEN)
-    bool hasPresentingApplication = pageConnection && pageConnection->presentingApplicationAuditTokens().contains(pageIdentifier);
+    bool hasPresentingApplication = pageConnection && pageConnection->hasPresentingApplicationAuditToken(pageIdentifier);
 #else
     bool hasPresentingApplication = false;
 #endif
