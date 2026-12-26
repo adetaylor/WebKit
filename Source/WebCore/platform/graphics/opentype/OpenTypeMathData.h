@@ -63,7 +63,7 @@ public:
     {
         return adoptRef(*new OpenTypeMathData(font));
     }
-    ~OpenTypeMathData();
+    WEBCORE_EXPORT ~OpenTypeMathData();
 
 #if ENABLE(OPENTYPE_MATH)
     bool hasMathData() const { return m_mathBuffer; }
@@ -139,13 +139,13 @@ public:
         bool isExtender;
     };
 
-    float getMathConstant(const Font&, MathConstant) const;
-    float getItalicCorrection(const Font&, Glyph) const;
-    void getMathVariants(Glyph, bool isVertical, Vector<Glyph>& sizeVariants, Vector<AssemblyPart>& assemblyParts) const;
+    WEBCORE_EXPORT float getMathConstant(const Font&, MathConstant) const;
+    WEBCORE_EXPORT float getItalicCorrection(const Font&, Glyph) const;
+    WEBCORE_EXPORT void getMathVariants(Glyph, bool isVertical, Vector<Glyph>& sizeVariants, Vector<AssemblyPart>& assemblyParts) const;
     NODELETE Glyph getMirroredGlyph(char32_t codePoint) const;
 
 private:
-    explicit OpenTypeMathData(const FontPlatformData&);
+    WEBCORE_EXPORT explicit OpenTypeMathData(const FontPlatformData&);
 
 #if ENABLE(OPENTYPE_MATH)
     RefPtr<SharedBuffer> m_mathBuffer;

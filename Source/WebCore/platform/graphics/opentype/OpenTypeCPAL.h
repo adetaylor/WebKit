@@ -45,7 +45,7 @@ struct OpenTypeCPALSummary {
 
 // The color palettes of a font from its 'CPAL' table.
 // https://learn.microsoft.com/en-us/typography/opentype/spec/cpal
-class OpenTypeCPAL {
+class WEBCORE_EXPORT OpenTypeCPAL {
 public:
     NODELETE static std::optional<OpenTypeCPAL> parse(std::span<const uint8_t> table LIFETIME_BOUND);
 

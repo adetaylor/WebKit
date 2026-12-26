@@ -100,7 +100,7 @@ public:
 
     bool shapeIntersectsHitTestLocation(const HitTestLocation&, float deviceScaleFactor) const;
 
-    static std::optional<Path> pathForShapedRect(const FloatRoundedRect&, const RectCorners<float>& cornerCurvatures);
+    WEBCORE_EXPORT static std::optional<Path> pathForShapedRect(const FloatRoundedRect&, const RectCorners<float>& cornerCurvatures);
 
     // https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii, combined with the
     // adjacent-corner constraint. Callers building radii by hand must scale them by this.
