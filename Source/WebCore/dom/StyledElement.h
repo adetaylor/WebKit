@@ -51,7 +51,7 @@ public:
     void dirtyStyleAttribute();
     void invalidateStyleAttribute();
 
-    const StyleProperties* inlineStyle() const { return elementData() ? elementData()->m_inlineStyle.get() : nullptr; }
+    const StyleProperties* inlineStyle() const SWIFT_RETURNS_UNRETAINED { return elementData() ? elementData()->m_inlineStyle.get() : nullptr; }
 
     WEBCORE_EXPORT bool setInlineStyleProperty(CSSPropertyID, CSSValueID identifier, IsImportant = IsImportant::No);
     WEBCORE_EXPORT bool setInlineStyleProperty(CSSPropertyID, double value, CSSUnitType, IsImportant = IsImportant::No);
