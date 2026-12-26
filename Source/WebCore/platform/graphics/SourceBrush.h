@@ -60,6 +60,8 @@ public:
     NODELETE WEBCORE_EXPORT const Gradient* gradient() const;
     NODELETE WEBCORE_EXPORT const Pattern* pattern() const;
     NODELETE WEBCORE_EXPORT const AffineTransform& gradientSpaceTransform() const;
+    // A copy, for Swift, which cannot use the reference.
+    AffineTransform gradientSpaceTransformValue() const { return gradientSpaceTransform(); }
     WEBCORE_EXPORT std::optional<RenderingResourceIdentifier> gradientIdentifier() const;
 
     WEBCORE_EXPORT void setGradient(Ref<const Gradient>&&, const AffineTransform& spaceTransform = { });

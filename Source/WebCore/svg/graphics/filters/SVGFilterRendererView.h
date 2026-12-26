@@ -37,7 +37,7 @@ class SVGFilterRenderer;
 
 // An SVGFilterRenderer lent to WebCore's Swift for one apply: its expression and effects, and what its effects need from
 // it. Swift can't keep it.
-class SWIFT_VIEW SWIFT_SAFE SVGFilterRendererView {
+class SWIFT_VIEW SWIFT_SAFE SWIFT_NONSENDABLE SVGFilterRendererView {
 public:
 #if !defined(__swift__)
     explicit SVGFilterRendererView(const SVGFilterRenderer&);

@@ -31,10 +31,18 @@ import Accelerate
 // The VImageBridge files build each vImage_Buffer from one of these and a span of at least `byteCount` bytes, so no
 // vImage call reaches outside that span.
 struct VImageGeometry {
-    let width: vImagePixelCount
-    let height: vImagePixelCount
-    let rowBytes: Int
-    let byteCount: Int
+    // Private, so that no other file's extension can build one that skips the validation in init?.
+    private let storedWidth: vImagePixelCount
+    private let storedHeight: vImagePixelCount
+    private let storedRowBytes: Int
+    private let storedBytesPerPixel: Int
+    private let storedByteCount: Int
+
+    var width: vImagePixelCount { storedWidth }
+    var height: vImagePixelCount { storedHeight }
+    var rowBytes: Int { storedRowBytes }
+    var bytesPerPixel: Int { storedBytesPerPixel }
+    var byteCount: Int { storedByteCount }
 
     init?(width: Int, height: Int, rowBytes: Int, bytesPerPixel: Int, byteCount: Int) {
         guard width > 0, height > 0, bytesPerPixel > 0, rowBytes >= 0, let usedRowBytes = width.checkedMultiplied(by: bytesPerPixel),
@@ -43,15 +51,23 @@ struct VImageGeometry {
         else {
             return nil
         }
-        self.width = vImagePixelCount(width)
-        self.height = vImagePixelCount(height)
-        self.rowBytes = rowBytes
-        self.byteCount = requiredBytes
+        self.storedWidth = vImagePixelCount(width)
+        self.storedHeight = vImagePixelCount(height)
+        self.storedRowBytes = rowBytes
+        self.storedBytesPerPixel = bytesPerPixel
+        self.storedByteCount = requiredBytes
+    }
+
+    // Traps unless the geometry was validated for pixels of this many bytes, the size the caller's vImage call reads.
+    func requireBytesPerPixel(_ expected: Int) {
+        precondition(storedBytesPerPixel == expected)
     }
 }
 
 // Calls `body` with vImage buffers over the source and destination images. A nil source means that the destination
-// also holds the source, with the source geometry.
+// also holds the source, with the source geometry. The two images have the same size, as the vImage calls assume.
+// Each caller first checks the geometries' bytes per pixel against what its vImage call reads and writes
+// (requireBytesPerPixel), since a call that reads wider pixels than a geometry holds reads past its `byteCount`.
 func withVImageBuffers<Result>(
     source: Span<UInt8>?,
     _ sourceGeometry: VImageGeometry,
@@ -59,6 +75,7 @@ func withVImageBuffers<Result>(
     _ destinationGeometry: VImageGeometry,
     _ body: (_ source: inout vImage_Buffer, _ destination: inout vImage_Buffer) -> Result
 ) -> Result {
+    precondition(sourceGeometry.width == destinationGeometry.width && sourceGeometry.height == destinationGeometry.height)
     precondition(destinationGeometry.byteCount <= destination.count)
     precondition(sourceGeometry.byteCount <= (source?.count ?? destination.count))
     return destination.withUnsafeMutableBufferPointer { destinationPointer in

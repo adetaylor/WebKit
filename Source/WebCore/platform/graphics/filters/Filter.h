@@ -28,6 +28,7 @@
 #include <WebCore/GraphicsTypes.h>
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/RenderingMode.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -56,7 +57,7 @@ enum class FilterRenderingOption : uint8_t {
     ApplyToSVGRenderer  = 1 << 2,
 };
 
-class Filter : public FilterFunction {
+class SWIFT_PRIVATE_FILEID("WebCore/FilterWrites.swift") Filter : public FilterFunction {
     using FilterFunction::createFilterStyles;
 
 public:
@@ -78,11 +79,11 @@ public:
 
     FloatRect referenceBox() const { return m_geometry.referenceBox; }
 
-    virtual FloatSize resolvedSize(const FloatSize& size) const { return size; }
+    virtual FloatSize resolvedSize(FloatSize size) const { return size; }
     // An SVG filter whose primitive units are objectBoundingBox.
     virtual bool primitiveUnitsAreObjectBoundingBox() const { return false; }
 
-    NODELETE FloatRect scaledByFilterScale(const FloatRect&) const;
+    NODELETE FloatRect scaledByFilterScale(FloatRect) const;
 
 #if USE(CORE_IMAGE)
     // When CSS filter has a mixture of CSS and SVG filters, we need to compute CI filter geometry

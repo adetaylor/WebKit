@@ -37,13 +37,13 @@ namespace WebCore {
 
 class ImageBufferIOSurfaceDisplayDelegate;
 
-class WEBCORE_EXPORT ImageBufferIOSurfaceBackend : public ImageBufferCGBackend {
+class SWIFT_PRIVATE_FILEID("WebCore/ImageBufferSurface.swift") WEBCORE_EXPORT ImageBufferIOSurfaceBackend : public ImageBufferCGBackend {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBufferIOSurfaceBackend, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(ImageBufferIOSurfaceBackend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferIOSurfaceBackend);
 public:
-    static IntSize calculateSafeBackendSize(const ImageBufferParameters&);
-    static unsigned calculateBytesPerRow(const IntSize& backendSize, PixelFormat);
+    static IntSize calculateSafeBackendSize(ImageBufferParameters);
+    static unsigned calculateBytesPerRow(IntSize backendSize, PixelFormat);
 
     static std::unique_ptr<ImageBufferIOSurfaceBackend> create(const ImageBufferParameters&, const ImageBufferCreationContext&);
 
@@ -68,34 +68,45 @@ protected:
     // Returns true if flush happened.
     bool flushContextDraws();
 
-    RefPtr<NativeImage> copyNativeImage() override;
-    RefPtr<NativeImage> createNativeImageReference() override;
-    RefPtr<NativeImage> sinkIntoNativeImage() override;
-
-    void getPixelBuffer(const IntRect&, PixelBuffer&) override;
-    void putPixelBuffer(const PixelBufferSourceView&, const IntRect& srcRect, const IntPoint& destPoint, AlphaPremultiplication destFormat) override;
-
-    bool isInUse() const override;
-    void releaseGraphicsContext() override;
-    bool hasGraphicsContext() const override;
-
     bool setVolatile() final;
     SetNonVolatileResult setNonVolatile() final;
     VolatilityState volatilityState() const final;
     void setVolatilityState(VolatilityState) final;
 
+    bool isInUse() const override;
+    unsigned bytesPerRow() const override;
+    void prepareForExternalRead();
+
+    RefPtr<NativeImage> copyNativeImage() override;
+    RefPtr<NativeImage> createNativeImageReference() override;
+    SWIFT_UNSAFE RefPtr<NativeImage> sinkIntoNativeImage() override;
+
+    void getPixelBuffer(const IntRect&, PixelBuffer&) override;
+    void putPixelBuffer(const PixelBufferSourceView&, const IntRect& srcRect, const IntPoint& destPoint, AlphaPremultiplication destFormat) override;
+
+    SWIFT_UNSAFE void releaseGraphicsContext() override;
+    bool hasGraphicsContext() const override;
+
     void ensureNativeImagesHaveCopiedBackingStore() final;
 
     void transferToNewContext(const ImageBufferCreationContext&) final;
 
-    unsigned bytesPerRow() const override;
-
-    void prepareForExternalRead();
     void prepareForExternalWrite();
     bool consumeContextHasDrawn();
 
-    std::unique_ptr<IOSurface> m_surface;
-    RefPtr<ImageBufferIOSurfaceDisplayDelegate> m_layerContentsDisplayDelegate;
+    // Unavailable in Swift, which would write them through the file id: the surface is the core's until the backend
+    // sinks it or moves it to the pool, and the display delegate is the one made for this backend's format.
+    std::unique_ptr<IOSurface> m_surface SWIFT_UNAVAILABLE_IN_SWIFT;
+    RefPtr<ImageBufferIOSurfaceDisplayDelegate> m_layerContentsDisplayDelegate SWIFT_UNAVAILABLE_IN_SWIFT;
+
+private:
+    // For ImageBufferSurface.swift, which implements the members its surface's core answers.
+    uintptr_t surfaceState() const;
+    // Gives the surface's core the pool, for ImageBufferSurface.swift to implement.
+    void setCoreSurfacePool(IOSurfacePool*);
+    // The core's images, for the Swift that makes a NativeImage of one: it cannot take the core's image otherwise.
+    RetainPtr<CGImageRef> createCoreImage() { return m_core.createImage(); }
+    RetainPtr<CGImageRef> createCoreImageReference() { return m_core.createImageReference(); }
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore

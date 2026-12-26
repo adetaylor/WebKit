@@ -26,8 +26,10 @@
 #pragma once
 
 #include "BufferIdentifierSet.h"
+#include "Connection.h"
 #include "ImageBufferSetIdentifier.h"
 #include "MarkSurfacesAsVolatileRequestIdentifier.h"
+#include "MessageNames.h"
 #include "PrepareBackingStoreBuffersData.h"
 #include "RemoteGraphicsContextProxy.h"
 #include "RemoteImageBufferSetConfiguration.h"
@@ -89,8 +91,9 @@ public:
 // Usage is done through RemoteRenderingBackendProxy::prepareImageBufferSetsForDisplay,
 // so that a Vector of RemoteImageBufferSets can be used with a single
 // IPC call.
-class RemoteImageBufferSetProxy : public IPC::WorkQueueMessageReceiver<WTF::DestructionThread::MainRunLoop>, public Identified<ImageBufferSetIdentifier> {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteImageBufferSetProxy.swift") RemoteImageBufferSetProxy : public IPC::WorkQueueMessageReceiver<WTF::DestructionThread::MainRunLoop>, public Identified<ImageBufferSetIdentifier> {
 public:
+    ImageBufferSetIdentifier bufferSetIdentifier() const { return identifier(); }
     static Ref<RemoteImageBufferSetProxy> create(RemoteRenderingBackendProxy&, ImageBufferSetClient&);
     ~RemoteImageBufferSetProxy();
 
@@ -106,7 +109,7 @@ public:
     bool remoteFrontBufferIsMissing();
 
 #if PLATFORM(COCOA)
-    void prepareToDisplay(const WebCore::Region& dirtyRegion, bool supportsPartialRepaint, bool hasEmptyDirtyRegion, bool drawingRequiresClearedPixels);
+    void prepareToDisplay(WebCore::Region dirtyRegion, bool supportsPartialRepaint, bool hasEmptyDirtyRegion, bool drawingRequiresClearedPixels);
 #endif
 
     NODELETE WebCore::GraphicsContext& context() LIFETIME_BOUND;
@@ -115,6 +118,7 @@ public:
     RemoteGraphicsContextIdentifier contextIdentifier() const { return m_contextIdentifier; }
 
     std::unique_ptr<ThreadSafeImageBufferSetFlusher> flushFrontBufferAsync(ThreadSafeImageBufferSetFlusher::FlushType);
+    // Implemented in Swift: sends SubmitDrawingCommands through the generated sender.
     void submitDrawingCommands();
 
     void setConfiguration(RemoteImageBufferSetConfiguration);
@@ -136,11 +140,54 @@ public:
 
 private:
     RemoteImageBufferSetProxy(RemoteRenderingBackendProxy&, ImageBufferSetClient&);
+    // C++ for the sends that stay: UpdateConfiguration and DynamicContentScalingDisplayList (each is part of a body that
+    // Swift cannot write, with its cause there), and the ones with an asynchronous reply, which have no generated sender.
     template<typename T> auto send(T&& message);
     template<typename T> auto sendSync(T&& message);
     template<typename T, typename C> auto sendWithAsyncReply(T&& message, C&& handler);
     RefPtr<IPC::StreamClientConnection> connection() const;
     void didBecomeUnresponsive() const;
+    // The log line of a send that failed, written in C++ with IPC::description() and errorAsString(), which return an
+    // ASCIILiteral.
+    void logSendFailure(IPC::MessageName, IPC::Error) const;
+    // Sends UpdateConfiguration, then makes the context for the configuration, with the generated Messages types and the
+    // context's transform, in C++.
+    void updateConfiguration(RemoteRenderingBackendProxy&);
+    // The lock is a C++ type that Swift cannot name, so these hold it for the guarded fields only, and the Swift
+    // members (willPrepareForDisplay, close, remoteFrontBufferIsMissing, disconnect) call them.
+    bool storedRemoteFrontBufferIsMissing()
+    {
+        Locker locker { m_lock };
+        return m_remoteFrontBufferIsMissing;
+    }
+    void markDisconnected()
+    {
+        Locker locker { m_lock };
+        m_prepareForDisplayIsPending = false;
+        // The remote buffers went away with the connection. Mark the front buffer missing so that the first
+        // prepare on the new connection repaints the whole layer, even if the dirty region from
+        // gpuProcessConnectionWasDestroyed() was already consumed by a rendering update on the old connection.
+        m_remoteFrontBufferIsMissing = true;
+        m_generation++;
+        m_remoteNeedsConfigurationUpdate = true;
+        m_context = std::nullopt;
+    }
+    void markPrepareForDisplayPending()
+    {
+        Locker locker { m_lock };
+        m_prepareForDisplayIsPending = true;
+        m_remoteFrontBufferIsMissing = false;
+    }
+    void markClosed()
+    {
+        Locker locker { m_lock };
+        m_closed = true;
+        m_client = nullptr;
+    }
+#if PLATFORM(COCOA)
+    // The sent data is a C++ aggregate over this image buffer set, built here.
+    void sendPrepareImageBufferSetForDisplay(RemoteRenderingBackendProxy&, WebCore::Region, bool supportsPartialRepaint, bool hasEmptyDirtyRegion, bool drawingRequiresClearedPixels);
+#endif
 
     const RemoteGraphicsContextIdentifier m_contextIdentifier { RemoteGraphicsContextIdentifier::generate() };
     WeakPtr<RemoteRenderingBackendProxy> m_remoteRenderingBackendProxy;
@@ -156,11 +203,11 @@ private:
     unsigned m_generation { 0 };
     bool m_remoteNeedsConfigurationUpdate { false };
 
-    Lock m_lock;
-    bool m_prepareForDisplayIsPending WTF_GUARDED_BY_LOCK(m_lock) { false };
-    bool m_remoteFrontBufferIsMissing WTF_GUARDED_BY_LOCK(m_lock) { false };
-    bool m_closed WTF_GUARDED_BY_LOCK(m_lock) { false };
-};
+    SWIFT_UNAVAILABLE_IN_SWIFT Lock m_lock;
+    SWIFT_UNAVAILABLE_IN_SWIFT bool m_prepareForDisplayIsPending WTF_GUARDED_BY_LOCK(m_lock) { false };
+    SWIFT_UNAVAILABLE_IN_SWIFT bool m_remoteFrontBufferIsMissing WTF_GUARDED_BY_LOCK(m_lock) { false };
+    SWIFT_UNAVAILABLE_IN_SWIFT bool m_closed WTF_GUARDED_BY_LOCK(m_lock) { false };
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 inline TextStream& operator<<(TextStream& ts, RemoteImageBufferSetProxy& bufferSet)
 {

@@ -27,44 +27,20 @@
 #import "config.h"
 #import "NativeImageCocoa.h"
 
+#import "ImageUtilities.h"
 #import "NativeImage.h"
-#import <ImageIO/ImageIO.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <ranges>
-#import <wtf/StdLibExtras.h>
-#import <wtf/cocoa/TypeCastsCocoa.h>
+#import <wtf/Vector.h>
 
 namespace WebCore {
 
-static RetainPtr<CFDataRef> tiffRepresentationOfImages(const std::ranges::sized_range auto& nativeImages)
-{
-    // If nativeImages is empty, we know for certain this image doesn't have valid data
-    // Even though the call to CGImageDestinationCreateWithData will fail and we'll handle it gracefully,
-    // in certain circumstances that call will spam the console with an error message
-    if (std::ranges::empty(nativeImages))
-        return nullptr;
-
-    RetainPtr data = adoptCF(CFDataCreateMutable(0, 0));
-
-    RetainPtr destination = adoptCF(CGImageDestinationCreateWithData(data.get(), bridge_cast(UTTypeTIFF.identifier), std::ranges::size(nativeImages), 0));
-    if (!destination)
-        return nullptr;
-
-    for (Ref nativeImage : nativeImages)
-        CGImageDestinationAddImage(destination.get(), nativeImage->platformImage().get(), 0);
-
-    CGImageDestinationFinalize(destination.get());
-    return data;
-}
-
 RetainPtr<CFDataRef> tiffRepresentation(const NativeImage& nativeImage)
 {
-    return tiffRepresentationOfImages(singleElementSpan(nativeImage));
+    return adoptCF(tiffDataOfNativeImages(VectorRefConstNativeImage::from(Ref { nativeImage })));
 }
 
 RetainPtr<CFDataRef> tiffRepresentation(std::span<const Ref<NativeImage>> nativeImages)
 {
-    return tiffRepresentationOfImages(nativeImages);
+    return adoptCF(tiffDataOfNativeImages(copyToVectorOf<Ref<const NativeImage>>(nativeImages)));
 }
 
 } // namespace WebCore

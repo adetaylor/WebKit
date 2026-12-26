@@ -26,16 +26,23 @@
 #include <WebCore/LightSource.h>
 #include <wtf/ArgumentCoder.h>
 #include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class DistantLightSource : public LightSource {
+class SWIFT_PRIVATE_FILEID("WebCore/LightSources.swift") DistantLightSource : public LightSource {
     friend struct IPC::ArgumentCoder<DistantLightSource>;
 
 public:
+    // Declared first and defined in the .cpp: the first out-of-line virtual is the class's key function, which makes
+    // this file emit the vtable, the destructor and the inline members the vtable needs. The setters below are
+    // defined in Swift, which does not emit them.
+    ~DistantLightSource() override;
+
     NODELETE WEBCORE_EXPORT static Ref<DistantLightSource> create(float azimuth, float elevation);
 
-    bool operator==(const DistantLightSource&) const;
+    bool operator==(const DistantLightSource& other) const { return LightSource::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const DistantLightSource&) const;
 
     // These are in degrees.
     float azimuth() const { return m_azimuth; }

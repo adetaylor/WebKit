@@ -69,14 +69,9 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBuffer);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(SerializedImageBuffer);
-
-static const float MaxClampedLength = 4096;
-static const float MaxClampedArea = MaxClampedLength * MaxClampedLength;
-
-// A side longer than a GPU texture can be only tiles or falls back to an unaccelerated
-// buffer, and no destination shows that many pixels of one. A long, thin strip, such as a
-// generated image tiled along a very wide box, stays under the area limit without this.
-static const float MaxClampedDimension = 16384;
+#if !USE(SKIA)
+WTF_MAKE_TZONE_ALLOCATED_IMPL(DefaultSerializedImageBuffer);
+#endif
 
 RefPtr<ImageBuffer> ImageBuffer::create(const FloatSize& size, RenderingMode renderingMode, RenderingPurpose purpose, float resolutionScale, const ColorSpace& colorSpace, ImageBufferFormat pixelFormat, GraphicsClient* graphicsClient)
 {
@@ -128,27 +123,14 @@ ImageBuffer::ImageBuffer(Parameters parameters, const WebCore::ImageBufferCreati
 
 ImageBuffer::~ImageBuffer() = default;
 
-IntSize calculateImageBufferBackendSize(FloatSize logicalSize, float resolutionScale)
-{
-    FloatSize scaledSize { ceilf(resolutionScale * logicalSize.width()), ceilf(resolutionScale * logicalSize.height()) };
-    if (scaledSize.isEmpty() || !scaledSize.isExpressibleAsIntSize())
-        return { };
-    return IntSize { scaledSize };
-}
+#if !USE(SKIA)
+DefaultSerializedImageBuffer::~DefaultSerializedImageBuffer() = default;
 
-IntSize ImageBuffer::calculateBackendSize(FloatSize logicalSize, float resolutionScale)
+std::unique_ptr<SerializedImageBuffer> DefaultSerializedImageBuffer::clone() const
 {
-    return calculateImageBufferBackendSize(logicalSize, resolutionScale);
+    return makeUnique<DefaultSerializedImageBuffer>(m_buffer.get());
 }
-
-bool ImageBuffer::sizeNeedsClamping(const FloatSize& size)
-{
-    if (size.isEmpty())
-        return false;
-
-    return floorf(size.height()) * floorf(size.width()) > MaxClampedArea
-        || floorf(std::max(size.width(), size.height())) > MaxClampedDimension;
-}
+#endif
 
 RefPtr<ImageBuffer> SerializedImageBuffer::sinkIntoImageBuffer(SerializedImageBufferUniquePtrArgument argument, GraphicsClient* graphicsClient)
 {
@@ -157,38 +139,6 @@ RefPtr<ImageBuffer> SerializedImageBuffer::sinkIntoImageBuffer(SerializedImageBu
         return graphicsClient->sinkIntoImageBuffer(WTF::move(buffer));
     return buffer->sinkIntoImageBuffer();
 }
-
-#if !USE(SKIA)
-// The default serialization of an ImageBuffer just assumes that we can
-// pass it as-is, as long as this is the only reference.
-class DefaultSerializedImageBuffer : public SerializedImageBuffer {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(DefaultSerializedImageBuffer);
-    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(DefaultSerializedImageBuffer);
-public:
-    DefaultSerializedImageBuffer(ImageBuffer* image)
-        : m_buffer(image)
-    {
-    }
-
-    RefPtr<ImageBuffer> sinkIntoImageBuffer() final
-    {
-        return m_buffer;
-    }
-
-    size_t memoryCost() const final
-    {
-        return m_buffer->memoryCost();
-    }
-
-    std::unique_ptr<SerializedImageBuffer> clone() const final
-    {
-        return makeUnique<DefaultSerializedImageBuffer>(m_buffer.get());
-    }
-
-private:
-    const RefPtr<ImageBuffer> m_buffer;
-};
-#endif
 
 std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffer()
 {
@@ -208,107 +158,11 @@ std::unique_ptr<SerializedImageBuffer> ImageBuffer::sinkIntoSerializedImageBuffe
     return move->sinkIntoSerializedImageBuffer();
 }
 
-OptionalFloatSize ImageBuffer::sizeNeedsClamping(FloatSize size, FloatSize scale)
-{
-    FloatSize scaledSize(size);
-    scaledSize.scale(scale.width(), scale.height());
-
-    if (!sizeNeedsClamping(scaledSize))
-        return std::nullopt;
-
-    // The scaled size's area or longest side is over its limit: scale uniformly to fit both,
-    // except that a side is never shrunk below a pixel, which would lose a thin strip entirely.
-    float areaScale = sqrtf(MaxClampedArea / (scaledSize.width() * scaledSize.height()));
-    float dimensionScale = MaxClampedDimension / std::max(scaledSize.width(), scaledSize.height());
-    float uniformScale = std::min({ areaScale, dimensionScale, 1.f });
-    scale.scale(std::max(uniformScale, std::min(1 / scaledSize.width(), 1.f)), std::max(uniformScale, std::min(1 / scaledSize.height(), 1.f)));
-    ASSERT(!sizeNeedsClamping(size, scale));
-    return scale;
-}
-
-FloatSize ImageBuffer::clampedSize(const FloatSize& size)
-{
-    return size.shrunkTo(FloatSize(MaxClampedLength, MaxClampedLength));
-}
-
-FloatSizePair ImageBuffer::clampedSize(FloatSize size, FloatSize scale)
-{
-    if (size.isEmpty())
-        return { size, scale };
-
-    FloatSize clampedSize = ImageBuffer::clampedSize(size);
-    scale = clampedSize / size;
-    ASSERT(!sizeNeedsClamping(clampedSize));
-    ASSERT(!sizeNeedsClamping(size, scale));
-    return { clampedSize, scale };
-}
-
-FloatRect ImageBuffer::clampedRect(const FloatRect& rect)
-{
-    return FloatRect(rect.location(), clampedSize(rect.size()));
-}
-
-static RefPtr<ImageBuffer> copyImageBuffer(Ref<ImageBuffer> source, PreserveResolution preserveResolution, std::optional<RenderingMode> renderingMode = std::nullopt)
-{
-    if (source->resolutionScale() == 1 || preserveResolution == PreserveResolution::Yes) {
-        if (source->hasOneRef()
-#if USE(SKIA)
-            && (!renderingMode || *renderingMode == source->renderingMode())
-#endif
-        )
-            return source;
-    }
-    auto copySize = source->logicalSize();
-    auto copyScale = preserveResolution == PreserveResolution::Yes ? source->resolutionScale() : 1.f;
-    auto copyBuffer = source->context().createImageBuffer(copySize, copyScale, source->colorSpace(), renderingMode, std::nullopt, { source->pixelFormat() });
-    if (!copyBuffer)
-        return nullptr;
-    if (source->hasOneRef())
-        copyBuffer->context().drawConsumingImageBuffer(WTF::move(source), FloatRect { { }, copySize }, FloatRect { 0, 0, -1, -1 }, { CompositeOperator::Copy });
-    else
-        copyBuffer->context().drawImageBuffer(source, FloatPoint { }, { CompositeOperator::Copy });
-    return copyBuffer;
-}
-
-RefPtr<ImageBuffer> ImageBuffer::clone() const
-{
-    return copyImageBuffer(const_cast<ImageBuffer&>(*this), PreserveResolution::Yes);
-}
-
 GraphicsContext& ImageBuffer::context() const
 {
     ASSERT(m_backend);
     ASSERT(volatilityState() == VolatilityState::NonVolatile);
     return m_backend->context();
-}
-
-void ImageBuffer::flushDrawingContext()
-{
-    // FIXME: this will be removed and flushDrawingContext will be renamed as flushContext().
-    // The direct backend context flush is not part of ImageBuffer abstraction semantics,
-    // rather implementation detail of the ImageBufferBackends that need separate management
-    // of their context lifetime for purposes of drawing from the image buffer.
-    if (auto* backend = m_backend.get())
-        backend->flushContext();
-}
-
-bool ImageBuffer::flushDrawingContextAsync()
-{
-    // This function is only really useful for the Remote subclass.
-    flushDrawingContext();
-    return true;
-}
-
-void ImageBuffer::submitDrawingCommands()
-{
-    if (auto* backend = m_backend.get())
-        backend->submitDrawingCommands();
-}
-
-void ImageBuffer::prepareForDisplay()
-{
-    if (auto* backend = m_backend.get())
-        backend->prepareForDisplay();
 }
 
 void ImageBuffer::setBackend(std::unique_ptr<ImageBufferBackend>&& backend)
@@ -317,37 +171,6 @@ void ImageBuffer::setBackend(std::unique_ptr<ImageBufferBackend>&& backend)
         return;
 
     m_backend = WTF::move(backend);
-}
-
-IntSize ImageBuffer::backendSize() const
-{
-    return m_parameters.backendSize();
-}
-
-std::optional<RenderingMode> ImageBuffer::getEffectiveRenderingModeForTesting() const
-{
-    if (!m_backend || is<NullImageBufferBackend>(*m_backend))
-        return std::nullopt;
-    return renderingMode();
-}
-
-RefPtr<NativeImage> ImageBuffer::copyNativeImage() const
-{
-    if (auto* backend = m_backend.get())
-        return backend->copyNativeImage();
-    return nullptr;
-}
-
-RefPtr<NativeImage> ImageBuffer::createNativeImageReference() const
-{
-    if (auto* backend = m_backend.get())
-        return backend->createNativeImageReference();
-    return nullptr;
-}
-
-bool ImageBuffer::isRemoteImageBufferProxy() const
-{
-    return false;
 }
 
 RefPtr<NativeImage> ImageBuffer::sinkIntoNativeImage()
@@ -405,56 +228,11 @@ RefPtr<cairo_surface_t> ImageBuffer::createCairoSurface()
 }
 #endif
 
-RefPtr<GraphicsLayerContentsDisplayDelegate> ImageBuffer::layerContentsDisplayDelegate()
-{
-    if (auto* backend = m_backend.get())
-        return backend->layerContentsDisplayDelegate();
-    return nullptr;
-}
-
-void ImageBuffer::releaseLayerContentsDisplayDelegate()
-{
-    if (auto* backend = m_backend.get())
-        backend->releaseLayerContentsDisplayDelegate();
-}
-
 RefPtr<NativeImage> ImageBuffer::sinkIntoNativeImage(RefPtr<ImageBuffer> source)
 {
     if (!source)
         return nullptr;
     return source->sinkIntoNativeImage();
-}
-
-void ImageBuffer::convertToLuminanceMask()
-{
-    if (auto* backend = m_backend.get())
-        backend->convertToLuminanceMask();
-}
-
-void ImageBuffer::transformToColorSpace(const ColorSpace& newColorSpace)
-{
-    if (auto* backend = m_backend.get()) {
-        backend->transformToColorSpace(newColorSpace);
-        m_parameters.colorSpace = newColorSpace;
-    }
-}
-
-bool ImageBuffer::supportedPixelBufferFormats(PixelFormat pixelFormat)
-{
-    switch (pixelFormat) {
-    case PixelFormat::RGBA8:
-    case PixelFormat::BGRA8:
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    case PixelFormat::RGBA16F:
-#endif
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    case PixelFormat::RGBA16:
-#endif
-        return true;
-    default:
-        break;
-    }
-    return false;
 }
 
 RefPtr<PixelBuffer> ImageBuffer::getPixelBuffer(const PixelBufferFormat& destinationFormat, const IntRect& sourceRect, const ImageBufferAllocator& allocator) const
@@ -485,59 +263,10 @@ void ImageBuffer::putPixelBuffer(const PixelBufferSourceView& pixelBuffer, const
     backend->putPixelBuffer(pixelBuffer, sourceRectScaled, destinationPointScaled, destinationFormat);
 }
 
-bool ImageBuffer::isInUse() const
-{
-    if (auto* backend = m_backend.get())
-        return backend->isInUse();
-    return false;
-}
-
 void ImageBuffer::releaseGraphicsContext()
 {
     if (auto* backend = m_backend.get())
         return backend->releaseGraphicsContext();
-}
-
-bool ImageBuffer::hasGraphicsContext() const
-{
-    if (auto* backend = m_backend.get())
-        return backend->hasGraphicsContext();
-    return false;
-}
-
-bool ImageBuffer::setVolatile()
-{
-    if (auto* backend = m_backend.get())
-        return backend->setVolatile();
-
-    return true; // Just claim we succeedded.
-}
-
-SetNonVolatileResult ImageBuffer::setNonVolatile()
-{
-    auto result = SetNonVolatileResult::Valid;
-    if (auto* backend = m_backend.get())
-        result = backend->setNonVolatile();
-
-    if (m_hasForcedPurgeForTesting) {
-        result = SetNonVolatileResult::Empty;
-        m_hasForcedPurgeForTesting = false;
-    }
-
-    return result;
-}
-
-VolatilityState ImageBuffer::volatilityState() const
-{
-    if (auto* backend = m_backend.get())
-        return backend->volatilityState();
-    return VolatilityState::NonVolatile;
-}
-
-void ImageBuffer::setVolatilityState(VolatilityState volatilityState)
-{
-    if (auto* backend = m_backend.get())
-        backend->setVolatilityState(volatilityState);
 }
 
 void ImageBuffer::setVolatileAndPurgeForTesting()
@@ -558,13 +287,10 @@ std::unique_ptr<ThreadSafeImageBufferFlusher> ImageBuffer::createFlusher()
 
 std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkIntoTransferHandle(SerializedImageBufferUniquePtrArgument argument)
 {
-    std::unique_ptr<SerializedImageBuffer> buffer = argument.take();
-    if (!buffer)
-        return std::nullopt;
-    return sinkSerializedIntoTransferHandle(*buffer);
+    return sinkIntoTransferHandleOrNone(WTF::move(argument)).toOptional();
 }
 
-std::optional<ImageBufferTransferHandle> SerializedImageBuffer::sinkSerializedIntoTransferHandle(SerializedImageBuffer& buffer)
+ImageBufferTransferHandleOrNone SerializedImageBuffer::sinkSerializedIntoTransferHandle(SerializedImageBuffer& buffer)
 {
     return buffer.sinkIntoTransferHandle();
 }
@@ -589,12 +315,6 @@ std::optional<DynamicContentScalingDisplayList> ImageBuffer::dynamicContentScali
     return std::nullopt;
 }
 #endif
-
-void ImageBuffer::transferToNewContext(ImageBufferCreationContext context)
-{
-    if (auto* backend = m_backend.get())
-        backend->transferToNewContext(context);
-}
 
 String ImageBuffer::debugDescription() const
 {

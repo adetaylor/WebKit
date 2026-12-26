@@ -33,8 +33,16 @@
 #include <WebCore/WindRule.h>
 #include <wtf/ArgumentCoder.h>
 #include <wtf/OptionSet.h>
+#include <wtf/Variant.h>
 
 namespace WebCore {
+
+using OptionalGraphicsDropShadow = std::optional<GraphicsDropShadow>;
+using OptionalGraphicsGaussianBlur = std::optional<GraphicsGaussianBlur>;
+using OptionalGraphicsColorMatrix = std::optional<GraphicsColorMatrix>;
+
+// Which alternative of GraphicsStyle a state holds, for Swift, which cannot read the Variant.
+enum class StyleKind : uint8_t { None, DropShadow, GaussianBlur, ColorMatrix };
 
 class GraphicsContextState {
     friend class GraphicsContextCairo;
@@ -152,6 +160,22 @@ public:
     bool shadowsIgnoreTransforms() const { return m_shadowsIgnoreTransforms; }
     void setShadowsIgnoreTransforms(bool shadowsIgnoreTransforms) { setProperty(Change::ShadowsIgnoreTransforms, &GraphicsContextState::m_shadowsIgnoreTransforms, shadowsIgnoreTransforms); }
 
+    // By value, for Swift, which imports the references above as pointers.
+    CompositeMode compositeModeValue() const { return m_compositeMode; }
+    OptionalGraphicsDropShadow dropShadowValue() const { return m_dropShadow; }
+    StyleKind styleKind() const
+    {
+        if (!m_style)
+            return StyleKind::None;
+        return WTF::switchOn(*m_style,
+            [](const GraphicsDropShadow&) { return StyleKind::DropShadow; },
+            [](const GraphicsGaussianBlur&) { return StyleKind::GaussianBlur; },
+            [](const GraphicsColorMatrix&) { return StyleKind::ColorMatrix; });
+    }
+    OptionalGraphicsDropShadow styleDropShadow() const { return styleAs<GraphicsDropShadow>(); }
+    OptionalGraphicsGaussianBlur styleGaussianBlur() const { return styleAs<GraphicsGaussianBlur>(); }
+    OptionalGraphicsColorMatrix styleColorMatrix() const { return styleAs<GraphicsColorMatrix>(); }
+
     void mergeLastChanges(const GraphicsContextState&);
     void mergeAllChanges(const GraphicsContextState&);
 
@@ -169,6 +193,8 @@ public:
 
     const AffineTransform& ctm() const LIFETIME_BOUND { return m_ctm; }
     AffineTransform& ctm() LIFETIME_BOUND { return m_ctm; }
+    // A copy, for Swift, which cannot use the reference.
+    AffineTransform ctmValue() const { return m_ctm; }
     void setCTM(const AffineTransform& ctm) { m_ctm = ctm; }
 
     // The bounds of the clip in device space, for the contexts that track them, such as DisplayList::Recorder.
@@ -195,6 +221,13 @@ public:
 
 private:
     friend struct IPC::ArgumentCoder<GraphicsContextState>;
+
+    template<typename T> std::optional<T> styleAs() const
+    {
+        if (auto* value = m_style ? std::get_if<T>(&*m_style) : nullptr)
+            return *value;
+        return std::nullopt;
+    }
 
     template<typename Functor> static constexpr void forEachProperty(NOESCAPE const Functor&);
 

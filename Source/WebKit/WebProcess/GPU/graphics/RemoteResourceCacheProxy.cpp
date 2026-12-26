@@ -42,6 +42,8 @@ namespace WebKit {
 using namespace WebCore;
 
 namespace {
+constexpr unsigned minimumRenderingUpdateCountToKeepFontAlive = 4;
+
 struct CreateShareableBitmapResult {
     Ref<ShareableBitmap> bitmap;
     PlatformImagePtr platformImage;
@@ -218,6 +220,8 @@ RemoteNativeImageReadReference RemoteResourceCacheProxy::recordSharedNativeImage
     return image.newReadReference();
 }
 
+void RemoteResourceCacheProxy::recordFontUse(RefFontBase font) { recordFontUse(font.get()); }
+
 void RemoteResourceCacheProxy::recordFontUse(FontBase& font)
 {
     if (RefPtr platformData = font.platformData().customPlatformData())
@@ -281,11 +285,6 @@ void RemoteResourceCacheProxy::willDestroyNativeImage(const NativeImage& image)
     m_remoteRenderingBackendProxy->releaseNativeImage(image.renderingResourceIdentifier());
 }
 
-void RemoteResourceCacheProxy::willDestroyRemoteNativeImageProxy(const RemoteNativeImageProxy& image)
-{
-    willDestroyNativeImage(image);
-}
-
 PlatformImagePtr RemoteResourceCacheProxy::platformImage(const RemoteNativeImageProxy& image)
 {
     auto it = m_nativeImages.find(&image);
@@ -330,13 +329,6 @@ void RemoteResourceCacheProxy::willDestroyPathImpl(const PathImpl& path)
     m_remoteRenderingBackendProxy->releasePathImpl(*identifier);
 }
 
-void RemoteResourceCacheProxy::willDestroyFilter(RenderingResourceIdentifier identifier)
-{
-    bool removed = m_filters.remove(identifier);
-    RELEASE_ASSERT(removed);
-    m_remoteRenderingBackendProxy->releaseFilter(identifier);
-}
-
 void RemoteResourceCacheProxy::willDestroyDisplayList(const DisplayList::DisplayList& displayList)
 {
     auto identifier = m_displayLists.take(&displayList);
@@ -344,68 +336,36 @@ void RemoteResourceCacheProxy::willDestroyDisplayList(const DisplayList::Display
     m_remoteRenderingBackendProxy->releaseDisplayList(*identifier);
 }
 
-void RemoteResourceCacheProxy::prepareForNextRenderingUpdate()
+void RemoteResourceCacheProxy::releaseUnusedFonts()
 {
-    m_numberOfFontsUsedInCurrentRenderingUpdate = 0;
-    m_numberOfFontCustomPlatformDatasUsedInCurrentRenderingUpdate = 0;
-}
-
-void RemoteResourceCacheProxy::releaseFonts()
-{
-    m_fonts.clear();
-    m_numberOfFontsUsedInCurrentRenderingUpdate = 0;
-}
-
-void RemoteResourceCacheProxy::releaseFontCustomPlatformDatas()
-{
-    m_fontCustomPlatformDatas.clear();
-    m_numberOfFontCustomPlatformDatasUsedInCurrentRenderingUpdate = 0;
-}
-
-void RemoteResourceCacheProxy::finalizeRenderingUpdateForFonts()
-{
-    static constexpr unsigned minimumRenderingUpdateCountToKeepFontAlive = 4;
-
-    unsigned totalFontCount = m_fonts.size();
-    RELEASE_ASSERT(m_numberOfFontsUsedInCurrentRenderingUpdate <= totalFontCount);
-    if (totalFontCount != m_numberOfFontsUsedInCurrentRenderingUpdate) {
-        HashSet<WebCore::RenderingResourceIdentifier> toRemove;
-        auto renderingUpdateID = m_renderingUpdateID;
-        for (auto& item : m_fonts) {
-            if (renderingUpdateID - item.value >= minimumRenderingUpdateCountToKeepFontAlive) {
-                toRemove.add(item.key);
-                m_remoteRenderingBackendProxy->releaseFont(item.key);
-            }
+    HashSet<WebCore::RenderingResourceIdentifier> toRemove;
+    auto renderingUpdateID = m_renderingUpdateID;
+    for (auto& item : m_fonts) {
+        if (renderingUpdateID - item.value >= minimumRenderingUpdateCountToKeepFontAlive) {
+            toRemove.add(item.key);
+            m_remoteRenderingBackendProxy->releaseFont(item.key);
         }
-
-        m_fonts.removeIf([&](const auto& bucket) {
-            return toRemove.contains(bucket.key);
-        });
     }
 
-    totalFontCount = m_fontCustomPlatformDatas.size();
-    RELEASE_ASSERT(m_numberOfFontCustomPlatformDatasUsedInCurrentRenderingUpdate <= totalFontCount);
-    if (totalFontCount != m_numberOfFontCustomPlatformDatasUsedInCurrentRenderingUpdate) {
-        HashSet<WebCore::RenderingResourceIdentifier> toRemove;
-        auto renderingUpdateID = m_renderingUpdateID;
-        for (auto& item : m_fontCustomPlatformDatas) {
-            if (renderingUpdateID - item.value >= minimumRenderingUpdateCountToKeepFontAlive) {
-                toRemove.add(item.key);
-                m_remoteRenderingBackendProxy->releaseFontCustomPlatformData(item.key);
-            }
-        }
-
-        m_fontCustomPlatformDatas.removeIf([&](const auto& bucket) {
-            return toRemove.contains(bucket.key);
-        });
-    }
+    m_fonts.removeIf([&](const auto& bucket) {
+        return toRemove.contains(bucket.key);
+    });
 }
 
-void RemoteResourceCacheProxy::didPaintLayers()
+void RemoteResourceCacheProxy::releaseUnusedFontCustomPlatformDatas()
 {
-    finalizeRenderingUpdateForFonts();
-    prepareForNextRenderingUpdate();
-    m_renderingUpdateID++;
+    HashSet<WebCore::RenderingResourceIdentifier> toRemove;
+    auto renderingUpdateID = m_renderingUpdateID;
+    for (auto& item : m_fontCustomPlatformDatas) {
+        if (renderingUpdateID - item.value >= minimumRenderingUpdateCountToKeepFontAlive) {
+            toRemove.add(item.key);
+            m_remoteRenderingBackendProxy->releaseFontCustomPlatformData(item.key);
+        }
+    }
+
+    m_fontCustomPlatformDatas.removeIf([&](const auto& bucket) {
+        return toRemove.contains(bucket.key);
+    });
 }
 
 void RemoteResourceCacheProxy::releaseMemory()

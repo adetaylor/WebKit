@@ -189,16 +189,21 @@ void SwiftReplyEncoder::encodeSharedBuffer(const WebCore::SharedBuffer& buffer)
 CGPathRef decodeCGRendererPath(SwiftDecoder& decoder, CGRendererPathFacts& facts, bool computesFastBoundingRect, CGContextRef clipContext, bool& addedToClipContextPath)
 {
     addedToClipContextPath = false;
-    auto segments = decoder.borrowed().decode<Vector<WebCore::PathSegment, 16>>();
+    auto segments = decoder.borrowed().decode<CGRendererPathSegments>();
     if (!segments) [[unlikely]] {
         facts = { };
         return nullptr;
     }
     if (clipContext) {
-        addedToClipContextPath = CGRendererAddSegmentsToContextPath(clipContext, segments->span(), facts);
+        facts = CGRendererAddSegmentsToContextPath(clipContext, WTF::move(*segments));
+        addedToClipContextPath = facts.segmentCount >= 2;
         return nullptr;
     }
-    return CGRendererCreatePathOfSegments(segments->span(), facts, computesFastBoundingRect);
+    RetainPtr<CGMutablePathRef> path;
+    if (segments->size() >= 2)
+        path = adoptCF(CGPathCreateMutable());
+    facts = CGRendererAddSegmentsToPath(path.get(), WTF::move(*segments), computesFastBoundingRect);
+    return path.leakRef();
 }
 
 bool SwiftDecoder::decodeCGRendererPathSegment(CGRendererPathSegment& values)

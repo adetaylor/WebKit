@@ -26,7 +26,6 @@
 
 #include "ImageBuffer.h"
 #include "LightSource.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -38,28 +37,6 @@ Ref<FEDiffuseLighting> FEDiffuseLighting::create(const Color& lightingColor, flo
 FEDiffuseLighting::FEDiffuseLighting(const Color& lightingColor, float surfaceScale, float diffuseConstant, float kernelUnitLengthX, float kernelUnitLengthY, Ref<LightSource>&& lightSource, ColorSpace colorSpace)
     : FELighting(FilterEffect::Type::FEDiffuseLighting, lightingColor, surfaceScale, diffuseConstant, 0, 0, kernelUnitLengthX, kernelUnitLengthY, WTF::move(lightSource), colorSpace)
 {
-}
-
-bool FEDiffuseLighting::setDiffuseConstant(float diffuseConstant)
-{
-    diffuseConstant = std::max(diffuseConstant, 0.0f);
-    if (m_parameters.diffuseConstant == diffuseConstant)
-        return false;
-    m_parameters.diffuseConstant = diffuseConstant;
-    return true;
-}
-
-TextStream& FEDiffuseLighting::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feDiffuseLighting"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " surfaceScale=\""_s << m_parameters.surfaceScale << '"';
-    ts << " diffuseConstant=\""_s << m_parameters.diffuseConstant << '"';
-    ts << " kernelUnitLength=\""_s << m_parameters.kernelUnitLengthX << ", "_s << m_parameters.kernelUnitLengthY << '"';
-
-    ts << "]\n"_s;
-    return ts;
 }
 
 } // namespace WebCore

@@ -130,6 +130,7 @@
 #endif
 #include "CDMPrivate.h"
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
+#include "CGRendererBoundaryTypes.h"
 #include "CGRendererSwiftBridge.h"
 #endif
 #include "CaptureDevice.h"
@@ -156,6 +157,7 @@
 #include "FilterSwiftBridge.h"
 #include "FloatQuad.h"
 #include "FloatRect.h"
+#include "GraphicsContextSwiftBridge.h"
 #include "GraphicsTypes.h"
 #include "ImageBuffer.h"
 #include "InbandTextTrackPrivate.h"
@@ -178,6 +180,8 @@
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.
 #include "RemoteCommandListenerCocoa.h"
 #endif
+#include "PathStream.h"
+#include "SVGFilterRenderer.h"
 #include "SVGFilterRendererView.h"
 #include "ShadowBlurSwiftBridge.h"
 #if PLATFORM(COCOA) // In a directory only the Apple ports have.

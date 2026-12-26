@@ -403,7 +403,7 @@ FloatPoint PathCairo::currentPoint() const
     return FloatPoint(x, y);
 }
 
-bool PathCairo::transform(const AffineTransform& transform)
+bool PathCairo::transform(AffineTransform transform)
 {
     if (m_elementsStream && !m_elementsStream->transform(transform))
         m_elementsStream = nullptr;

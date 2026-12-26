@@ -49,7 +49,7 @@ public:
     NODELETE WebCore::GraphicsContext& context() LIFETIME_BOUND final;
     std::optional<ImageBufferBackendHandle> createBackendHandle(WebCore::SharedMemory::Protection = WebCore::SharedMemory::Protection::ReadWrite) const final;
 
-    void releaseGraphicsContext() final;
+    SWIFT_UNSAFE void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final { return !!m_context; }
 
     bool canMapBackingStore() const final;

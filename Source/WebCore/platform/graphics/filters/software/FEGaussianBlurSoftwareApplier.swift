@@ -93,7 +93,6 @@ private func clampedToKernelSize(_ value: Float) -> Int32 {
 }
 
 // FEGaussianBlur::calculateUnscaledKernelSize(): the box size of each nonzero deviation.
-@_expose(Cxx)
 func feGaussianBlurUnscaledKernelSize(_ stdDeviation: WebCore.FloatSize) -> WebCore.IntSize {
     assert(stdDeviation.width() >= 0 && stdDeviation.height() >= 0)
     var kernelSize = WebCore.IntSize()
@@ -107,14 +106,12 @@ func feGaussianBlurUnscaledKernelSize(_ stdDeviation: WebCore.FloatSize) -> WebC
 }
 
 // FEGaussianBlur::calculateOutsetSize(): three times half the box size, since the box blur runs three times.
-@_expose(Cxx)
 func feGaussianBlurOutsetSize(_ stdDeviation: WebCore.FloatSize) -> WebCore.IntSize {
     let kernelSize = feGaussianBlurUnscaledKernelSize(stdDeviation)
     return WebCore.IntSize(3 * kernelSize.width() / 2, 3 * kernelSize.height() / 2)
 }
 
 // FEGaussianBlur::calculateOutsets().
-@_expose(Cxx)
 func feGaussianBlurOutsets(_ stdDeviation: WebCore.FloatSize) -> WebCore.FilterOutsets {
     let outsetSize = feGaussianBlurOutsetSize(stdDeviation)
     return WebCore.FilterOutsets(top: outsetSize.height(), right: outsetSize.width(), bottom: outsetSize.height(), left: outsetSize.width())

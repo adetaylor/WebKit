@@ -47,75 +47,9 @@ FEGaussianBlur::FEGaussianBlur(float x, float y, EdgeModeType edgeMode, ColorSpa
 {
 }
 
-bool FEGaussianBlur::operator==(const FEGaussianBlur& other) const
-{
-    return FilterEffect::operator==(other)
-        && m_parameters == other.m_parameters;
-}
-
-bool FEGaussianBlur::setStdDeviationX(float stdX)
-{
-    if (m_parameters.stdDeviationX == stdX)
-        return false;
-    m_parameters.stdDeviationX = stdX;
-    return true;
-}
-
-bool FEGaussianBlur::setStdDeviationY(float stdY)
-{
-    if (m_parameters.stdDeviationY == stdY)
-        return false;
-    m_parameters.stdDeviationY = stdY;
-    return true;
-}
-
-bool FEGaussianBlur::setEdgeMode(EdgeModeType edgeMode)
-{
-    if (m_parameters.edgeMode == edgeMode)
-        return false;
-    m_parameters.edgeMode = edgeMode;
-    return true;
-}
-
-FloatSize FEGaussianBlur::effectiveStdDeviation(OptionSet<FilterRenderingOption> renderingOptions) const
-{
-    return feGaussianBlurEffectiveStdDeviation(m_parameters, renderingOptions.contains(FilterRenderingOption::FastAndLowQuality));
-}
-
-IntSize FEGaussianBlur::calculateUnscaledKernelSize(FloatSize stdDeviation)
-{
-    return feGaussianBlurUnscaledKernelSize(stdDeviation);
-}
-
-IntSize FEGaussianBlur::calculateOutsetSize(FloatSize stdDeviation)
-{
-    return feGaussianBlurOutsetSize(stdDeviation);
-}
-
-IntOutsets FEGaussianBlur::calculateOutsets(const FloatSize& stdDeviation)
-{
-    return feGaussianBlurOutsets(stdDeviation).intOutsets();
-}
-
-OptionSet<FilterRenderingMode> FEGaussianBlur::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#elif USE(SKIA)
-    if (m_parameters.edgeMode == EdgeModeType::None)
-        modes.add(FilterRenderingMode::Accelerated);
-#endif
-#if HAVE(CGSTYLE_COLORMATRIX_BLUR) && HAVE(CGSTYLE_FIXES_DROP_SHADOW_BLUR)
-    if (m_parameters.stdDeviationX == m_parameters.stdDeviationY && m_parameters.edgeMode == EdgeModeType::None)
-        modes.add(FilterRenderingMode::GraphicsContext);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 std::optional<GraphicsStyle> FEGaussianBlur::createGraphicsStyle(GraphicsContext&, const Filter& filter) const
 {
-    auto stdDeviation = effectiveStdDeviation(filter.renderingOptions());
+    auto stdDeviation = feGaussianBlurEffectiveStdDeviation(m_parameters, filter.renderingOptions().contains(FilterRenderingOption::FastAndLowQuality));
     auto radius = calculateUnscaledKernelSize(filter.resolvedSize(stdDeviation));
     return GraphicsGaussianBlur { radius };
 }

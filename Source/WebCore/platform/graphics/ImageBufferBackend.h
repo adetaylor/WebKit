@@ -103,15 +103,24 @@ public:
     virtual bool isImageBufferBackendHandleSharing() const { return false; }
 };
 
-class ImageBufferBackend : public CanMakeThreadSafeCheckedPtr<ImageBufferBackend> {
+// The values of a backend that its Swift members read, copied out in one call: Swift retains and releases a backend
+// around each call it makes on it past the first.
+struct ImageBufferBackendValues {
+    IntSize size;
+    float resolutionScale;
+    PixelFormat pixelFormat;
+};
+
+class SWIFT_PRIVATE_FILEID("WebCore/ImageBufferBackend.swift") ImageBufferBackend : public CanMakeThreadSafeCheckedPtr<ImageBufferBackend> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(ImageBufferBackend, WEBCORE_EXPORT);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferBackend);
 public:
     WEBCORE_EXPORT virtual ~ImageBufferBackend();
 
-    WEBCORE_EXPORT static IntSize calculateSafeBackendSize(const ImageBufferParameters&);
-    NODELETE WEBCORE_EXPORT static size_t calculateMemoryCost(const IntSize& backendSize, unsigned bytesPerRow);
-    WEBCORE_EXPORT static AffineTransform calculateBaseTransform(const ImageBufferParameters&);
+    WEBCORE_EXPORT static IntSize calculateSafeBackendSize(ImageBufferParameters);
+    NODELETE WEBCORE_EXPORT static size_t calculateMemoryCost(IntSize backendSize, unsigned bytesPerRow);
+    NODELETE WEBCORE_EXPORT static AffineTransform baseTransformForBackingStore(IntSize backendSize, float resolutionScale);
+    WEBCORE_EXPORT static AffineTransform calculateBaseTransform(ImageBufferParameters);
 
     virtual RenderingMode renderingMode() const { return RenderingMode::Unaccelerated; }
     virtual size_t memoryCost() const { return calculateMemoryCost(m_backendSize, bytesPerRow()); }
@@ -119,6 +128,9 @@ public:
     // Public so that Swift can read them.
     IntSize size() const { return m_backendSize; }
     PixelFormat pixelFormat() const { return m_bufferFormat.pixelFormat; }
+    // A copy, for Swift, which cannot use colorSpace()'s reference.
+    ColorSpace colorSpaceValue() const { return m_colorSpace; }
+    ALWAYS_INLINE ImageBufferBackendValues values() const { return { m_backendSize, m_resolutionScale, m_bufferFormat.pixelFormat }; }
 
     virtual GraphicsContext& context() = 0;
     virtual void flushContext() { }
@@ -167,6 +179,7 @@ public:
     virtual std::unique_ptr<ThreadSafeImageBufferFlusher> createFlusher() { return nullptr; }
 
     virtual bool canMapBackingStore() const = 0;
+    virtual unsigned bytesPerRow() const = 0;
     virtual void ensureNativeImagesHaveCopiedBackingStore() { }
 
     virtual ImageBufferBackendSharing* toBackendSharing() { return nullptr; }
@@ -183,8 +196,6 @@ public:
 protected:
     WEBCORE_EXPORT ImageBufferBackend(const ImageBufferParameters&);
 
-    virtual unsigned bytesPerRow() const = 0;
-
     float resolutionScale() const { return m_resolutionScale; }
     const ColorSpace& colorSpace() const LIFETIME_BOUND { return m_colorSpace; }
     ImageBufferFormat bufferFormat() const { return m_bufferFormat; }
@@ -193,7 +204,6 @@ protected:
 #if ENABLE(PIXEL_FORMAT_RGBA16F)
     NODELETE void convertToLuminanceMaskFloat16();
 #endif
-    void convertToLuminanceMaskUint8();
 
     WEBCORE_EXPORT void getPixelBuffer(const IntRect& srcRect, std::span<const uint8_t> data, PixelBuffer& destination);
     WEBCORE_EXPORT void putPixelBuffer(const PixelBufferSourceView&, const IntRect& srcRect, const IntPoint& destPoint, AlphaPremultiplication destFormat, std::span<uint8_t> destination);

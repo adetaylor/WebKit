@@ -28,19 +28,21 @@
 
 namespace WebCore {
 
-class PointLightSource : public LightSource {
+class SWIFT_PRIVATE_FILEID("WebCore/LightSources.swift") PointLightSource : public LightSource {
 public:
     NODELETE WEBCORE_EXPORT static Ref<PointLightSource> create(const FloatPoint3D& position);
 
-    bool operator==(const PointLightSource&) const;
+    bool operator==(const PointLightSource& other) const { return LightSource::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const PointLightSource&) const;
 
     const FloatPoint3D& position() const LIFETIME_BOUND { return m_position; }
     LightSourceParameters parameters() const override { return { .type = LightType::Point, .position = m_position }; }
+    // Declared first and defined in the .cpp: the key function, so this file emits the vtable (setX, setY and setZ are in Swift).
+    WTF::TextStream& externalRepresentation(WTF::TextStream&) const override;
+
     bool setX(float) override;
     bool setY(float) override;
     bool setZ(float) override;
-
-    WTF::TextStream& externalRepresentation(WTF::TextStream&) const override;
 
 private:
     PointLightSource(const FloatPoint3D& position);

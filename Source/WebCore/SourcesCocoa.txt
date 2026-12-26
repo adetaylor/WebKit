@@ -421,7 +421,6 @@ platform/graphics/ca/cocoa/PlatformDynamicRangeLimitCocoa.mm @nonARC
 platform/graphics/ca/cocoa/WebSystemBackdropLayer.mm @nonARC
 platform/graphics/ca/cocoa/WebTiledBackingLayer.mm @nonARC
 platform/graphics/ca/cocoa/WebVideoContainerLayer.mm @nonARC
-platform/graphics/cg/CGSubimageCacheWithTimer.cpp
 platform/graphics/cg/CGWindowUtilities.cpp
 platform/graphics/cg/ColorCG.cpp
 platform/graphics/cg/ColorSpaceCG.cpp
@@ -431,7 +430,6 @@ platform/graphics/cg/FloatSizeCG.cpp
 platform/graphics/cg/GradientCG.cpp
 platform/graphics/cg/GradientRendererCG.cpp
 platform/graphics/cg/GraphicsContextCG.cpp
-platform/graphics/cg/GraphicsContextCGCapture.cpp
 platform/graphics/cg/GraphicsContextGLCG.cpp
 platform/graphics/cg/IOSurfacePool.mm @nonARC
 platform/graphics/cg/ImageBufferCGBackend.cpp
@@ -512,7 +510,6 @@ platform/graphics/cv/PixelBufferConformerCV.cpp
 platform/graphics/cv/PixelBufferConverterCV.mm @nonARC
 platform/graphics/cv/PlanarImageConverterCV.mm @nonARC
 platform/graphics/cv/VideoFrameCV.mm @nonARC
-platform/graphics/coreimage/FilterCoreImageSwiftBridge.mm @nonARC
 platform/graphics/ios/DisplayRefreshMonitorIOS.mm @nonARC
 platform/graphics/ios/IconIOS.mm @nonARC
 platform/graphics/ios/controls/ControlFactoryIOS.mm @nonARC

@@ -81,7 +81,12 @@ void RemoteSnapshotPDFDrawingTask::sendToPrintProcess(ProcessIdentifier printPro
 {
     RefPtr sink = m_sink;
     RefPtr connection = protect(GPUProcess::singleton())->webProcessConnection(printProcessIdentifier);
-    auto printData = connection ? sink->createPrintData() : std::nullopt;
+    if (!connection) {
+        fallback();
+        return;
+    }
+    RELEASE_ASSERT(sink);
+    auto printData = sink->createPrintData();
     if (!printData) {
         fallback();
         return;
@@ -102,29 +107,10 @@ void RemoteSnapshotPDFDrawingTask::sendToPrintProcess(ProcessIdentifier printPro
     });
 }
 
-void RemoteSnapshotPDFDrawingTask::complete(RefSharedBuffer pdf)
-{
-    if (isFinished())
-        return;
-
-    ++s_drawnInPrintProcessCount;
-    m_sink = nullptr;
-    m_completionHandler(WTF::move(pdf));
-}
-
-void RemoteSnapshotPDFDrawingTask::fallback()
-{
-    if (isFinished())
-        return;
-
-    RELEASE_LOG_ERROR(Process, "%p - RemoteSnapshotPDFDrawingTask::fallback: The print process did not draw the snapshot, so the GPU process draws it", this);
-    ++s_drawnAfterPrintProcessFailedCount;
-    drawLocally();
-}
-
 void RemoteSnapshotPDFDrawingTask::drawLocally()
 {
     RefPtr sink = std::exchange(m_sink, nullptr);
+    RELEASE_ASSERT(sink);
     auto result = sink->drawToPDF();
     if (!result) {
         ASSERT_NOT_REACHED();

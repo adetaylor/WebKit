@@ -29,7 +29,7 @@
 
 namespace WebCore {
 
-class FEFlood final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEFlood.swift") FEFlood final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEFlood);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEFlood);
 public:
@@ -38,7 +38,7 @@ public:
     bool operator==(const FEFlood&) const;
 
     const Color& floodColor() const LIFETIME_BOUND { return m_parameters.floodColor; }
-    bool setFloodColor(const Color&);
+    bool setFloodColor(Color);
 
     float floodOpacity() const { return m_parameters.floodOpacity; }
     NODELETE bool setFloodOpacity(float);
@@ -58,9 +58,10 @@ private:
 
     unsigned numberOfEffectInputs() const override { return 0; }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEFloodParameters m_parameters;
 };

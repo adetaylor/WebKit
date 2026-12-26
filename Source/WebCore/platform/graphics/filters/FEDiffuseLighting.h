@@ -39,7 +39,8 @@ public:
     float diffuseConstant() const { return m_parameters.diffuseConstant; }
     NODELETE bool setDiffuseConstant(float);
 
-    WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    WTF::TextStream& externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const override { return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation); }
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
 
 private:
     FEDiffuseLighting(const Color& lightingColor, float surfaceScale, float diffuseConstant, float kernelUnitLengthX, float kernelUnitLengthY, Ref<LightSource>&&, ColorSpace);

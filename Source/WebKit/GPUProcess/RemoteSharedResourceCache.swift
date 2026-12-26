@@ -143,6 +143,24 @@ extension WebKit.RemoteSharedResourceCache {
         limits.imageBufferForCanvasLimit = UInt64(imageBufferForCanvasLimit)
         return limits
     }
+
+    @cxx
+    @implementation
+    func lowMemoryHandler() {
+        #if HAVE_IOSURFACE
+        m_ioSurfacePool.ptr().discardAllSurfaces()
+        #endif
+    }
+
+    /// Releases a serialized image buffer that this web process holds.
+    ///
+    /// It waits for the buffer, as takeSerializedImageBuffer does, because the accounting of the image buffer counts needs
+    /// it to have been added.
+    @cxx
+    @implementation
+    func releaseSerializedImageBuffer(_ identifier: WebKit.RemoteSerializedImageBufferIdentifier) {
+        _ = takeSerializedImageBuffer(identifier)
+    }
 }
 
 #endif // ENABLE_GPU_PROCESS

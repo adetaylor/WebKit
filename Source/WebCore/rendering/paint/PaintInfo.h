@@ -255,6 +255,6 @@ public:
 
 private:
     PaintInfoViewTarget* m_paintInfo;
-} SWIFT_VIEW;
+} SWIFT_VIEW SWIFT_NONSENDABLE;
 
 } // namespace WebCore

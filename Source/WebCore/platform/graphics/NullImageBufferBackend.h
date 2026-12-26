@@ -51,14 +51,14 @@ public:
     void putPixelBuffer(const PixelBufferSourceView&, const IntRect&, const IntPoint&, AlphaPremultiplication) final;
     bool canMapBackingStore() const final;
     String debugDescription() const final;
+    unsigned bytesPerRow() const final;
+    bool isNullImageBufferBackend() const final;
 
-    void releaseGraphicsContext() final;
+    SWIFT_UNSAFE void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final;
 
 private:
     using ImageBufferBackend::ImageBufferBackend;
-    unsigned bytesPerRow() const final;
-    bool isNullImageBufferBackend() const final;
 
     std::unique_ptr<NullGraphicsContext> m_context;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);

@@ -196,6 +196,7 @@ public import WebCore_Private.Core.GraphicsTypes
 import WebCore_Private.Core.ImageBuffer
 import WebCore_Private.Core.IntRect
 import WebCore_Private.Core.IntSize
+import WebCore_Private.Core.RenderingMode
 import WebCore_Private.Core.ShadowBlurSwiftBridge
 public import WebCore_Private.Core.WindRule
 
@@ -282,6 +283,73 @@ private func cxxUnsignedConversion(_ value: Double) -> UInt32 {
 // WebCore's own CGColor for the color, as the C++ used: CG strokes ellipses more slowly with one CGColorCreateSRGB() makes.
 private func cgColor(packed: UInt32) -> CGColor {
     CGRendererCopyCachedColor(packed)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+/// The Color of a renderer color value.
+///
+/// Its data when it has any, else its packed sRGBA8 color. Public, as its C++ declaration is exported.
+@cxx
+@implementation
+public func CGRendererColorFromValue(_ value: CGRendererColorValue) -> WebCore.Color {
+    if value.data.form == 0 && value.isPacked {
+        return WebCore.Color(WebCore.asSRGBA(WebCore.PackedColor.RGBA(value.packedColor)))
+    }
+    return WebCore.colorFromData(value.data)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+/// A color in the form the renderer takes.
+///
+/// RemoteGraphicsContextProxy sends an sRGBA8 color packed, and any other with its data (colorData()). Public, as its
+/// C++ declaration is exported.
+@cxx
+@implementation
+public func CGRendererColorValueOf(_ color: WebCore.Color) -> CGRendererColorValue {
+    var value = CGRendererColorValue()
+    value.isVisible = color.isVisible()
+    value.data = WebCore.colorData(color)
+    if let packedColor = Optional(fromCxx: color.tryGetAsPackedInline()) {
+        value.isPacked = true
+        value.packedColor = packedColor.value
+    }
+    return value
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+/// A drop shadow's values in the form the renderer takes.
+///
+/// GraphicsContextCG's state and RemoteGraphicsContextProxy give the renderer a shadow with its color's data apart
+/// (colorData()). Public, as its C++ declaration is exported.
+@cxx
+@implementation
+public func CGRendererShadowValuesOf(_ shadow: WebCore.GraphicsDropShadow) -> CGRendererShadowValues {
+    let packedColor = Optional(fromCxx: shadow.color.tryGetAsPackedInline())
+    return CGRendererShadowValues(
+        width: shadow.offset.width(),
+        height: shadow.offset.height(),
+        radius: shadow.radius,
+        opacity: shadow.opacity,
+        packedColor: packedColor?.value ?? 0,
+        isValid: shadow.color.isValid(),
+        isVisible: shadow.color.isVisible(),
+        legacyRadius: shadow.radiusMode == .Legacy
+    )
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+/// A gradient brush, as GraphicsContextState::setFillGradient() sets it.
+///
+/// It holds the gradient and its space transform. Public, as its C++ declaration is exported.
+@cxx
+@implementation
+public func CGRendererGradientBrushSource(
+    _ gradient: borrowing WebCore.Gradient,
+    _ spaceTransform: WebCore.AffineTransform
+) -> CGRendererBrushSource {
+    var brush = WebCore.SourceBrush()
+    brush.setGradient(consuming: CGRendererRefGradient(gradient), spaceTransform)
+    return CGRendererBrushSource(brush)
 }
 
 private func cgBlendMode(_ compositeOperator: WebCore.CompositeOperator, _ blendMode: WebCore.BlendMode) -> CGBlendMode {
@@ -926,31 +994,119 @@ private struct CGRendererLineStroke {
     }
 }
 
-// GraphicsContextCG's clip to and bounds of a path stroked with a gradient, of the path's CGPath, with the CG calls its
-// C++ makes.
+// GraphicsContextCG's clips to and bounds of a path that a gradient fills or strokes, with the CG calls its C++ makes, of
+// what addPath adds to the context's path: a CGPath, or a Path's own segments.
 
-@_expose(!Cxx)
-@_spi(WebKitGPU) public func clipToStrokedPlatformPath(_ context: CGContext, _ path: CGPath, _ thickness: Float) {
+private func clipToAddedPath(_ context: CGContext, _ rule: WebCore.WindRule, _ addPath: (CGContext) -> Void) {
+    addPath(context)
+    if rule == .EvenOdd {
+        CGRendererClipEvenOdd(context)
+    } else {
+        CGRendererClipWinding(context)
+    }
+}
+
+private func clipToStrokedAddedPath(_ context: CGContext, _ thickness: Float, _ addPath: (CGContext) -> Void) {
     context.setLineWidth(CGFloat(thickness))
-    context.beginPath()
-    context.addPath(path)
+    addPath(context)
     context.replacePathWithStrokedPath()
-    context.clip()
+    CGRendererClipWinding(context)
 }
 
 // The bounds of the path stroked in the context's stroke style, as the FloatRect that GraphicsContextCG makes of them.
-@_expose(!Cxx)
-@_spi(WebKitGPU) public func strokedPlatformPathBounds(_ context: CGContext, _ path: CGPath) -> CGRect {
+private func strokedAddedPathBounds(_ context: CGContext, _ addPath: (CGContext) -> Void) -> CGRect {
     context.saveGState()
-    context.beginPath()
-    context.addPath(path)
+    addPath(context)
     context.replacePathWithStrokedPath()
     let bounds = context.boundingBoxOfPath
     context.beginPath()
     context.restoreGState()
-    return CGRect(
-        x: CGFloat(Float(bounds.origin.x)), y: CGFloat(Float(bounds.origin.y)),
-        width: CGFloat(Float(bounds.size.width)), height: CGFloat(Float(bounds.size.height)))
+    return floatRect(bounds)
+}
+
+/// Clips the context to the outline of the path stroked with the thickness.
+@_expose(!Cxx)
+@_spi(WebKitGPU)
+public func clipToStrokedPlatformPath(_ context: CGContext, _ path: CGPath, _ thickness: Float) {
+    clipToStrokedAddedPath(context, thickness) { context in
+        context.beginPath()
+        context.addPath(path)
+    }
+}
+
+@_expose(!Cxx)
+@_spi(WebKitGPU) public func strokedPlatformPathBounds(_ context: CGContext, _ path: CGPath) -> CGRect {
+    strokedAddedPathBounds(context) { context in
+        context.beginPath()
+        context.addPath(path)
+    }
+}
+
+// GraphicsContextCG::clipPath() of a Path, whose own segments it adds: an empty one clips everything out.
+private func clipToWebCorePath(_ context: CGContext, _ path: WebCore.Path, _ rule: WebCore.WindRule) {
+    guard !path.isEmpty() else {
+        context.clip(to: .zero)
+        return
+    }
+    clipToAddedPath(context, rule) { CGRendererSetContextPath($0, path) }
+}
+
+private func clipToStrokedWebCorePath(_ context: CGContext, _ path: WebCore.Path, _ thickness: Float) {
+    clipToStrokedAddedPath(context, thickness) { CGRendererSetContextPath($0, path) }
+}
+
+private func strokedWebCorePathBounds(_ context: CGContext, _ path: WebCore.Path) -> CGRect {
+    strokedAddedPathBounds(context) { CGRendererSetContextPath($0, path) }
+}
+
+// A Swift receiver's gradient fills and strokes of a path of one segment, as GraphicsContextCG's fillPath() and strokePath()
+// of a Path of it: the bounds of their content, and their clips.
+@usableFromInline
+func pathSegmentBounds(_ segment: CGRendererPathSegment) -> CGRect {
+    let bounds = CGRendererPathOfSegment(segment).fastBoundingRect()
+    return CGRect(x: CGFloat(bounds.x()), y: CGFloat(bounds.y()), width: CGFloat(bounds.width()), height: CGFloat(bounds.height()))
+}
+
+@usableFromInline
+func clipToPathSegment(_ context: CGContext, _ segment: CGRendererPathSegment, _ rule: WebCore.WindRule) {
+    clipToWebCorePath(context, CGRendererPathOfSegment(segment), rule)
+}
+
+private func strokedPathSegmentBounds(_ context: CGContext, _ segment: CGRendererPathSegment) -> CGRect {
+    strokedWebCorePathBounds(context, CGRendererPathOfSegment(segment))
+}
+
+private func clipToStrokedPathSegment(_ context: CGContext, _ segment: CGRendererPathSegment, _ thickness: Float) {
+    clipToStrokedWebCorePath(context, CGRendererPathOfSegment(segment), thickness)
+}
+
+// A CGRect made a FloatRect and back.
+private func floatRect(_ rect: CGRect) -> CGRect {
+    CGRect(
+        x: CGFloat(Float(rect.origin.x)),
+        y: CGFloat(Float(rect.origin.y)),
+        width: CGFloat(Float(rect.size.width)),
+        height: CGFloat(Float(rect.size.height))
+    )
+}
+
+// GraphicsContextCG's bounds of and clip to a rect that a gradient strokes, whose line width is never negative.
+private func strokedRectBounds(_ context: CGContext, _ rect: CGRect, _ lineWidth: Float) -> CGRect {
+    context.saveGState()
+    context.setLineWidth(CGFloat(cxxMax(lineWidth, 0)))
+    context.addRect(rect)
+    context.replacePathWithStrokedPath()
+    let bounds = context.boundingBoxOfPath
+    context.beginPath()
+    context.restoreGState()
+    return floatRect(bounds)
+}
+
+private func clipToStrokedRect(_ context: CGContext, _ rect: CGRect, _ lineWidth: Float) {
+    context.setLineWidth(CGFloat(cxxMax(lineWidth, 0)))
+    context.addRect(rect)
+    context.replacePathWithStrokedPath()
+    context.clip()
 }
 
 // The CGPath of a path that a receiver draws, which others may share: a cached path's is the cache's and its recordings', and a
@@ -993,7 +1149,11 @@ private struct CGRendererLineStroke {
     @inlinable func clip(_ context: CGContext, _ rule: WebCore.WindRule) {
         context.beginPath()
         context.addPath(path)
-        context.clip(using: rule == .EvenOdd ? .evenOdd : .winding)
+        if rule == .EvenOdd {
+            CGRendererClipEvenOdd(context)
+        } else {
+            CGRendererClipWinding(context)
+        }
     }
 
     @usableFromInline func clipOut(_ context: CGContext) {
@@ -1014,7 +1174,7 @@ private struct CGRendererLineStroke {
 
 // A path that a receiver fills, strokes, draws or clips to, as GraphicsContextCG does a Path: of no segment, of one, which a
 // Path keeps as the segment, of more, as the CGPath that PathCG makes of them with what the receiver asks of the path besides
-// (CGRendererCreatePathOfSegments()), or of a cached path's CGPath, which is all a PathCG has. A clip to a path of more segments
+// (CGRendererAddSegmentsToPath()), or of a cached path's CGPath, which is all a PathCG has. A clip to a path of more segments
 // adds its CGPath to the context's path, as GraphicsContextCG adds a PathCG's, rather than the segments themselves, and a clip
 // out adds the CGPath of any path (CGRendererClipOutToPlatformPath()). Inlinable, as CGRendererPlatformPath is, and a fill or a
 // stroke of the CGPath borrows it from the path.
@@ -1084,7 +1244,7 @@ private struct CGRendererLineStroke {
         case .empty:
             .zero
         case .segment(let segment):
-            CGRendererPathSegmentBounds(segment)
+            pathSegmentBounds(segment)
         case .segments(let path, let facts):
             // A decode for a handler that said it wouldn't ask has no PathStream bounds, so the CGPath's stand in for them.
             facts.hasFastBoundingRect ? facts.fastBoundingRect : path.fastBoundingRect
@@ -1099,7 +1259,7 @@ private struct CGRendererLineStroke {
         case .empty:
             context.clip(to: .zero)
         case .segment(let segment):
-            CGRendererClipToPathSegment(context, segment, rule)
+            clipToPathSegment(context, segment, rule)
         case .segments(let path, _), .platformPath(let path):
             path.clip(context, rule)
         }
@@ -1110,7 +1270,7 @@ private struct CGRendererLineStroke {
         if isEmpty {
             context.beginPath()
             context.addRect(context.boundingBoxOfClipPath)
-            context.clip(using: .evenOdd)
+            CGRendererClipEvenOdd(context)
             return
         }
         platformPath().clipOut(context)
@@ -1254,24 +1414,23 @@ private enum CGRendererRoundedRectSegment {
         case .roundedRect(let roundedRect):
             let path = CGMutablePath()
             addRoundedRect(roundedRect, to: path)
-            let ctm = context.ctm
-            let transformedPath = CGMutablePath()
-            transformedPath.addPath(path, transform: ctm)
-            CGContextSetCTM(context, .identity)
-            context.addPath(transformedPath)
-            CGContextSetCTM(context, ctm)
+            addPathInDeviceSpace(path, to: context)
         }
     }
 
-    // GraphicsContextCG::clipPath() of the Path (CGRendererClipToPath()): an empty one clips everything out.
-    func clip(_ context: CGContext, _ rule: CGPathFillRule) {
+    // GraphicsContextCG::clipPath() of the Path (clipToWebCorePath()): an empty one clips everything out.
+    func clip(_ context: CGContext, _ rule: WebCore.WindRule) {
         if case .none = self {
             context.clip(to: .zero)
             return
         }
         context.beginPath()
         add(to: context)
-        context.clip(using: rule)
+        if rule == .EvenOdd {
+            CGRendererClipEvenOdd(context)
+        } else {
+            CGRendererClipWinding(context)
+        }
     }
 
     // GraphicsContextCG::clipOut(const Path&): the clip's bounds, even-odd with the Path.
@@ -1279,12 +1438,24 @@ private enum CGRendererRoundedRectSegment {
         context.beginPath()
         context.addRect(context.boundingBoxOfClipPath)
         add(to: context)
-        context.clip(using: .evenOdd)
+        CGRendererClipEvenOdd(context)
     }
 }
 
+// PathCG's addToCGContextPath() of a rounded rect: its CGPath goes in in device space, as CGContextAddPath() mishandles the
+// context path's earlier move-tos otherwise (rdar://118395262).
+func addPathInDeviceSpace(_ path: CGPath, to context: CGContext) {
+    let ctm = context.ctm
+    let transformedPath = CGRendererCreatePathByTransforming(path, ctm)
+    CGContextSetCTM(context, .identity)
+    if let transformedPath {
+        context.addPath(transformedPath)
+    }
+    CGContextSetCTM(context, ctm)
+}
+
 // PathCG's addToCGPath() of a PathRoundedRect that prefers CG's own rounded rects, with radii that fit.
-private func addRoundedRect(_ roundedRect: CGRendererRoundedRect, to path: CGMutablePath) {
+func addRoundedRect(_ roundedRect: CGRendererRoundedRect, to path: CGMutablePath) {
     let radii = roundedRect.radii
     let rect = roundedRect.cgRect
     if roundedRect.hasEvenCorners {
@@ -1316,9 +1487,9 @@ private func addRoundedRect(_ roundedRect: CGRendererRoundedRect, to path: CGMut
     #endif
 }
 
-#if !HAVE_CG_PATH_UNEVEN_CORNERS_ROUNDEDRECT
-// PathImpl::beziersForRoundedRect(), added as PathCG adds their segments.
-private func addRoundedRectBeziers(_ roundedRect: CGRendererRoundedRect, to path: CGMutablePath) {
+// PathImpl::beziersForRoundedRect(), added as PathCG adds their segments: a PathRoundedRect that prefers beziers, and one that
+// prefers CG's own where CG has no uneven corners.
+func addRoundedRectBeziers(_ roundedRect: CGRendererRoundedRect, to path: CGMutablePath) {
     // PathImpl::circleControlPoint(): 1 - kappa, where kappa = 4 * (sqrt(2) - 1) / 3.
     let control: Float = 0.447715
     let r = roundedRect.radii
@@ -1329,42 +1500,45 @@ private func addRoundedRectBeziers(_ roundedRect: CGRendererRoundedRect, to path
     func point(_ px: Float, _ py: Float) -> CGPoint {
         CGPoint(x: CGFloat(px), y: CGFloat(py))
     }
-    path.move(to: point(x + r.topLeft.width, y))
-    path.addLine(to: point(maxX - r.topRight.width, y))
+    CGRendererMoveTo(path, point(x + r.topLeft.width, y))
+    CGRendererAddLine(path, point(maxX - r.topRight.width, y))
     if r.topRight.width > 0 || r.topRight.height > 0 {
-        path.addCurve(
-            to: point(maxX, y + r.topRight.height),
-            control1: point(maxX - r.topRight.width * control, y),
-            control2: point(maxX, y + r.topRight.height * control)
+        CGRendererAddCurve(
+            path,
+            point(maxX - r.topRight.width * control, y),
+            point(maxX, y + r.topRight.height * control),
+            point(maxX, y + r.topRight.height)
         )
     }
-    path.addLine(to: point(maxX, maxY - r.bottomRight.height))
+    CGRendererAddLine(path, point(maxX, maxY - r.bottomRight.height))
     if r.bottomRight.width > 0 || r.bottomRight.height > 0 {
-        path.addCurve(
-            to: point(maxX - r.bottomRight.width, maxY),
-            control1: point(maxX, maxY - r.bottomRight.height * control),
-            control2: point(maxX - r.bottomRight.width * control, maxY)
+        CGRendererAddCurve(
+            path,
+            point(maxX, maxY - r.bottomRight.height * control),
+            point(maxX - r.bottomRight.width * control, maxY),
+            point(maxX - r.bottomRight.width, maxY)
         )
     }
-    path.addLine(to: point(x + r.bottomLeft.width, maxY))
+    CGRendererAddLine(path, point(x + r.bottomLeft.width, maxY))
     if r.bottomLeft.width > 0 || r.bottomLeft.height > 0 {
-        path.addCurve(
-            to: point(x, maxY - r.bottomLeft.height),
-            control1: point(x + r.bottomLeft.width * control, maxY),
-            control2: point(x, maxY - r.bottomLeft.height * control)
+        CGRendererAddCurve(
+            path,
+            point(x + r.bottomLeft.width * control, maxY),
+            point(x, maxY - r.bottomLeft.height * control),
+            point(x, maxY - r.bottomLeft.height)
         )
     }
-    path.addLine(to: point(x, y + r.topLeft.height))
+    CGRendererAddLine(path, point(x, y + r.topLeft.height))
     if r.topLeft.width > 0 || r.topLeft.height > 0 {
-        path.addCurve(
-            to: point(x + r.topLeft.width, y),
-            control1: point(x, y + r.topLeft.height * control),
-            control2: point(x + r.topLeft.width * control, y)
+        CGRendererAddCurve(
+            path,
+            point(x, y + r.topLeft.height * control),
+            point(x + r.topLeft.width * control, y),
+            point(x + r.topLeft.width, y)
         )
     }
     path.closeSubpath()
 }
-#endif
 
 // The CGPath of a Path of a rounded rect (Path::platformPath() after addRoundedRect()), and of a rect with a rounded hole,
 // which GraphicsContextCG::fillRectWithRoundedHole() fills even-odd: the hole goes in as a rect if it has no radii.
@@ -1438,7 +1612,8 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 // same state.
 @_expose(Cxx)
 @_spi(WebKitGPU) @frozen public struct CGRendererCore {
-    private let context: CGContext
+    // Read by CGRendererClip.swift's entries too.
+    let context: CGContext
     private let isUnaccelerated: Bool
     private let isPDFContext: Bool
     // Whether CG strokes arcs with the coverage of filling their outlines here (CGIOSurfaceContextUsingWebKitBehavior()), so
@@ -1463,8 +1638,8 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // GraphicsContextCG::setMaxEDRHeadroom(): a context's, not a state's.
     private var maxEDRHeadroom: Float? = nil
     // Whether anything since consumeHasDrawn() could have changed the CGContext's contents or state, as
-    // GraphicsContextCG::contextForDraw() records it.
-    private var hasDrawn = false
+    // GraphicsContextCG::contextForDraw() records it. CGRendererClip.swift's entries set it too.
+    var hasDrawn = false
     // GraphicsContextCG::roundToDevicePixels()'s cache: true once it has seen an identity user-to-device transform, until
     // something here could change it.
     private var userToDeviceTransformKnownToBeIdentity = false
@@ -1479,10 +1654,21 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // Whether C++ has given the top level, which only a Swift receiver saved, a gradient or pattern brush: GraphicsContext's
     // state then holds it too, which the receiver's restore would leave there until C++ next reads the state.
     private var levelHasCxxBrushSource = false
-    // The color space the context paints gradients in, which GraphicsContextCG gives a renderer it lends.
+    // The color spaces the context paints gradients and converts colors in, which the renderer works out from its context
+    // when first asked (ensureColorSpaces()) and keeps, as a context's color space doesn't change.
     private var gradientColorSpace = CGRendererGradientColorSpace()
     private var destinationColorSpace = CGRendererDestinationColorSpace()
     private var platformColorCache = CGRendererPlatformColorCache()
+    #if ASSERT_ENABLED
+    // The context's GraphicsContextCGCapture (WEBKIT_CG_CAPTURE), if enabled for it. GraphicsContextCG's size for this struct
+    // counts it. It is stored as an AnyObject because a stored property of a @frozen struct has a public type, which
+    // GraphicsContextCGCapture is not.
+    private var captureObject: AnyObject? = nil
+    var capture: GraphicsContextCGCapture? {
+        get { captureObject as? GraphicsContextCGCapture }
+        set { captureObject = newValue }
+    }
+    #endif
 
     // The C++ destructor of this struct reads its type metadata, whose accessor a Release build (-O -wmo) drops unless Swift
     // uses it (rdar://179098545).
@@ -1662,15 +1848,17 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // A pattern brush's CGPattern, made for each draw from the C++ Pattern: nil for any other brush, or when the pattern has
     // no image.
     private func brushPattern(_ brush: CGRendererBrush) -> CGPattern? {
-        guard brush.hasPattern, brush.sourceSlot != 0, case .brush(let source) = sources[Int(brush.sourceSlot) - 1] else {
+        guard brush.hasPattern, brush.sourceSlot != 0, case .brush(let source) = sources[Int(brush.sourceSlot) - 1],
+            let pattern = source.pattern()
+        else {
             return nil
         }
-        return CGRendererCreateBrushPattern(source, context)
+        let ctm = userToBaseCTM
+        return CGRendererCreatePlatformPattern(pattern, WebCore.AffineTransform(ctm.a, ctm.b, ctm.c, ctm.d, ctm.tx, ctm.ty))
     }
 
     // MARK: State
 
-    @_expose(Cxx)
     mutating func setFillPackedColor(_ packed: UInt32, _ brushKind: UInt8) {
         hasDrawn = true
         state.fill = CGRendererBrush(packedColor: packed, kind: brushKind, isColorVisible: packed & 0xFF != 0)
@@ -1680,7 +1868,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         }
     }
 
-    @_expose(Cxx)
     mutating func setFillPlatformColor(
         _ cgColor: borrowing CGColor,
         _ color: CGRendererColorData,
@@ -1696,7 +1883,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         }
     }
 
-    @_expose(Cxx)
     mutating func setStrokePackedColor(_ packed: UInt32, _ brushKind: UInt8) {
         hasDrawn = true
         state.stroke = CGRendererBrush(packedColor: packed, kind: brushKind, isColorVisible: packed & 0xFF != 0)
@@ -1706,7 +1892,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         }
     }
 
-    @_expose(Cxx)
     mutating func setStrokePlatformColor(
         _ cgColor: borrowing CGColor,
         _ color: CGRendererColorData,
@@ -1723,7 +1908,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     }
 
     // A gradient (kind 1) or a pattern (kind 2), over the brush's color, as SourceBrush::setGradient() and setPattern() keep it.
-    @_expose(Cxx)
     mutating func setFillSource(_ source: borrowing CGRendererBrushSource, _ brushKind: UInt8) {
         hasDrawn = true
         state.fill.kind = brushKind
@@ -1732,13 +1916,69 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         noteCxxBrushSource()
     }
 
-    @_expose(Cxx)
     mutating func setStrokeSource(_ source: borrowing CGRendererBrushSource, _ brushKind: UInt8) {
         hasDrawn = true
         state.stroke.kind = brushKind
         state.stroke.sourceSlot = sourceSlot(.brush(copy source))
         levelChanges |= CxxStateChange.strokeBrush
         noteCxxBrushSource()
+    }
+
+    // GraphicsContextCG::didUpdateStateForSwiftRenderer()'s change of its state's fill or stroke brush, of the kind it gives:
+    // the brush's color, packed where it is sRGBA8 inline, otherwise with its CGColor in the destination color space, which
+    // GraphicsContextCG has given the renderer first; then its gradient or pattern, if it has one.
+    //
+    // The brush and its color are borrowed: they are m_state's fill or stroke brush, a member of the
+    // GraphicsContextCG, and that brush's color, which didUpdateStateForSwiftRenderer() passes by const reference. While they
+    // are live the Swift calls, besides Color::tryGetAsPackedInline() and SourceBrush::hasPatternOrGradient() on them, only
+    // C++ that does not reach the context or its state: colorData() and CGRendererCopyCGColorForColor() on the
+    // color; ensureColorSpaces()'s CGRendererContextColorSpace() on the renderer's own CGContext and the color-space
+    // wrappers' constructors; the CGRendererBrushSource constructor, which copies the brush's gradient or pattern reference, its copy
+    // constructor (setFillSource()'s and setStrokeSource()'s `copy source`) and its destructor (the temporary's end); the
+    // destructors that sourceSlot()'s compactSources() runs on older sources no level refers to, each dereferencing a
+    // Gradient or a Pattern, the last dereference of a Pattern freeing its tile image; colorCache.color() making a CGColor
+    // and platformColorSlot()'s compaction releasing CGColors; and CG's setters. None of these reaches m_state, has a pointer
+    // back to the context, calls back, runs script or uses another thread.
+    @_expose(Cxx)
+    mutating func setCxxBrush(
+        _ brush: borrowing WebCore.SourceBrush,
+        _ color: borrowing WebCore.Color,
+        isFill: Bool
+    ) {
+        // The brush's kind: 1 for a gradient, 2 for a pattern.
+        let brushKind: UInt8 = brush.gradient() != nil ? 1 : (brush.pattern() != nil ? 2 : 0)
+        var packed = Optional(fromCxx: color.tryGetAsPackedInline())?.value
+        if packed == nil {
+            ensureColorSpaces()
+            let data = WebCore.colorData(color)
+            // CG makes a color in every color space the cache converts to; without one the brush is transparent, as a
+            // receiver's color is (receiveSetFillColor()).
+            if let cgColor = CGRendererCopyCGColorForColor(color, destinationColorSpace) {
+                if isFill {
+                    setFillPlatformColor(cgColor, data, brushKind, color.isVisible())
+                } else {
+                    setStrokePlatformColor(cgColor, data, brushKind, color.isVisible())
+                }
+            } else {
+                packed = 0
+            }
+        }
+        if let packed {
+            if isFill {
+                setFillPackedColor(packed, brushKind)
+            } else {
+                setStrokePackedColor(packed, brushKind)
+            }
+        }
+        guard brush.hasPatternOrGradient() else {
+            return
+        }
+        ensureColorSpaces()
+        if isFill {
+            setFillSource(CGRendererBrushSource(brush), brushKind)
+        } else {
+            setStrokeSource(CGRendererBrushSource(brush), brushKind)
+        }
     }
 
     private mutating func noteCxxBrushSource() {
@@ -1984,10 +2224,122 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         levelChanges |= CxxStateChange.shadowsIgnoreTransforms
     }
 
-    // Whether GraphicsContextCG::fillRoundedRectImpl() fills a rounded rect as the ellipse its radii make.
+    // GraphicsContextCG::didUpdateStateForSwiftRenderer()'s changes but the brushes, which it gives after them. A shadow's
+    // color is converted in the destination color space, which the renderer works out first.
+    //
+    // cxxState is borrowed: it is m_state, a member of the GraphicsContextCG, which
+    // didUpdateStateForSwiftRenderer() passes by const reference. While it is live the Swift calls, besides the state's own
+    // const accessors on it, only C++ that does not reach it: CG's setters (CGContextSetStyle() among them),
+    // ensureColorSpaces()'s CGRendererContextColorSpace() on the renderer's own CGContext and the color-space wrappers'
+    // constructors,
+    // Color's accessors and colorData() on the color of the shadow copied out of dropShadowValue() or styleDropShadow(),
+    // CGRendererCopyCGColorForData() on that copy's color data and the destination color space the renderer holds,
+    // CGRendererCreateGaussianBlurStyle() and CGRendererCreateColorMatrixStyle() on plain values, and
+    // WTF::OptionSet::toRaw() on a copy. None has a pointer back to the context, calls back, runs script or uses another
+    // thread.
     @_expose(Cxx)
-    static func roundedRectIsEllipse(_ rect: borrowing WebCore.FloatRoundedRect) -> Bool {
-        CGRendererRoundedRectOf(copy rect).isEllipse
+    mutating func applyStateChanges(_ cxxState: WebCore.GraphicsContextState, _ changes: UInt32) {
+        if changes & (CxxStateChange.dropShadow | CxxStateChange.style) != 0 {
+            ensureColorSpaces()
+        }
+        if changes & CxxStateChange.shadowsIgnoreTransforms != 0 {
+            setShadowsIgnoreTransforms(cxxState.shadowsIgnoreTransforms())
+        }
+        if changes & CxxStateChange.fillRule != 0 {
+            setFillRule(cxxState.fillRule() == .EvenOdd ? 1 : 0)
+        }
+        if changes & CxxStateChange.strokeThickness != 0 {
+            setStrokeThickness(cxxState.strokeThickness())
+        }
+        if changes & CxxStateChange.strokeStyle != 0 {
+            setStrokeStyle(cxxState.strokeStyle().rawValue)
+        }
+        if changes & CxxStateChange.compositeMode != 0 {
+            let compositeMode = cxxState.compositeModeValue()
+            setCompositeMode(compositeMode.operation, compositeMode.blendMode)
+        }
+        if changes & CxxStateChange.alpha != 0 {
+            setAlpha(cxxState.alpha())
+        }
+        if changes & CxxStateChange.textDrawingMode != 0 {
+            setTextDrawingMode(cxxState.textDrawingMode().toRaw())
+        }
+        if changes & CxxStateChange.imageInterpolationQuality != 0 {
+            setImageInterpolationQuality(cxxState.imageInterpolationQuality())
+        }
+        if changes & CxxStateChange.shouldAntialias != 0 {
+            setShouldAntialias(cxxState.shouldAntialias())
+        }
+        if changes & CxxStateChange.shouldSmoothFonts != 0 {
+            setShouldSmoothFonts(cxxState.shouldSmoothFonts())
+        }
+        if changes & CxxStateChange.shouldSubpixelQuantizeFonts != 0 {
+            setShouldSubpixelQuantizeFonts(cxxState.shouldSubpixelQuantizeFonts())
+        }
+        // The drop shadow before the style, as both set the context's style.
+        if changes & CxxStateChange.dropShadow != 0 {
+            if let shadow = Optional(fromCxx: cxxState.dropShadowValue()) {
+                applyCxxShadow(shadow, isStyle: false)
+            } else {
+                clearDropShadow()
+            }
+        }
+        if changes & CxxStateChange.style != 0 {
+            applyCxxStyle(cxxState)
+        }
+    }
+
+    // A drop shadow of GraphicsContextCG's state, its color converted in the destination color space as a receiver's is.
+    private mutating func applyCxxShadow(_ shadow: WebCore.GraphicsDropShadow, isStyle: Bool) {
+        let values = CGRendererShadowValuesOf(shadow)
+        let color = WebCore.colorData(shadow.color)
+        if let cgColor = shadowCGColor(color) {
+            if isStyle {
+                setDropShadowStyle(values, cgColor, color)
+            } else {
+                setDropShadow(values, cgColor, color)
+            }
+        } else if isStyle {
+            setDropShadowStyle(values)
+        } else {
+            setDropShadow(values)
+        }
+    }
+
+    // GraphicsContextState::styleKind(): which GraphicsStyle alternative the state holds, if any.
+    private mutating func applyCxxStyle(_ cxxState: WebCore.GraphicsContextState) {
+        switch cxxState.styleKind() {
+        case .DropShadow:
+            if let shadow = Optional(fromCxx: cxxState.styleDropShadow()) {
+                applyCxxShadow(shadow, isStyle: true)
+            }
+        #if HAVE_CGSTYLE_COLORMATRIX_BLUR
+        case .GaussianBlur:
+            if let blur = Optional(fromCxx: cxxState.styleGaussianBlur()) {
+                #if ASSERT_ENABLED
+                precondition(blur.radius.width() == blur.radius.height())
+                #endif
+                setGaussianBlurStyle(blur.radius.width(), blur.radius.height())
+            }
+        case .ColorMatrix:
+            if let colorMatrix = Optional(fromCxx: cxxState.styleColorMatrix()) {
+                let v = colorMatrix.values
+                setColorMatrixStyle(
+                    CGRendererColorMatrix(
+                        values: (
+                            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9],
+                            v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19]
+                        )
+                    )
+                )
+            }
+        #else
+        case .GaussianBlur, .ColorMatrix:
+            break
+        #endif
+        default:
+            setNoStyle()
+        }
     }
 
     @_expose(Cxx)
@@ -1997,87 +2349,125 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         return result
     }
 
-    // MARK: Snapshot
+    // MARK: GraphicsContext's state
 
-    // The state as plain values, for GraphicsContextCG to rebuild GraphicsContext's from after this renderer was used without
-    // it. Colors that aren't sRGBA8, gradients, patterns and color matrices are by slot, for the functions below.
-    @_expose(Cxx)
-    func snapshotState(_ snapshot: inout CGRendererStateSnapshot) {
-        snapshot.fill = brushSnapshot(state.fill)
-        snapshot.stroke = brushSnapshot(state.stroke)
-        snapshot.hasDropShadow = state.dropShadow != nil
-        if let shadow = state.dropShadow {
-            snapshot.dropShadow = shadowSnapshot(shadow)
+    // Sets the properties in changes (GraphicsContextState::Change's bits) of GraphicsContextCG's state to the renderer's.
+    private func writeCxxState(_ cxxState: inout WebCore.GraphicsContextState, _ changes: UInt32) {
+        if changes & CxxStateChange.fillBrush != 0 {
+            cxxState.setFillBrush(cxxBrush(state.fill))
         }
+        if changes & CxxStateChange.fillRule != 0 {
+            cxxState.setFillRule(state.fillRule != 0 ? .EvenOdd : .NonZero)
+        }
+        if changes & CxxStateChange.strokeBrush != 0 {
+            cxxState.setStrokeBrush(cxxBrush(state.stroke))
+        }
+        if changes & CxxStateChange.strokeThickness != 0 {
+            cxxState.setStrokeThickness(state.strokeThickness)
+        }
+        if changes & CxxStateChange.strokeStyle != 0, let strokeStyle = WebCore.StrokeStyle(rawValue: state.strokeStyle) {
+            cxxState.setStrokeStyle(strokeStyle)
+        }
+        if changes & CxxStateChange.compositeMode != 0 {
+            cxxState.setCompositeMode(WebCore.CompositeMode(operation: state.compositeOperator, blendMode: state.blendMode))
+        }
+        if changes & CxxStateChange.dropShadow != 0 {
+            CGRendererSetStateDropShadow(&cxxState, state.dropShadow != nil, cxxDropShadow(state.dropShadow))
+        }
+        if changes & CxxStateChange.style != 0 {
+            writeCxxStyle(&cxxState)
+        }
+        if changes & CxxStateChange.alpha != 0 {
+            cxxState.setAlpha(state.alpha)
+        }
+        if changes & CxxStateChange.textDrawingMode != 0 {
+            cxxState.setTextDrawingMode(WebCore.TextDrawingModeFlags.fromRaw(state.textDrawingMode))
+        }
+        if changes & CxxStateChange.imageInterpolationQuality != 0 {
+            cxxState.setImageInterpolationQuality(state.imageInterpolationQuality)
+        }
+        if changes & CxxStateChange.shouldAntialias != 0 {
+            cxxState.setShouldAntialias(state.shouldAntialias)
+        }
+        if changes & CxxStateChange.shouldSmoothFonts != 0 {
+            cxxState.setShouldSmoothFonts(state.shouldSmoothFonts)
+        }
+        if changes & CxxStateChange.shouldSubpixelQuantizeFonts != 0 {
+            cxxState.setShouldSubpixelQuantizeFonts(state.shouldSubpixelQuantizeFonts)
+        }
+        if changes & CxxStateChange.shadowsIgnoreTransforms != 0 {
+            cxxState.setShadowsIgnoreTransforms(state.shadowsIgnoreTransforms)
+        }
+        // The renderer and the CGContext have these already.
+        cxxState.didApplyChanges()
+    }
+
+    private func writeCxxStyle(_ cxxState: inout WebCore.GraphicsContextState) {
         switch state.style {
         case .none:
-            snapshot.style = 0
+            CGRendererSetStateStyle(&cxxState, .None, cxxDropShadow(nil), WebCore.FloatSize())
         case .dropShadow(let shadow):
-            snapshot.style = 1
-            snapshot.styleDropShadow = shadowSnapshot(shadow)
+            CGRendererSetStateStyle(&cxxState, .DropShadow, cxxDropShadow(shadow), WebCore.FloatSize())
         case .gaussianBlur(let width, let height):
-            snapshot.style = 2
-            snapshot.gaussianBlurWidth = width
-            snapshot.gaussianBlurHeight = height
+            CGRendererSetStateStyle(&cxxState, .GaussianBlur, cxxDropShadow(nil), WebCore.FloatSize(width, height))
+        #if HAVE_CGSTYLE_COLORMATRIX_BLUR
         case .colorMatrix(let slot):
-            snapshot.style = 3
-            snapshot.colorMatrixSlot = slot
+            var matrix = CGRendererColorMatrix()
+            copyColorMatrix(slot, &matrix)
+            CGRendererSetStateColorMatrixStyle(&cxxState, matrix)
+        #else
+        case .colorMatrix:
+            CGRendererSetStateStyle(&cxxState, .None, cxxDropShadow(nil), WebCore.FloatSize())
+        #endif
         }
-        snapshot.fillRule = state.fillRule
-        snapshot.strokeThickness = state.strokeThickness
-        snapshot.strokeStyle = state.strokeStyle
-        snapshot.compositeOperator = state.compositeOperator.rawValue
-        snapshot.blendMode = state.blendMode.rawValue
-        snapshot.alpha = state.alpha
-        snapshot.textDrawingMode = state.textDrawingMode
-        snapshot.imageInterpolationQuality = state.imageInterpolationQuality.rawValue
-        snapshot.shouldAntialias = state.shouldAntialias
-        snapshot.shouldSmoothFonts = state.shouldSmoothFonts
-        snapshot.shouldSubpixelQuantizeFonts = state.shouldSubpixelQuantizeFonts
-        snapshot.shadowsIgnoreTransforms = state.shadowsIgnoreTransforms
-        snapshot.hasMaxEDRHeadroom = maxEDRHeadroom != nil
-        snapshot.maxEDRHeadroom = maxEDRHeadroom ?? 0
     }
 
-    private func brushSnapshot(_ brush: CGRendererBrush) -> CGRendererBrushSnapshot {
-        CGRendererBrushSnapshot(
-            packedColor: brush.packedColor,
-            platformColorSlot: brush.platformColorSlot,
-            sourceSlot: brush.sourceSlot,
-            kind: brush.kind
-        )
-    }
-
-    private func shadowSnapshot(_ shadow: CGRendererShadow) -> CGRendererShadowSnapshot {
-        CGRendererShadowSnapshot(
-            values: CGRendererShadowValues(
-                width: shadow.width,
-                height: shadow.height,
-                radius: shadow.radius,
-                opacity: shadow.opacity,
-                packedColor: shadow.packedColor,
-                isValid: shadow.isValid,
-                isVisible: shadow.isVisible,
-                legacyRadius: shadow.isLegacyRadius
-            ),
-            platformColorSlot: shadow.platformColorSlot
-        )
-    }
-
-    @_expose(Cxx)
-    func copyPlatformColor(_ slot: UInt32, _ color: inout CGRendererColorData) {
-        color = platformColors[Int(slot) - 1].data
-    }
-
-    @_expose(Cxx)
-    func copyBrushSource(_ slot: UInt32, _ source: inout CGRendererBrushSource) {
-        if case .brush(let brushSource) = sources[Int(slot) - 1] {
-            source = brushSource
+    // A brush as GraphicsContextState has it: its color, and its gradient or pattern.
+    private func cxxBrush(_ brush: CGRendererBrush) -> WebCore.SourceBrush {
+        var color = CGRendererColorValue()
+        if brush.platformColorSlot != 0 {
+            color.data = platformColors[Int(brush.platformColorSlot) - 1].data
+        } else {
+            color.isPacked = true
+            color.packedColor = brush.packedColor
         }
+        var cxxBrush = WebCore.SourceBrush(CGRendererColorFromValue(color))
+        if brush.sourceSlot != 0, case .brush(let source) = sources[Int(brush.sourceSlot) - 1] {
+            if let gradient = source.gradient() {
+                let transform = source.gradientSpaceTransform()
+                cxxBrush.setGradient(
+                    consuming: CGRendererRefGradient(gradient),
+                    WebCore.AffineTransform(
+                        transform.a,
+                        transform.b,
+                        transform.c,
+                        transform.d,
+                        transform.tx,
+                        transform.ty
+                    )
+                )
+            } else if let pattern = source.pattern() {
+                cxxBrush.setPattern(consuming: CGRendererRefPattern(pattern))
+            }
+        }
+        return cxxBrush
+    }
+
+    // A drop shadow as GraphicsContextState has it, or a default one for none.
+    private func cxxDropShadow(_ shadow: CGRendererShadow?) -> WebCore.GraphicsDropShadow {
+        var cxxShadow = WebCore.GraphicsDropShadow()
+        guard let shadow else {
+            return cxxShadow
+        }
+        cxxShadow.offset = WebCore.FloatSize(shadow.width, shadow.height)
+        cxxShadow.radius = shadow.radius
+        cxxShadow.color = shadow.isValid ? dropShadowColor(shadow) : WebCore.Color()
+        cxxShadow.radiusMode = shadow.isLegacyRadius ? .Legacy : .Default
+        cxxShadow.opacity = shadow.opacity
+        return cxxShadow
     }
 
     #if HAVE_CGSTYLE_COLORMATRIX_BLUR
-    @_expose(Cxx)
     func copyColorMatrix(_ slot: UInt32, _ matrix: inout CGRendererColorMatrix) {
         if case .colorMatrix(let colorMatrix) = sources[Int(slot) - 1] {
             matrix = colorMatrix
@@ -2098,6 +2488,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // The CGContext's line attributes, which the state doesn't keep.
     @_expose(Cxx)
     mutating func setLineCap(_ cap: WebCore.LineCap) {
+        #if ASSERT_ENABLED
+        captureCall { $0.setLineCap(cap.rawValue) }
+        #endif
         hasDrawn = true
         switch cap {
         case .Butt: context.setLineCap(.butt)
@@ -2109,6 +2502,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func setLineJoin(_ join: WebCore.LineJoin) {
+        #if ASSERT_ENABLED
+        captureCall { $0.setLineJoin(join.rawValue) }
+        #endif
         hasDrawn = true
         switch join {
         case .Miter: context.setLineJoin(.miter)
@@ -2120,6 +2516,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func setMiterLimit(_ limit: Float) {
+        #if ASSERT_ENABLED
+        captureCall { $0.setMiterLimit(limit) }
+        #endif
         hasDrawn = true
         context.setMiterLimit(CGFloat(limit))
     }
@@ -2130,19 +2529,16 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         applyLineDash(offset)
     }
 
-    // C++ passes the dashes one at a time, then applies them with their offset.
-    @_expose(Cxx)
+    // The dashes are passed one at a time, then applied with their offset.
     mutating func clearLineDash() {
         lineDash.removeAll(keepingCapacity: true)
     }
 
-    @_expose(Cxx)
     mutating func appendLineDash(_ length: Double) {
         lineDash.append(CGFloat(length))
     }
 
     // A negative offset is moved into the first dash cycle.
-    @_expose(Cxx)
     mutating func applyLineDash(_ offset: Float) {
         hasDrawn = true
         var offset = offset
@@ -2208,6 +2604,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // doesn't save, and leaves the state and the side tables as they are. A restore pops only a transform level.
     @_expose(Cxx)
     mutating func saveTransform() {
+        #if ASSERT_ENABLED
+        captureCall { $0.unsupported("saveTransform") }
+        #endif
         saveTransform(hasCxxLevel: true)
     }
 
@@ -2289,6 +2688,23 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         UInt32(depth)
     }
 
+    // The top saved level's GraphicsContextState::Purpose, for GraphicsContextCG: 0 (Initial) when none is saved, 1 a save,
+    // 2 a transparency layer, 3 a transform.
+    @_expose(Cxx)
+    func savedLevelPurpose() -> UInt8 {
+        guard depth > 0 else {
+            return 0
+        }
+        switch stack[depth - 1].purpose {
+        case .saveRestore:
+            return 1
+        case .transparencyLayer:
+            return 2
+        case .transform:
+            return 3
+        }
+    }
+
     // Whether GraphicsContext's copy of the state is out of date: whether a Swift receiver has changed a property, or restored
     // a level C++ saved, since the last takeStaleStateForCxx().
     @_expose(Cxx)
@@ -2296,35 +2712,51 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         cxxStaleProperties != 0 || pendingCxxRestores != 0
     }
 
-    // The state, with what a Swift receiver has changed since the last call, for GraphicsContextCG to bring GraphicsContext's
-    // copy up to date.
+    // The number of levels C++ saved that a Swift receiver has restored since the last call, for GraphicsContextCG to restore
+    // in GraphicsContext's stack before it takes the state.
     @_expose(Cxx)
-    mutating func takeStaleStateForCxx(_ snapshot: inout CGRendererStateSnapshot) {
-        guard cxxStaleProperties != 0 || pendingCxxRestores != 0 else {
-            snapshot.staleProperties = 0
-            snapshot.pendingCxxRestores = 0
+    mutating func takePendingCxxRestores() -> UInt32 {
+        let restores = pendingCxxRestores
+        pendingCxxRestores = 0
+        return restores
+    }
+
+    // Brings GraphicsContextCG's state up to date with what a Swift receiver has changed since the last call.
+    //
+    // cxxState is inout: it is m_state, a member of the GraphicsContextCG, which updateStaleState() passes
+    // by reference. While it is live the Swift calls, besides the state's own setters and didApplyChanges() on it, only C++
+    // that does not reach it: CGRendererColorFromValue() on plain values; the constructors of SourceBrush,
+    // GraphicsDropShadow, FloatSize and Color, and OptionSet::fromRaw(), for values of its own;
+    // SourceBrush::setGradient() and setPattern() from one of the renderer's sources onto such a brush; the destructors of those values,
+    // which release a Color's components or a brush's Gradient or Pattern; and CGRendererSetStateDropShadow(),
+    // CGRendererSetStateStyle() and CGRendererSetStateColorMatrixStyle(), which take cxxState itself and set it; and, inside
+    // those setters, the destructors of the values they replace (the old brush's Gradient or Pattern, the old shadow's or
+    // style's Color) and Color's copy assignment. None has a pointer back to the context, calls back, runs script or uses
+    // another thread.
+    @_expose(Cxx)
+    mutating func takeStaleStateForCxx(_ cxxState: inout WebCore.GraphicsContextState) {
+        guard cxxStaleProperties != 0 else {
             return
         }
-        snapshotState(&snapshot)
-        snapshot.staleProperties = cxxStaleProperties
-        snapshot.pendingCxxRestores = pendingCxxRestores
+        writeCxxState(&cxxState, cxxStaleProperties)
         // GraphicsContext's state now holds the level's gradient or pattern too, as if C++ had set it.
         if (cxxStaleProperties & CxxStateChange.fillBrush != 0 && state.fill.hasPatternOrGradient)
             || (cxxStaleProperties & CxxStateChange.strokeBrush != 0 && state.stroke.hasPatternOrGradient) {
             noteCxxBrushSource()
         }
         cxxStaleProperties = 0
-        pendingCxxRestores = 0
     }
 
+    // GraphicsContextCG::colorSpace() and Gradient::paintColorSpace() of the renderer's own context, worked out once: a
+    // lender's registration, the draws whose colors or gradients use them and the state changes that do ask for them.
     @_expose(Cxx)
-    mutating func setGradientColorSpace(_ colorSpace: borrowing CGRendererGradientColorSpace) {
-        gradientColorSpace = copy colorSpace
-    }
-
-    @_expose(Cxx)
-    mutating func setDestinationColorSpace(_ colorSpace: borrowing CGRendererDestinationColorSpace) {
-        destinationColorSpace = copy colorSpace
+    mutating func ensureColorSpaces() {
+        guard destinationColorSpace.isEmpty() else {
+            return
+        }
+        let colorSpace = CGRendererContextColorSpace(context)
+        destinationColorSpace = CGRendererDestinationColorSpace(colorSpace)
+        gradientColorSpace = CGRendererGradientColorSpace(colorSpace)
         platformColorCache = CGRendererPlatformColorCache()
     }
 
@@ -2409,6 +2841,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func translate(_ x: Float, _ y: Float) {
+        #if ASSERT_ENABLED
+        captureCall { $0.translate(x, y) }
+        #endif
         hasDrawn = true
         context.translateBy(x: CGFloat(x), y: CGFloat(y))
         userToDeviceTransformKnownToBeIdentity = false
@@ -2416,6 +2851,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func scale(_ x: Float, _ y: Float) {
+        #if ASSERT_ENABLED
+        captureCall { $0.scale(x, y) }
+        #endif
         hasDrawn = true
         context.scaleBy(x: CGFloat(x), y: CGFloat(y))
         userToDeviceTransformKnownToBeIdentity = false
@@ -2423,6 +2861,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func rotate(_ angle: Float) {
+        #if ASSERT_ENABLED
+        captureCall { $0.rotate(angle) }
+        #endif
         hasDrawn = true
         context.rotate(by: CGFloat(angle))
         userToDeviceTransformKnownToBeIdentity = false
@@ -2430,6 +2871,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func concatCTM(_ transform: CGAffineTransform) {
+        #if ASSERT_ENABLED
+        captureCall { $0.concatCTM(transform) }
+        #endif
         hasDrawn = true
         context.concatenate(transform)
         userToDeviceTransformKnownToBeIdentity = false
@@ -2437,6 +2881,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func setCTM(_ transform: CGAffineTransform) {
+        #if ASSERT_ENABLED
+        captureCall { $0.setCTM(transform) }
+        #endif
         hasDrawn = true
         CGContextSetCTM(context, transform)
         userToDeviceTransformKnownToBeIdentity = false
@@ -2447,26 +2894,22 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         includeDeviceScale ? context.userSpaceToDeviceSpaceTransform : context.ctm
     }
 
-    @_expose(Cxx)
-    func isUserToDeviceTransformKnownToBeIdentity() -> Bool {
-        userToDeviceTransformKnownToBeIdentity
-    }
-
-    @_expose(Cxx)
-    mutating func setUserToDeviceTransformKnownToBeIdentity() {
-        userToDeviceTransformKnownToBeIdentity = true
-    }
-
     // MARK: Clips
 
     @_expose(Cxx)
     mutating func clip(_ rect: CGRect) {
+        #if ASSERT_ENABLED
+        captureCall { $0.clip(rect) }
+        #endif
         hasDrawn = true
         context.clip(to: rect)
     }
 
     @_expose(Cxx)
     mutating func clipOut(_ rect: CGRect) {
+        #if ASSERT_ENABLED
+        captureCall { $0.clipOut(rect) }
+        #endif
         hasDrawn = true
         // CGRectInfinite is much faster than the clip bounding box, but can't be used with an accelerated context whose
         // transform isn't just a translation or a scale (rdar://12584492), or with a printing context (rdar://14634453).
@@ -2475,11 +2918,14 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         let outer = canUseCGRectInfinite ? CGRect.infinite : context.boundingBoxOfClipPath
         context.beginPath()
         CGRendererAddTwoRects(context, outer, rect)
-        context.clip(using: .evenOdd)
+        CGRendererClipEvenOdd(context)
     }
 
     @_expose(Cxx)
     mutating func resetClip() {
+        #if ASSERT_ENABLED
+        captureCall { $0.resetClip() }
+        #endif
         hasDrawn = true
         context.resetClip()
     }
@@ -2497,7 +2943,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         context.clear(rect)
     }
 
-    @_expose(Cxx)
     mutating func fillRect(_ rect: CGRect) -> Bool {
         hasDrawn = true
         if state.fill.hasGradient || canUseShadowBlur {
@@ -2508,23 +2953,8 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         return true
     }
 
-    // The pattern brush's CGPattern, for the C++ that then draws with the CGContext.
-    @_expose(Cxx)
-    mutating func applyFillPattern() {
-        if state.fill.hasPattern {
-            hasDrawn = true
-            applyPatternSlow(state.fill, fill: true)
-        }
-    }
-
-    @_expose(Cxx)
-    mutating func applyStrokePattern() {
-        if state.stroke.hasPattern {
-            hasDrawn = true
-            applyPatternSlow(state.stroke, fill: false)
-        }
-    }
-
+    // The test for a pattern brush is inlined into the callers and the CGPattern is made out of line, so a draw with no
+    // pattern brush pays no call.
     @inline(always)
     private func applyPattern(fill: Bool) {
         let brush = fill ? state.fill : state.stroke
@@ -2536,20 +2966,17 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @inline(never)
     private func applyPatternSlow(_ brush: CGRendererBrush, fill: Bool) {
-        guard let pattern = brushPattern(brush), let patternSpace = CGColorSpace(patternBaseSpace: nil) else {
+        guard let pattern = brushPattern(brush) else {
             return
         }
         if fill {
-            context.setFillColorSpace(patternSpace)
             CGRendererSetFillPattern(context, pattern)
         } else {
-            context.setStrokeColorSpace(patternSpace)
             CGRendererSetStrokePattern(context, pattern)
         }
     }
 
     // The caller compares the colors: C++ Color equality includes flags this state doesn't have.
-    @_expose(Cxx)
     mutating func fillRect(_ rect: CGRect, packedColor: UInt32, _ changesFillColor: Bool) -> Bool {
         hasDrawn = true
         if canUseShadowBlur {
@@ -2568,13 +2995,14 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // GraphicsContextCG::fillRect() with a blurred drop shadow on an unaccelerated context (canUseShadowBlur): ShadowBlur draws
     // the shadow through this renderer, then the rect is filled without one. The caller passes the shadow's Color, which
     // ShadowBlur takes, and whether setting the shadow's color as the fill changes the C++ state.
-    @_expose(Cxx)
     mutating func fillRectWithShadowBlur(
         _ rect: CGRect,
         _ shadowColor: borrowing WebCore.Color,
         _ shadowColorChangesFill: Bool
     ) {
-        assert(!state.fill.hasGradient && canUseShadowBlur)
+        #if ASSERT_ENABLED
+        precondition(!state.fill.hasGradient && canUseShadowBlur)
+        #endif
         hasDrawn = true
         applyPattern(fill: true)
         context.saveGState()
@@ -2584,7 +3012,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         context.restoreGState()
     }
 
-    @_expose(Cxx)
     mutating func fillRectWithShadowBlur(
         _ rect: CGRect,
         packedColor: UInt32,
@@ -2592,7 +3019,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         _ shadowColor: borrowing WebCore.Color,
         _ shadowColorChangesFill: Bool
     ) {
-        assert(canUseShadowBlur)
+        #if ASSERT_ENABLED
+        precondition(canUseShadowBlur)
+        #endif
         hasDrawn = true
         if changesFillColor {
             context.setFillColor(colorCache.color(packedColor))
@@ -2608,7 +3037,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     }
 
     // GraphicsContextCG::fillRect(_:_:) of a color that isn't sRGBA8 with a shadow ShadowBlur draws, as the packed color's.
-    @_expose(Cxx)
     mutating func fillRectWithShadowBlur(
         _ rect: CGRect,
         platformColor color: borrowing CGColor,
@@ -2616,7 +3044,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         _ shadowColor: borrowing WebCore.Color,
         _ shadowColorChangesFill: Bool
     ) {
-        assert(canUseShadowBlur)
+        #if ASSERT_ENABLED
+        precondition(canUseShadowBlur)
+        #endif
         hasDrawn = true
         if changesFillColor {
             context.setFillColor(copy color)
@@ -2703,7 +3133,6 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         return (shadowState, transform, WebCore.IntRect(clip.x, clip.y, clip.width, clip.height))
     }
 
-    @_expose(Cxx)
     mutating func fillRect(_ rect: CGRect, platformColor color: borrowing CGColor, _ changesFillColor: Bool) -> Bool {
         hasDrawn = true
         if canUseShadowBlur {
@@ -2719,11 +3148,13 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         return true
     }
 
+    // GraphicsContextCG::strokeRect(): a gradient brush paints in the clip of the stroked rect.
     @_expose(Cxx)
-    mutating func strokeRect(_ rect: CGRect, _ lineWidth: Float) -> Bool {
+    mutating func strokeRect(_ rect: CGRect, _ lineWidth: Float) {
         hasDrawn = true
         if state.stroke.hasGradient {
-            return false
+            strokeRectWithGradient(rect, lineWidth)
+            return
         }
         applyPattern(fill: false)
         // CGContextStrokeRect() and CGContextStrokeRectWithWidth() fail to apply some attributes of the graphics state
@@ -2732,7 +3163,20 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         context.addRect(rect)
         context.strokePath()
         context.setLineWidth(CGFloat(cxxMax(state.strokeThickness, 0)))
-        return true
+    }
+
+    // Out of line, so that the brush source, whose size is read at run time, is not a temporary of strokeRect's solid path.
+    @inline(never)
+    private mutating func strokeRectWithGradient(_ rect: CGRect, _ lineWidth: Float) {
+        guard let source = brushSource(state.stroke) else {
+            return
+        }
+        let context = context
+        paintGradientInClip(
+            source,
+            { strokedRectBounds(context, rect, lineWidth) },
+            { clipContext in clipToStrokedRect(clipContext, rect, lineWidth) }
+        )
     }
 
     // A filled rect with a border of four filled rects in the stroke color.
@@ -2947,31 +3391,7 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         context.fillPath()
     }
 
-    // The rects of drawLinesForText(), in the color GraphicsContext computed for them.
-    @_expose(Cxx)
-    mutating func fillRectsInPackedColor(_ rects: CGRendererRects, _ packedColor: UInt32, _ changesFillColor: Bool) {
-        hasDrawn = true
-        if changesFillColor {
-            context.setFillColor(colorCache.color(packedColor))
-        }
-        fillRects(rects)
-        if changesFillColor {
-            context.setFillColor(platformColor(state.fill))
-        }
-    }
-
-    @_expose(Cxx)
-    mutating func fillRectsInPlatformColor(_ rects: CGRendererRects, _ color: borrowing CGColor, _ changesFillColor: Bool) {
-        hasDrawn = true
-        if changesFillColor {
-            context.setFillColor(color)
-        }
-        fillRects(rects)
-        if changesFillColor {
-            context.setFillColor(platformColor(state.fill))
-        }
-    }
-
+    // The rects of drawLinesForText(), in the receiver's fill.
     private mutating func fillRects(_ rects: CGRendererRects) {
         rectScratch.removeAll(keepingCapacity: true)
         for index in 0..<rects.size() {
@@ -2982,8 +3402,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     // MARK: Paths
 
-    // A path is converted to a CGPath only to be drawn, so the caller asks first whether this renderer draws it: everything
-    // but a gradient. Functions, not properties: a Release build (-O -wmo) drops the getters of properties only C++ uses.
+    // Whether this renderer draws a path with the brush itself: everything but a gradient, which paints in the path's clip.
+    // Functions, not properties: a Release build (-O -wmo) drops the getters of properties only C++ uses. C++ asks before it
+    // takes a Path's pie wedge or line, and before it makes its CGPath.
     @_expose(Cxx)
     func fillsWithoutGradient() -> Bool {
         !state.fill.hasGradient
@@ -2997,7 +3418,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     @_expose(Cxx)
     mutating func fillPath(_ path: borrowing CGPath) {
         hasDrawn = true
-        assert(fillsWithoutGradient())
+        #if ASSERT_ENABLED
+        precondition(fillsWithoutGradient())
+        #endif
         applyPattern(fill: true)
         CGRendererDrawPath(context, state.fillRule == 1 ? .eoFill : .fill, copy path)
     }
@@ -3044,7 +3467,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     @_expose(Cxx)
     mutating func strokePath(_ path: borrowing CGPath) {
         hasDrawn = true
-        assert(strokesWithoutGradient())
+        #if ASSERT_ENABLED
+        precondition(strokesWithoutGradient())
+        #endif
         applyPattern(fill: false)
         CGRendererDrawPath(context, .stroke, copy path)
     }
@@ -3053,7 +3478,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     @_expose(Cxx)
     mutating func strokeLineSegment(_ x1: Float, _ y1: Float, _ x2: Float, _ y2: Float) {
         hasDrawn = true
-        assert(strokesWithoutGradient())
+        #if ASSERT_ENABLED
+        precondition(strokesWithoutGradient())
+        #endif
         applyPattern(fill: false)
         CGRendererStrokeLineSegment(context, x1, y1, x2, y2)
     }
@@ -3067,7 +3494,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     @_expose(Cxx)
     mutating func drawPath(_ path: borrowing CGPath) {
         hasDrawn = true
-        assert(fillsWithoutGradient() && strokesWithoutGradient() && drawsPath())
+        #if ASSERT_ENABLED
+        precondition(fillsWithoutGradient() && strokesWithoutGradient() && drawsPath())
+        #endif
         applyPattern(fill: true)
         applyPattern(fill: false)
         let evenOdd = state.fillRule == 1
@@ -3081,19 +3510,290 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         CGRendererDrawPath(context, mode, copy path)
     }
 
-    // FontCascade::drawGlyphs() of GraphicsContextCG::drawGlyphsImmediate()'s run: the glyphs in the font, whose facts it
-    // worked out, from an anchor point, with the font smoothing it asks for.
+    // MARK: GraphicsContextCG's draws
+
+    // GraphicsContextCG::drawEllipse(): drawPath() of the Path of the ellipse in the rect.
+    @_expose(Cxx)
+    mutating func drawEllipse(_ rect: CGRect) {
+        receiveDrawPathSegment(ellipseSegment(rect))
+    }
+
+    // GraphicsContextCG::fillPath() with a gradient: the gradient in the clip of the Path's own segments, in the fill rule,
+    // across the Path's fast bounding rect. The clip adds the segments as CGRendererSetContextPath() does: a CGPath of the Path
+    // would convert it in place.
+    //
+    // The path is borrowed: it is the const Path& that GraphicsContextCG::fillPath() was given, which its caller
+    // keeps alive and does not change for the call. The Swift reads its fast bounding rect and its segments, which
+    // clipToWebCorePath() adds to the CGContext, and calls no C++ that reaches the Path, so nothing can change or free it.
+    @_expose(Cxx)
+    mutating func fillPathWithGradient(_ path: WebCore.Path) {
+        receiveFillWithGradient(
+            {
+                let bounds = path.fastBoundingRect()
+                return CGRect(
+                    x: CGFloat(bounds.x()),
+                    y: CGFloat(bounds.y()),
+                    width: CGFloat(bounds.width()),
+                    height: CGFloat(bounds.height())
+                )
+            },
+            { context, rule in clipToWebCorePath(context, path, rule) }
+        )
+    }
+
+    // GraphicsContextCG::strokePath() with a gradient: the gradient in the clip of the Path's stroked segments, in the
+    // context's stroke style.
+    //
+    // The path is borrowed: it is the const Path& that GraphicsContextCG::strokePath() was given, which its
+    // caller keeps alive and does not change for the call. The Swift reads its segments, to stroke them into the clip and to
+    // bound the stroke, and calls no C++ that reaches the Path, so nothing can change or free it.
+    @_expose(Cxx)
+    mutating func strokePathWithGradient(_ path: WebCore.Path) {
+        receiveStrokeWithGradient(
+            { context in strokedWebCorePathBounds(context, path) },
+            { context, thickness in clipToStrokedWebCorePath(context, path, thickness) }
+        )
+    }
+
+    // GraphicsContextCG::strokeArc(): CG's own stroke of the arc where it has one, unless the brush is a gradient. False
+    // where GraphicsContext strokes it as a path.
+    @_expose(Cxx)
+    mutating func strokeArc(
+        _ x: Float,
+        _ y: Float,
+        _ radius: Float,
+        _ startAngle: Float,
+        _ endAngle: Float,
+        _ counterclockwise: Bool
+    ) -> Bool {
+        #if HAVE_CGCONTEXT_STROKE_ARC
+        guard strokesWithoutGradient() else {
+            return false
+        }
+        hasDrawn = true
+        applyPattern(fill: false)
+        CGContextStrokeArc(context, CGFloat(x), CGFloat(y), CGFloat(radius), CGFloat(startAngle), CGFloat(endAngle), counterclockwise)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    // GraphicsContextCG::strokeLine(): a line segment, unless the brush is a gradient. False where GraphicsContext strokes it
+    // as a path.
+    @_expose(Cxx)
+    mutating func strokeLine(_ x1: Float, _ y1: Float, _ x2: Float, _ y2: Float) -> Bool {
+        guard strokesWithoutGradient() else {
+            return false
+        }
+        strokeLineSegment(x1, y1, x2, y2)
+        return true
+    }
+
+    // GraphicsContextCG::fillRect(_:_:): a gradient brush paints in the rect, and a shadow ShadowBlur draws goes with a color
+    // or pattern brush.
+    @_expose(Cxx)
+    mutating func fillRect(_ rect: CGRect, _ requiresClipToRect: Bool) {
+        if fillRect(rect) {
+            return
+        }
+        if state.fill.hasGradient {
+            if let source = brushSource(state.fill) {
+                fillRect(rect, gradient: source, requiresClipToRect)
+            }
+            return
+        }
+        guard let shadow = state.dropShadow else {
+            return
+        }
+        fillRectWithShadowBlur(rect, dropShadowColor(shadow), shadowColorChangesFill(shadow))
+    }
+
+    // GraphicsContextCG::fillRect() of a gradient, the fill brush's or one of its own, in the rect's clip where it requires
+    // it or there is a drop shadow.
+    @_expose(Cxx)
+    mutating func fillRect(_ rect: CGRect, gradient source: borrowing CGRendererBrushSource, _ requiresClipToRect: Bool) {
+        let clipsToRect = requiresClipToRect || (state.dropShadow?.hasOutsets ?? false)
+        paintGradientInClip(
+            copy source,
+            { rect },
+            { context in
+                if clipsToRect {
+                    context.clip(to: rect)
+                }
+            }
+        )
+    }
+
+    // The color of GraphicsContextCG's fills of a Color: the CG color of its sRGBA8 value where it has one inline, otherwise
+    // the CG color of it in the destination's standard range, which is null where CG can't make it. CG ignores a null
+    // color, so the fill is then in the color it had.
+    //
+    // The four fills of a Color below borrow it: it is the const Color& that GraphicsContextCG's fillRect(),
+    // fillRoundedRectImpl() and fillRectWithRoundedHole() were given, or the local color drawLinesForText() computed. The
+    // Swift reads it only here, in fillColor(), before any draw: Color::tryGetAsPackedInline() and
+    // CGRendererCopyCGColorForColor() on it and the destination color space the renderer holds. The rest of the borrow
+    // calls only C++ that does not reach the context or its state, and none of it is given the color:
+    // - CG's setters and draws, CGContextSetStyle() among them;
+    // - the ShadowBlur draws of the renderer's own shadow, whose color dropShadowColor() makes with CGRendererColorFromValue();
+    // - the RoundedRect helpers (CGRendererRoundedRectOf(), CGRendererRoundedRectBounds(), CGRendererRoundedRectSegment's
+    //   clip and the rounded rect paths) and CGRendererDrawPath();
+    // - fillRoundedRect()'s gradient paint, receiveFillWithGradient(): CGRendererBrushSource::gradient() and
+    //   CGRendererCopyBrushGradient(), with Gradient::platformGradient();
+    // - the pattern paint, applyPattern(): brushPattern(), with CGRendererCreatePlatformPattern(), and CG's
+    //   pattern callback, which draws the pattern's tile in CG's own pattern context.
+    // None has a pointer back to the GraphicsContextCG, calls back into it, runs script or uses another thread.
+    //
+    // The fills take it borrowed rather than consuming: a consuming Color is a copy GraphicsContextCG makes for each call, an
+    // atomic ref and deref of the components of a color that isn't inline, and a copy and destroy the C++ fills didn't
+    // make even for a packed one.
+    private mutating func fillColor(_ color: borrowing WebCore.Color) -> CGColor? {
+        if let packedColor = Optional(fromCxx: color.tryGetAsPackedInline()) {
+            return colorCache.color(packedColor.value)
+        }
+        return CGRendererCopyCGColorForColor(color, destinationColorSpace)
+    }
+
+    // GraphicsContextCG::fillRect(_:_:) of a Color: the fill in it, set back after, with a shadow ShadowBlur draws.
+    @_expose(Cxx)
+    mutating func fillRect(_ rect: CGRect, _ color: borrowing WebCore.Color, _ changesFillColor: Bool) {
+        hasDrawn = true
+        if changesFillColor, let fill = fillColor(color) {
+            context.setFillColor(fill)
+        }
+        if canUseShadowBlur, let shadow = state.dropShadow {
+            context.saveGState()
+            CGContextSetStyle(context, nil)
+            drawRectShadowBlur(rect, WebCore.ShadowBlurCornerRadii(), dropShadowColor(shadow), shadowColorChangesFill(shadow))
+            context.fill(rect)
+            context.restoreGState()
+        } else {
+            context.fill(rect)
+        }
+        if changesFillColor {
+            context.setFillColor(platformColor(state.fill))
+        }
+    }
+
+    // GraphicsContextCG::fillRoundedRectImpl(): the rounded rect in the color, set back after, with a shadow ShadowBlur draws
+    // first; an ellipse its radii make as one where the brush is a color, otherwise the rounded rect's path.
+    @_expose(Cxx)
+    mutating func fillRoundedRect(_ rect: WebCore.FloatRoundedRect, _ color: borrowing WebCore.Color, _ changesFillColor: Bool) {
+        hasDrawn = true
+        if changesFillColor, let fill = fillColor(color) {
+            context.setFillColor(fill)
+        }
+        let roundedRect = CGRendererRoundedRectOf(rect)
+        let drawsShadowBlur = canUseShadowBlur
+        if drawsShadowBlur {
+            context.saveGState()
+            CGContextSetStyle(context, nil)
+            if let shadow = state.dropShadow {
+                drawRectShadowBlur(roundedRect.cgRect, roundedRect.radii, dropShadowColor(shadow), shadowColorChangesFill(shadow))
+            }
+        }
+        if !state.fill.hasPatternOrGradient && roundedRect.isEllipse {
+            context.fillEllipse(in: roundedRect.cgRect)
+        } else if state.fill.hasGradient {
+            // fillPath() of the rounded rect's Path, in its clip; an empty rect's Path is empty.
+            if !roundedRect.isEmpty {
+                let bounds = CGRendererRoundedRectBounds(roundedRect)
+                receiveFillWithGradient(
+                    { bounds },
+                    { context, rule in
+                        CGRendererRoundedRectSegment(roundedRect).clip(context, rule)
+                    }
+                )
+            }
+        } else {
+            let path = roundedRectPath(roundedRect)
+            if !path.isEmpty {
+                fillPath(path)
+            }
+        }
+        if drawsShadowBlur {
+            context.restoreGState()
+        }
+        if changesFillColor {
+            context.setFillColor(platformColor(state.fill))
+        }
+    }
+
+    // GraphicsContextCG::fillRectWithRoundedHole(): the even-odd fill of a rect and a rounded hole in it, in the color, set
+    // back after, with the shadow inside the hole that ShadowBlur draws.
+    @_expose(Cxx)
+    mutating func fillRectWithRoundedHole(
+        _ rect: CGRect,
+        _ hole: WebCore.FloatRoundedRect,
+        _ color: borrowing WebCore.Color,
+        _ changesFillColor: Bool
+    ) {
+        hasDrawn = true
+        let roundedHole = CGRendererRoundedRectOf(hole)
+        let path = rectWithRoundedHolePath(rect, roundedHole)
+        if changesFillColor, let fill = fillColor(color) {
+            context.setFillColor(fill)
+        }
+        let drawsShadowBlur = canUseShadowBlur
+        if drawsShadowBlur {
+            context.saveGState()
+            CGContextSetStyle(context, nil)
+            if let shadow = state.dropShadow {
+                drawInsetShadowBlur(rect, roundedHole.rect, roundedHole.radii, dropShadowColor(shadow), shadowColorChangesFill(shadow))
+            }
+        }
+        CGRendererDrawPath(context, .eoFill, path)
+        if drawsShadowBlur {
+            context.restoreGState()
+        }
+        if changesFillColor {
+            context.setFillColor(platformColor(state.fill))
+        }
+    }
+
+    // GraphicsContextCG::drawLinesForText()'s rects, in the color GraphicsContext computed for them, set back after.
+    @_expose(Cxx)
+    mutating func fillRects(_ rects: CGRendererRects, _ color: borrowing WebCore.Color, _ changesFillColor: Bool) {
+        hasDrawn = true
+        if changesFillColor, let fill = fillColor(color) {
+            context.setFillColor(fill)
+        }
+        fillRects(rects)
+        if changesFillColor {
+            context.setFillColor(platformColor(state.fill))
+        }
+    }
+
+    // FontCascade::drawGlyphs() of GraphicsContextCG::drawGlyphsImmediate(): the glyphs in the font whose facts the caller
+    // worked out, from an anchor point, with the font smoothing it asks for and the shadow's glyph color worked out from the
+    // receiver's shadow and fill.
     @_expose(Cxx)
     mutating func drawGlyphs(
         _ run: CGRendererGlyphRun,
         _ facts: CGRendererGlyphFontFacts,
         _ smoothingMode: UInt8,
+        _ inGPUProcessComplexGlyphs: Bool,
         _ isInTransparencyLayer: Bool,
-        _ shadowFillColor: CGColor?,
         _ x: Float,
         _ y: Float
     ) {
-        drawGlyphRun(run, facts, smoothingMode, isInTransparencyLayer, shadowFillColor, false, x, y)
+        if !facts.draws {
+            return
+        }
+        if inGPUProcessComplexGlyphs {
+            assertionFailure()
+            return
+        }
+        drawGlyphRun(
+            run,
+            facts,
+            smoothingMode,
+            isInTransparencyLayer || isInAnyTransparencyLayer(),
+            nil,
+            true,
+            x,
+            y
+        )
     }
 
     // FontCascade::drawGlyphs(): a run of glyphs in a font, from an anchor point, with the font smoothing it asks for unless the
@@ -3271,16 +3971,17 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         return false
     }
 
-    // The color a Swift receiver's drop shadow without blur draws glyphs in, from the receiver's state.
+    // The color a Swift receiver's drop shadow without blur draws glyphs in, from the receiver's state: the shadow's, with
+    // its alpha multiplied by the fill's.
     private func receiverGlyphShadowColor() -> CGColor? {
         guard let shadow = state.dropShadow else {
             return nil
         }
-        return CGRendererCopyGlyphShadowColor(
-            colorValue(shadow.packedColor, shadow.platformColorSlot, shadow.isVisible),
-            colorValue(state.fill.packedColor, state.fill.platformColorSlot, state.fill.isColorVisible),
-            destinationColorSpace
+        let shadowColor = CGRendererColorFromValue(colorValue(shadow.packedColor, shadow.platformColorSlot, shadow.isVisible))
+        let fillColor = CGRendererColorFromValue(
+            colorValue(state.fill.packedColor, state.fill.platformColorSlot, state.fill.isColorVisible)
         )
+        return CGRendererCopyCGColorForColor(shadowColor.colorWithAlphaMultipliedBy(fillColor.alphaAsFloat()), destinationColorSpace)
     }
 
     // MARK: Focus rings
@@ -3315,6 +4016,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func setMaxEDRHeadroom(_ headroom: Float, _ hasHeadroom: Bool) {
+        #if ASSERT_ENABLED
+        captureCall { $0.setMaxEDRHeadroom(hasHeadroom ? headroom : nil) }
+        #endif
         maxEDRHeadroom = hasHeadroom ? headroom : nil
     }
 
@@ -3327,19 +4031,31 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     }
 
     @_expose(Cxx)
-    mutating func setURLForRect(_ url: borrowing CFURL, _ rect: CGRect) {
+    mutating func setURLForRect(_ url: CFURL?, _ rect: CGRect) {
+        #if ASSERT_ENABLED
+        captureCall { $0.unsupported("setURLForRect") }
+        #endif
+        guard let url else {
+            return
+        }
         hasDrawn = true
-        context.setURL(copy url, for: pdfDestinationRect(rect))
+        context.setURL(url, for: pdfDestinationRect(rect))
     }
 
     @_expose(Cxx)
     mutating func setDestinationForRect(_ name: borrowing CFString, _ rect: CGRect) {
+        #if ASSERT_ENABLED
+        captureCall { $0.unsupported("setDestinationForRect") }
+        #endif
         hasDrawn = true
         context.setDestination(copy name, for: pdfDestinationRect(rect))
     }
 
     @_expose(Cxx)
     mutating func addDestinationAtPoint(_ name: borrowing CFString, _ x: Float, _ y: Float) {
+        #if ASSERT_ENABLED
+        captureCall { $0.unsupported("addDestinationAtPoint") }
+        #endif
         hasDrawn = true
         // CGPointApplyAffineTransform() is inline: its arithmetic in Swift's, without contraction.
         let t = context.ctm
@@ -3361,6 +4077,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     @_expose(Cxx)
     mutating func endPDFPage() -> Bool {
+        #if ASSERT_ENABLED
+        captureCall { $0.unsupported("endPage") }
+        #endif
         hasDrawn = true
         guard isPDFContext else {
             return false
@@ -3373,15 +4092,19 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     // GraphicsContext::drawImageBuffer() scales an image buffer's, into the destination rect, with the options' composite
     // mode, interpolation, orientation, headroom and dynamic range limit, and inverted where the facts give a color matrix
     // to invert it with. A sub-image keeps high-quality interpolation from bleeding pixels from outside the source rect. On
-    // the iOS family, the image is aligned to device pixels and not antialiased.
+    // the iOS family, the image is aligned to device pixels and not antialiased. A native image without a platform image
+    // draws nothing.
     @_expose(Cxx)
     mutating func drawNativeImage(
-        _ image: borrowing CGImage,
+        _ image: CGImage?,
         _ facts: CGRendererImageFacts,
         _ destination: CGRect,
         _ source: CGRect,
         _ options: CGRendererImageOptions
     ) {
+        guard let image else {
+            return
+        }
         #if HAVE_CGSTYLE_COLORMATRIX_BLUR
         if facts.invertsContent {
             drawNativeImageInverted(image, facts, destination, source, options)
@@ -3561,7 +4284,7 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         setColorMatrixStyle(facts.invertColorMatrix)
         setCompositeMode(options.compositeOperator, options.blendMode)
         beginTransparencyLayerWithCurrentAlpha()
-        drawNativeImage(image, facts, destination, source, layerOptions)
+        drawNativeImage(copy image, facts, destination, source, layerOptions)
         endTransparencyLayer()
         restore()
     }
@@ -3582,6 +4305,18 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         let width = Float(clampToInt(rect.width.rounded(.toNearestOrAwayFromZero)))
         let height = Float(clampToInt(rect.height.rounded(.toNearestOrAwayFromZero)))
         return CGRendererRect(x: x, y: y, width: width, height: height)
+    }
+
+    // GraphicsContextCG::roundToDevicePixels()'s entry: the rect as the floats of a FloatRect.
+    @_expose(Cxx)
+    mutating func roundToDevicePixels(_ rect: CGRect) -> CGRect {
+        let floats = CGRendererRect(
+            x: Float(rect.origin.x),
+            y: Float(rect.origin.y),
+            width: Float(rect.size.width),
+            height: Float(rect.size.height)
+        )
+        return roundToDevicePixels(floats).cgRect
     }
 
     // cgRoundToDevicePixelsNonIdentity(): rounded in device space by the transform's scale alone, which a rotation doesn't
@@ -3611,10 +4346,11 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
     }
 
     // GraphicsContextCG::drawPattern(): the image's tile, repeated across the destination by the pattern transform (only its
-    // scale is used) from the phase, with spacing between tiles. The caller checked that the transform is invertible.
+    // scale is used) from the phase, with spacing between tiles. The caller checked that the transform is invertible. A
+    // native image without a platform image draws nothing.
     @_expose(Cxx)
     mutating func drawPattern(
-        _ image: borrowing CGImage,
+        _ image: CGImage?,
         _ imageWidth: Float,
         _ imageHeight: Float,
         _ destinationX: Float,
@@ -3635,6 +4371,9 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
         _ blendMode: WebCore.BlendMode,
         _ optionsInterpolationQuality: WebCore.InterpolationQuality
     ) {
+        guard let image else {
+            return
+        }
         hasDrawn = true
         context.saveGState()
         defer {
@@ -3710,10 +4449,7 @@ private func colorDataAreEqual(_ a: CGRendererColorData, _ b: CGRendererColorDat
 
     // Gradient::paint(): a gradient across the clip of `context`, which is this renderer's context or a layer's. The CGGradient
     // (the stops, converted and sampled into an output color space) comes from the C++ Gradient, which caches it.
-    @_expose(Cxx)
-    static func paintGradient(_ context: borrowing CGContext, _ gradient: borrowing CGGradient, _ geometry: CGRendererGradientGeometry) {
-        let context = copy context
-        let gradient = copy gradient
+    static func paintGradient(_ context: CGContext, _ gradient: CGGradient, _ geometry: CGRendererGradientGeometry) {
         let extendOptions: CGGradientDrawingOptions = [.drawsBeforeStartLocation, .drawsAfterEndLocation]
         switch geometry.kind {
         case 0:
@@ -4091,24 +4827,54 @@ extension CGRendererCore {
         }
         #endif
         if let shadow {
-            CGRendererBeginGradientShadowLayer(
+            let layerBounds = CGRendererBoundsIncludingDropShadow(
                 context,
-                CGRendererBoundsIncludingDropShadow(context, shadow.width, shadow.height, shadow.radius, state.shadowsIgnoreTransforms, contentBounds())
+                shadow.width,
+                shadow.height,
+                shadow.radius,
+                state.shadowsIgnoreTransforms,
+                contentBounds()
             )
+            // The clip has to be applied inside the transparency layer, otherwise it would also clip away the shadow.
+            // Passing the content bounds to CGContextBeginTransparencyLayerWithRect() would lose the shadow of content
+            // outside the clip (rdar://190563103), so bound the layer with a clip covering the content and its shadow.
+            context.saveGState()
+            context.clip(to: layerBounds)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            if CGRendererClearsGradientShadowLayer() {
+                // FIXME: Remove this workaround once the system framework rdar://190563103 is fixed.
+                context.clear(layerBounds)
+            }
         }
         context.saveGState()
         clip(context)
-        var geometry = CGRendererGradientGeometry()
-        var spaceTransform = CGAffineTransform.identity
-        let gradient = CGRendererCopyBrushGradient(source, gradientColorSpace, &geometry, &spaceTransform)
-        context.concatenate(spaceTransform)
-        if let gradient {
-            Self.paintGradient(context, gradient, geometry)
+        let brush = Self.brushGradient(source, gradientColorSpace)
+        context.concatenate(brush.spaceTransform)
+        if let gradient = brush.gradient {
+            Self.paintGradient(context, gradient, brush.geometry)
         }
         context.restoreGState()
         if shadow != nil {
-            CGRendererEndGradientShadowLayer(context)
+            context.endTransparencyLayer()
+            context.restoreGState()
         }
+    }
+
+    // GraphicsContextCG's gradientGeometry() of the brush's gradient: its kind, its spread method and its data's values.
+    private static func gradientGeometry(_ source: borrowing CGRendererBrushSource) -> CGRendererGradientGeometry {
+        guard let gradient = source.gradient() else {
+            return CGRendererGradientGeometry()
+        }
+        return gradient.geometry()
+    }
+
+    // The brush's CGGradient in the color space (CGRendererCopyBrushGradient()), its geometry and its space transform.
+    private static func brushGradient(
+        _ source: borrowing CGRendererBrushSource,
+        _ colorSpace: borrowing CGRendererGradientColorSpace
+    ) -> (gradient: CGGradient?, geometry: CGRendererGradientGeometry, spaceTransform: CGAffineTransform) {
+        let gradient = CGRendererCopyBrushGradient(source, colorSpace)
+        return (gradient, gradientGeometry(source), source.gradientSpaceTransform())
     }
 
     #if !HAVE_CGSTYLE_FIXES_DROP_SHADOW_BLUR
@@ -4139,12 +4905,10 @@ extension CGRendererCore {
         layerContext.scaleBy(x: CGFloat(layerWidth / layerBounds.width), y: CGFloat(layerHeight / layerBounds.height))
         layerContext.translateBy(x: CGFloat(-layerBounds.x), y: CGFloat(-layerBounds.y))
         clip(layerContext)
-        var geometry = CGRendererGradientGeometry()
-        var spaceTransform = CGAffineTransform.identity
-        let gradient = CGRendererCopyBrushGradient(source, CGRendererGradientColorSpace(), &geometry, &spaceTransform)
-        layerContext.concatenate(spaceTransform)
-        if let gradient {
-            Self.paintGradient(layerContext, gradient, geometry)
+        let brush = Self.brushGradient(source, CGRendererGradientColorSpace())
+        layerContext.concatenate(brush.spaceTransform)
+        if let gradient = brush.gradient {
+            Self.paintGradient(layerContext, gradient, brush.geometry)
         }
         context.draw(layer, in: layerBounds.cgRect)
     }
@@ -4198,10 +4962,9 @@ extension CGRendererCore {
     @_spi(WebKitGPU) public mutating func receiveClipAndPaintGradient(_ rect: CGRect, _ source: CGRendererBrushSource) {
         clip(rect)
         hasDrawn = true
-        var geometry = CGRendererGradientGeometry()
-        var spaceTransform = CGAffineTransform.identity
-        if let gradient = CGRendererCopyBrushGradient(source, gradientColorSpace, &geometry, &spaceTransform) {
-            Self.paintGradient(context, gradient, geometry)
+        let brush = Self.brushGradient(source, gradientColorSpace)
+        if let gradient = brush.gradient {
+            Self.paintGradient(context, gradient, brush.geometry)
         }
     }
 
@@ -4356,7 +5119,7 @@ extension CGRendererCore {
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveClipToRoundedRect(_ rect: borrowing WebCore.FloatRoundedRect) {
         hasDrawn = true
-        CGRendererRoundedRectSegment(CGRendererRoundedRectOf(copy rect)).clip(context, .winding)
+        CGRendererRoundedRectSegment(CGRendererRoundedRectOf(copy rect)).clip(context, .EvenOdd)
     }
 
     // GraphicsContext::clipOutRoundedRect(): one without radii as a rect, and one with them as its Path.
@@ -4525,9 +5288,9 @@ extension CGRendererCore {
         }
         if state.fill.hasGradient {
             // fillPath() of the rounded rect's path, in its clip.
-            let bounds = CGRendererRoundedRectBounds(rect)
+            let bounds = CGRendererRoundedRectBounds(roundedRect)
             receiveFillWithGradient({ bounds }) { context, rule in
-                CGRendererRoundedRectSegment(roundedRect).clip(context, rule == .EvenOdd ? .evenOdd : .winding)
+                CGRendererRoundedRectSegment(roundedRect).clip(context, rule)
             }
         } else if !state.fill.hasPattern && roundedRect.isEllipse {
             context.fillEllipse(in: bounds)
@@ -4581,7 +5344,7 @@ extension CGRendererCore {
         }
     }
 
-    // A receiver's shadow, as CGRendererShadowValuesOf() gives its values and its color's data.
+    // A receiver's shadow, as CGRendererShadowValuesOf() and colorData() give its values and its color's data.
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveSetDropShadow(_ values: CGRendererShadowValues, _ color: CGRendererColorData) {
         let cgColor = shadowCGColor(color)
@@ -4596,8 +5359,8 @@ extension CGRendererCore {
         }
     }
 
-    // The CGColor of a receiver's shadow color (CGRendererShadowValuesOf()), as CGRendererCopyShadow() makes it: nil for an
-    // sRGBA8 color, which the renderer sets as packed, and for an invalid one.
+    // The CGColor of a shadow's color data (colorData()), in the destination color space: nil for an sRGBA8
+    // color, which the renderer sets as packed, and for an invalid one.
     private mutating func shadowCGColor(_ color: CGRendererColorData) -> CGColor? {
         color.form == 2 ? platformColorCache.color(color, destinationColorSpace) : nil
     }
@@ -4811,32 +5574,13 @@ extension CGRendererCore {
     // pattern brush.
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveFillRect(_ rect: CGRect, _ requiresClipToRect: Bool) {
-        if fillRect(rect) {
-            return
-        }
-        if state.fill.hasGradient {
-            receiveFillRectWithGradient(rect, nil, requiresClipToRect)
-            return
-        }
-        guard let shadow = state.dropShadow else {
-            return
-        }
-        fillRectWithShadowBlur(rect, dropShadowColor(shadow), shadowColorChangesFill(shadow))
+        fillRect(rect, requiresClipToRect)
     }
 
     // GraphicsContextCG::strokeRect(): a gradient brush paints in the clip of the stroked rect.
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveStrokeRect(_ rect: CGRect, _ lineWidth: Float) {
-        if strokeRect(rect, lineWidth) {
-            return
-        }
-        guard let source = brushSource(state.stroke) else {
-            return
-        }
-        let context = context
-        paintGradientInClip(source, { CGRendererStrokedRectBounds(context, rect, lineWidth) }) { clipContext in
-            CGRendererClipToStrokedRect(clipContext, rect, lineWidth)
-        }
+        strokeRect(rect, lineWidth)
     }
 
     @_expose(!Cxx)
@@ -4869,9 +5613,12 @@ extension CGRendererCore {
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveFillPathSegment(_ segment: CGRendererPathSegment) {
         guard fillsWithoutGradient() else {
-            receiveFillWithGradient({ CGRendererPathSegmentBounds(segment) }) { context, rule in
-                CGRendererClipToPathSegment(context, segment, rule)
-            }
+            receiveFillWithGradient(
+                { pathSegmentBounds(segment) },
+                { context, rule in
+                    clipToPathSegment(context, segment, rule)
+                }
+            )
             return
         }
         fillPath(CGRendererCreatePath(segment))
@@ -4881,9 +5628,12 @@ extension CGRendererCore {
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveStrokePathSegment(_ segment: CGRendererPathSegment) {
         guard strokesWithoutGradient() else {
-            receiveStrokeWithGradient({ context in CGRendererStrokedPathSegmentBounds(context, segment) }) { context, thickness in
-                CGRendererClipToStrokedPathSegment(context, segment, thickness)
-            }
+            receiveStrokeWithGradient(
+                { context in strokedPathSegmentBounds(context, segment) },
+                { context, thickness in
+                    clipToStrokedPathSegment(context, segment, thickness)
+                }
+            )
             return
         }
         if segment.kind == .DataLine {
@@ -5012,7 +5762,11 @@ extension CGRendererCore {
     @_expose(!Cxx)
     @_spi(WebKitGPU) public mutating func receiveClipToContextPath(_ rule: WebCore.WindRule) {
         hasDrawn = true
-        context.clip(using: rule == .EvenOdd ? .evenOdd : .winding)
+        if rule == .EvenOdd {
+            CGRendererClipEvenOdd(context)
+        } else {
+            CGRendererClipWinding(context)
+        }
     }
 
     // A PDF page that the receiver's C++ draws into the context, as SharedPDFDocument::drawPage() draws one into a
@@ -5267,7 +6021,7 @@ extension CGRendererCore {
             rect: WebCore.ShadowBlurRect(x: Float(rect.origin.x), y: Float(rect.origin.y), width: Float(rect.width), height: Float(rect.height)),
             radii: WebCore.ShadowBlurCornerRadii(topLeft: corner, topRight: corner, bottomLeft: corner, bottomRight: corner)
         )
-        CGRendererRoundedRectSegment(roundedRect).clip(context, .winding)
+        CGRendererRoundedRectSegment(roundedRect).clip(context, .EvenOdd)
     }
 
     // GraphicsContextCG::drawFocusRing() of the Path of the rect.
@@ -5494,7 +6248,7 @@ extension CGRendererCore {
         context.addRect(rect)
         context.addPath(circle)
         context.closePath()
-        context.clip(using: .evenOdd)
+        CGRendererClipEvenOdd(context)
         // A slightly smaller circle casts the shadow, so that the solid circle leaves no fringe around the clipped badge.
         context.beginPath()
         let slightlySmallerAbsoluteBadgeRect = CGRect(
@@ -5607,5 +6361,192 @@ extension CGRendererCore {
     }
     #endif
 }
+
+#if ASSERT_ENABLED
+// The entries of GraphicsContextCGCapture (GraphicsContextCGCapture.swift), which GraphicsContextCG's CAPTURE() calls with the
+// call's own arguments, before any state update, adjustment or early return. Each records only when the call is the
+// outermost recorded one, and does nothing for a context without a capture. A call that reaches the renderer directly is
+// recorded by its entry, captureCall().
+extension CGRendererCore {
+    @_expose(Cxx)
+    mutating func createCapture(_ renderingMode: WebCore.RenderingMode, _ isLayerContext: Bool) {
+        capture = GraphicsContextCGCapture.createIfEnabled(context, renderingMode, isLayerContext)
+    }
+
+    // GraphicsContextCGCapture::Scope, which CAPTURE() enters for the rest of its call.
+    @_expose(Cxx)
+    func enterCapture() -> Bool { capture?.enterScope() ?? false }
+    @_expose(Cxx)
+    func exitCapture() { capture?.exitScope() }
+
+    // GraphicsContextCG::lendSwiftRenderer(): nothing a receiver does is recorded.
+    @_expose(Cxx)
+    func setCaptureLent(_ isLent: Bool) { capture?.isLent = isLent }
+
+    // The capture, where the call that records is the outermost one.
+    private var outermostCapture: GraphicsContextCGCapture? {
+        guard let capture, capture.isOutermost else {
+            return nil
+        }
+        return capture
+    }
+
+    // The first statement of an entry that GraphicsContextCG calls directly, and that calls no recorded one: the call in its
+    // own scope.
+    func captureCall(_ record: (GraphicsContextCGCapture) -> Void) {
+        guard let capture, capture.enterScope() else {
+            return
+        }
+        if capture.isOutermost {
+            record(capture)
+        }
+        capture.exitScope()
+    }
+
+    // The state update that GraphicsContextCG applied, whose changes are the context's before it expanded them: in a scope
+    // of its own, after the update, which records nothing.
+    @_expose(Cxx)
+    func captureStateUpdate(_ changes: UInt32) {
+        captureCall { $0.stateUpdate(changes, state, platformColors, sources) }
+    }
+
+    @_expose(Cxx)
+    func captureSave(_ purpose: UInt8) { outermostCapture?.save(purpose) }
+    @_expose(Cxx)
+    func captureRestore(_ purpose: UInt8) { outermostCapture?.restore(purpose) }
+    @_expose(Cxx)
+    func captureBeginTransparencyLayer(_ opacity: Float) { outermostCapture?.beginTransparencyLayer(opacity) }
+    @_expose(Cxx)
+    func captureBeginTransparencyLayerWithCompositeMode(_ compositeOperator: WebCore.CompositeOperator, _ blendMode: WebCore.BlendMode) {
+        outermostCapture?.beginTransparencyLayer(compositeOperator, blendMode)
+    }
+    @_expose(Cxx)
+    func captureEndTransparencyLayer() { outermostCapture?.endTransparencyLayer() }
+    @_expose(Cxx)
+    func captureApplyDeviceScaleFactor(_ factor: Float) { outermostCapture?.applyDeviceScaleFactor(factor) }
+    @_expose(Cxx)
+    func captureClipPath(_ path: borrowing CGRendererCapturePath, _ isEvenOdd: Bool) { outermostCapture?.clipPath(path, isEvenOdd) }
+    @_expose(Cxx)
+    func captureClipOutPath(_ path: borrowing CGRendererCapturePath) { outermostCapture?.clipOut(path) }
+    @_expose(Cxx)
+    func captureClearRect(_ rect: CGRect) { outermostCapture?.clearRect(rect) }
+    @_expose(Cxx)
+    func captureFillRect(_ rect: CGRect, _ requiresClipToRect: Bool) { outermostCapture?.fillRect(rect, requiresClipToRect) }
+    @_expose(Cxx)
+    func captureFillRectWithColor(_ rect: CGRect, _ color: CGRendererColorData) { outermostCapture?.fillRect(rect, color: color) }
+    @_expose(Cxx)
+    func captureFillRectWithGradient(_ rect: CGRect, _ source: borrowing CGRendererBrushSource, _ requiresClipToRect: Bool) {
+        outermostCapture?.fillRect(rect, gradient: source, requiresClipToRect)
+    }
+    @_expose(Cxx)
+    func captureStrokeRect(_ rect: CGRect, _ lineWidth: Float) { outermostCapture?.strokeRect(rect, lineWidth) }
+    @_expose(Cxx)
+    func captureFillRoundedRect(_ rect: CGRendererRoundedRect, _ color: CGRendererColorData) {
+        outermostCapture?.fillRoundedRect(rect, color: color)
+    }
+    @_expose(Cxx)
+    func captureFillRectWithRoundedHole(_ rect: CGRect, _ hole: CGRendererRoundedRect, _ color: CGRendererColorData) {
+        outermostCapture?.fillRectWithRoundedHole(rect, hole, color: color)
+    }
+    @_expose(Cxx)
+    func captureFillEllipse(_ rect: CGRect) { outermostCapture?.fillEllipse(rect) }
+    @_expose(Cxx)
+    func captureStrokeEllipse(_ rect: CGRect) { outermostCapture?.strokeEllipse(rect) }
+    @_expose(Cxx)
+    func captureDrawRect(_ rect: CGRect, _ borderThickness: Float) { outermostCapture?.drawRect(rect, borderThickness) }
+    @_expose(Cxx)
+    func captureDrawLine(_ x1: Float, _ y1: Float, _ x2: Float, _ y2: Float) { outermostCapture?.drawLine(x1, y1, x2, y2) }
+    @_expose(Cxx)
+    func captureFillPath(_ path: borrowing CGRendererCapturePath) { outermostCapture?.fillPath(path) }
+    @_expose(Cxx)
+    func captureStrokePath(_ path: borrowing CGRendererCapturePath) { outermostCapture?.strokePath(path) }
+    @_expose(Cxx)
+    func captureDrawPath(_ path: borrowing CGRendererCapturePath) { outermostCapture?.drawPath(path) }
+    @_expose(Cxx)
+    func captureStrokeArc(_ x: Float, _ y: Float, _ radius: Float, _ startAngle: Float, _ endAngle: Float, _ isCounterclockwise: Bool) {
+        outermostCapture?.strokeArc(x, y, radius, startAngle, endAngle, isCounterclockwise)
+    }
+    @_expose(Cxx)
+    func captureStrokeLine(_ x1: Float, _ y1: Float, _ x2: Float, _ y2: Float) { outermostCapture?.strokeLine(x1, y1, x2, y2) }
+    // setLineDash() of the dashes the renderer was just given, for CGRendererSetLineDash(): in a scope of its own, after the
+    // dashes, which record nothing.
+    func captureSetLineDash(_ offset: Float) {
+        captureCall { $0.setLineDash(lineDash, offset) }
+    }
+    @_expose(Cxx)
+    func captureDrawNativeImage(_ image: CGImage?, _ destination: CGRect, _ source: CGRect, _ options: CGRendererImageOptions) {
+        outermostCapture?.drawNativeImage(image, destination, source, options)
+    }
+    @_expose(Cxx)
+    func captureDrawPattern(
+        _ image: CGImage?,
+        _ dest: CGRect,
+        _ tile: CGRect,
+        _ transform: WebCore.AffineTransform,
+        _ phaseX: Float,
+        _ phaseY: Float,
+        _ spaceX: Float,
+        _ spaceY: Float,
+        _ op: WebCore.CompositeOperator,
+        _ blend: WebCore.BlendMode,
+        _ quality: WebCore.InterpolationQuality
+    ) {
+        outermostCapture?.drawPattern(image, dest, tile, transform, phaseX, phaseY, spaceX, spaceY, op, blend, quality)
+    }
+    @_expose(Cxx)
+    func captureDrawLinesForText(
+        _ segments: borrowing CGRendererSegments,
+        _ x: Float,
+        _ y: Float,
+        _ thickness: Float,
+        _ isPrinting: Bool,
+        _ doubleLines: Bool,
+        _ strokeStyle: UInt8
+    ) {
+        guard let capture = outermostCapture else {
+            return
+        }
+        capture.drawLinesForText(x, y, thickness, segments.segments(), isPrinting, doubleLines, strokeStyle)
+    }
+    @_expose(Cxx)
+    func captureDrawDotsForDocumentMarker(_ rect: CGRect, _ mode: UInt8, _ color: CGRendererColorData) {
+        outermostCapture?.drawDotsForDocumentMarker(rect, mode, color: color)
+    }
+    @_expose(Cxx)
+    func captureDrawGlyphs(
+        _ run: borrowing CGRendererGlyphRun,
+        _ facts: CGRendererGlyphFontFacts,
+        _ x: Float,
+        _ y: Float,
+        _ smoothingMode: UInt8
+    ) {
+        outermostCapture?.drawGlyphs(run, facts, x, y, smoothingMode)
+    }
+    // drawGlyphs() of a font without a CTFont.
+    @_expose(Cxx)
+    func captureFontUnavailable() { outermostCapture?.fontUnavailable() }
+    // A call that the recording can't describe, which ends the stream.
+    @_expose(Cxx)
+    func captureUnsupported(_ call: CGRendererCaptureUnsupported) {
+        let name: Swift.String
+        switch call {
+        case .SaveTransform: name = "saveTransform"
+        case .RestoreTransform: name = "restoreTransform"
+        case .ApplyStrokePattern: name = "applyStrokePattern"
+        case .ApplyFillPattern: name = "applyFillPattern"
+        case .ClipToImageBuffer: name = "clipToImageBuffer"
+        case .DrawFocusRing: name = "drawFocusRing"
+        case .DrawSystemImage: name = "drawSystemImage"
+        case .SetURLForRect: name = "setURLForRect"
+        case .BeginPage: name = "beginPage"
+        case .EndPage: name = "endPage"
+        case .SetDestinationForRect: name = "setDestinationForRect"
+        case .AddDestinationAtPoint: name = "addDestinationAtPoint"
+        @unknown default: name = "unknown"
+        }
+        outermostCapture?.unsupported(name)
+    }
+}
+#endif
 
 #endif // ENABLE_WEBCORE_SWIFT && USE_CG

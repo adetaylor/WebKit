@@ -55,36 +55,33 @@ Ref<WebImage> WebImage::create(const FloatSize& size, ImageOptions options, cons
         if (auto buffer = client->createImageBuffer(size, accelerated, purpose, 1, colorSpace, { pixelFormat }))
             return WebImage::create(buffer.releaseNonNull());
     }
-
-    if (options.contains(ImageOption::Shareable)) {
-        auto buffer = ImageBuffer::create<ImageBufferShareableBitmapBackend>(size, 1, colorSpace, { pixelFormat }, RenderingPurpose::ShareableSnapshot, { });
-        if (!buffer)
-            return createEmpty();
-        return WebImage::create(buffer.releaseNonNull());
-    }
-
-    auto buffer = ImageBuffer::create(size, RenderingMode::Unaccelerated, RenderingPurpose::Snapshot, 1, colorSpace, pixelFormat);
-    if (!buffer)
-        return createEmpty();
-    return WebImage::create(buffer.releaseNonNull());
+    return createWithoutClient(size, options, colorSpace, pixelFormat);
 }
 
-Ref<WebImage> WebImage::create(ParametersAndHandleArgument parametersAndHandleArgument)
+RefPtr<ImageBuffer> WebImage::createShareableBuffer(FloatSize size, ColorSpace colorSpace, PixelFormat pixelFormat)
+{
+    return ImageBuffer::create<ImageBufferShareableBitmapBackend>(size, 1, colorSpace, { pixelFormat }, RenderingPurpose::ShareableSnapshot, { });
+}
+
+RefPtr<ImageBuffer> WebImage::createHandleBuffer(ParametersAndHandleArgument parametersAndHandleArgument)
 {
     auto parametersAndHandle = parametersAndHandleArgument.take();
     if (!parametersAndHandle)
-        return createEmpty();
+        return nullptr;
     auto [parameters, handle] = WTF::move(*parametersAndHandle);
 
     // FIXME: These should be abstracted as a encodable image buffer handle.
     auto backend = ImageBufferShareableBitmapBackend::create(parameters, WTF::move(handle));
     if (!backend)
-        return createEmpty();
+        return nullptr;
 
-    auto buffer = ImageBuffer::create(WTF::move(parameters), { }, WTF::move(backend));
+    return ImageBuffer::create(WTF::move(parameters), { }, WTF::move(backend));
+}
+
+Ref<WebImage> WebImage::createWithBuffer(RefPtr<ImageBuffer> buffer)
+{
     if (!buffer)
         return createEmpty();
-
     return WebImage::create(buffer.releaseNonNull());
 }
 
@@ -100,26 +97,11 @@ WebImage::WebImage(RefPtr<ImageBuffer>&& buffer)
 
 WebImage::~WebImage() = default;
 
-IntSize WebImage::size() const
+auto WebImage::pairParametersAndHandle(ImageBufferParameters parameters, OptionalShareableBitmapHandle&& handle) -> OptionalParametersAndHandle
 {
-    RefPtr buffer = m_buffer;
-    return buffer ? buffer->backendSize() : IntSize();
-}
-
-const ImageBufferParameters* WebImage::parameters() const
-{
-    if (!m_buffer)
-        return nullptr;
-    return &m_buffer->parameters();
-}
-
-auto WebImage::parametersAndHandle() const -> std::optional<ParametersAndHandle>
-{
-    auto handle = createHandle();
     if (!handle)
         return std::nullopt;
-    RELEASE_ASSERT(m_buffer);
-    return { { m_buffer->parameters(), WTF::move(*handle) } };
+    return { { WTF::move(parameters), WTF::move(*handle) } };
 }
 
 GraphicsContext* WebImage::context() const
@@ -128,24 +110,9 @@ GraphicsContext* WebImage::context() const
     return buffer ? &buffer->context() : nullptr;
 }
 
-RefPtr<NativeImage> WebImage::copyNativeImage(BackingStoreCopy copyBehavior) const
+RefPtr<ShareableBitmap> WebImage::bitmapOfBuffer(ImageBuffer& buffer)
 {
-    RefPtr buffer = m_buffer;
-    if (!buffer)
-        return nullptr;
-    if (copyBehavior == CopyBackingStore)
-        return buffer->copyNativeImage();
-    return buffer->createNativeImageReference();
-}
-
-RefPtr<ShareableBitmap> WebImage::bitmap() const
-{
-    RefPtr buffer = m_buffer;
-    if (!buffer)
-        return nullptr;
-    buffer->flushDrawingContext();
-
-    auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(buffer->toBackendSharing());
+    auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(buffer.toBackendSharing());
     return sharing ? sharing->bitmap() : nullptr;
 }
 
@@ -158,23 +125,17 @@ RefPtr<cairo_surface_t> WebImage::createCairoSurface()
 }
 #endif
 
-std::optional<ShareableBitmap::Handle> WebImage::createHandle(SharedMemory::Protection protection) const
+std::optional<ShareableBitmap::Handle> WebImage::shareableHandleOf(std::optional<ImageBufferBackendHandle>&& backendHandle)
 {
-    auto backendHandle = createImageBufferBackendHandle(protection);
     if (!backendHandle || !std::holds_alternative<ShareableBitmap::Handle>(*backendHandle))
         return { };
 
     return std::get<ShareableBitmap::Handle>(WTF::move(*backendHandle));
 }
 
-std::optional<ImageBufferBackendHandle> WebImage::createImageBufferBackendHandle(SharedMemory::Protection protection) const
+std::optional<ImageBufferBackendHandle> WebImage::backendHandleOfBuffer(ImageBuffer& buffer, SharedMemory::Protection protection)
 {
-    RefPtr buffer = m_buffer;
-    if (!buffer)
-        return { };
-    buffer->flushDrawingContext();
-
-    auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(buffer->toBackendSharing());
+    auto* sharing = dynamicDowncast<ImageBufferBackendHandleSharing>(buffer.toBackendSharing());
     if (!sharing)
         return { };
 

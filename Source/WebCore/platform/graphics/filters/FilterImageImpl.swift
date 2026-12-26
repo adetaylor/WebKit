@@ -560,7 +560,12 @@ func filterDrawImageBuffer(
     _ destinationRect: WebCore.IntRect
 ) {
     let drawing = WebCore.ImageBufferDrawing(destination)
-    drawing.context().drawImageBuffer(source, WebCore.FloatRect(destinationRect), .SourceOver)
+    let context = drawing.context()
+    context.drawImageBuffer(
+        source,
+        WebCore.FloatRect(destinationRect),
+        WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver)
+    )
 }
 
 #endif // ENABLE_WEBCORE_SWIFT

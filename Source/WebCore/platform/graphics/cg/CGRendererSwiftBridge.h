@@ -29,11 +29,16 @@
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
+#include <ImageIO/CGImageMetadata.h>
+#include <WebCore/AlphaPremultiplication.h>
 #include <WebCore/ColorSpace.h>
+#include <WebCore/FloatSegment.h>
 #include <WebCore/GraphicsTypes.h>
+#include <WebCore/Path.h>
 #include <WebCore/PathSegment.h>
 #include <WebCore/PlatformExportMacros.h>
 #include <WebCore/RasterDrawingOptions.h>
+#include <WebCore/RenderingMode.h>
 #include <WebCore/ShadowBlurSwiftBridge.h>
 #include <WebCore/TextFlags.h>
 #include <WebCore/WindRule.h>
@@ -47,6 +52,12 @@
 #include <wtf/RetainPtr.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
+
+// CoreVideo's pixel buffer types, declared as CoreVideo does: including <CoreVideo/CVPixelBuffer.h> here pulls in
+// ApplicationServices, whose Handle and Pattern are ambiguous in a unified source that has a using-directive by then.
+typedef struct __CVBuffer* CVBufferRef;
+typedef CVBufferRef CVImageBufferRef;
+typedef CVImageBufferRef CVPixelBufferRef;
 
 // A GraphicsDropShadow, with its color passed separately when it isn't sRGBA8.
 struct CGRendererShadowValues {
@@ -92,6 +103,23 @@ CGImageRef _Nullable CGRendererCopySubimage(CGImageRef _Nonnull, CGRect) CF_RETU
 // CGPatternCreate() with callbacks that draw the image, aligned to device pixels.
 CGPatternRef _Nullable CGRendererCreateImagePattern(CGImageRef _Nullable, CGRect tileBounds, CGAffineTransform, CGFloat xStep, CGFloat yStep) CF_RETURNS_RETAINED;
 
+// ShareableGainMap::applyGainMapToBaseImage(): the HDR image of a base image and its pixel buffer, the gain map's pixel
+// buffer, XMP metadata and color space. Null, with the reason logged, if the image or a pixel buffer is null or a step fails.
+CGImageRef _Nullable ShareableGainMapApply(CGImageRef _Nullable baseImage, CVPixelBufferRef _Nullable baseImagePixelBuffer, CVPixelBufferRef _Nullable gainMapPixelBuffer, CFDataRef _Nonnull xmpMetadata, CGColorSpaceRef _Nullable gainMapColorSpace) CF_RETURNS_RETAINED;
+
+// CGImageCreatePixelBufferAttributesForHDRTarget() for the HDR target, which writes its result through a pointer. Null if it fails.
+CFDictionaryRef _Nullable ShareableGainMapCreateHDRTargetAttributes(CFDictionaryRef _Nonnull attributes, CFDictionaryRef _Nonnull options) CF_RETURNS_RETAINED;
+
+// createScratchCVPixelBuffer(), for the Swift above.
+CVPixelBufferRef _Nullable ShareableGainMapCreateScratchPixelBuffer(uint32_t width, uint32_t height, uint32_t pixelFormat, CFDictionaryRef _Nullable attributes, CGColorSpaceRef _Nullable, float headroom) CF_RETURNS_RETAINED;
+
+#if ENABLE(DUMP_GAIN_MAP_IMAGES)
+// CVPixelBufferDumpToFile() of the base image's, the gain map's and the target's pixel buffers.
+void ShareableGainMapDumpPixelBuffers(CVPixelBufferRef _Nonnull baseImage, CVPixelBufferRef _Nonnull gainMap, CVPixelBufferRef _Nonnull targetImage);
+// CGImageDumpToFile() of the base image and the one the gain map is applied to.
+void ShareableBitmapDumpPlatformImages(RetainPtr<CGImageRef> baseImage, RetainPtr<CGImageRef> outputImage);
+#endif
+
 // What the renderer draws a run of glyphs in a font with (FontCascade::drawGlyphs()), which is the font's alone, so that
 // whoever keeps the font can work it out once (CGRendererGlyphFontFactsOf()).
 struct CGRendererGlyphFontFacts {
@@ -105,6 +133,10 @@ struct CGRendererGlyphFontFacts {
     bool allowsAntialiasing;
     bool hasComplexColorFormatTables; // Whether a glyph may have complex color, which the GPU process doesn't draw.
     bool draws; // False for a font of no size, and for a run that the GPU process doesn't draw.
+    // For GraphicsContextCGCapture, which names a font by its facts: the platform size, and syntheticBold 1, syntheticOblique 2,
+    // vertical 4, isTextOrientationFallback 8.
+    float platformSize;
+    uint8_t captureFlags;
 };
 
 // A run of glyphs lent to CGRenderer.swift for one call: their font, which whoever lends the run keeps, and their advances.
@@ -133,6 +165,11 @@ inline CGRendererGlyphRun CGRendererMakeGlyphRun(CTFontRef _Nonnull font LIFETIM
     return { font, glyphs, advances };
 }
 
+#if ASSERT_ENABLED
+// The run's font, retained, for GraphicsContextCGCapture, which reads its name and size.
+WEBCORE_EXPORT CTFontRef _Nonnull CGRendererCopyGlyphRunFont(const CGRendererGlyphRun&) CF_RETURNS_RETAINED;
+#endif
+
 namespace WTF {
 class MediaTime;
 class URL;
@@ -140,9 +177,7 @@ class URL;
 using WTF::MediaTime;
 using WTF::URL;
 
-typedef struct __CVBuffer* CVBufferRef;
-typedef CVBufferRef CVImageBufferRef;
-typedef CVImageBufferRef CVPixelBufferRef;
+struct CGRendererColorData;
 
 namespace WebCore {
 class AffineTransform;
@@ -157,6 +192,8 @@ class GraphicsContext;
 struct FloatSegment;
 class Gradient;
 class GraphicsContextCG;
+class GraphicsContextState;
+enum class StyleKind : uint8_t;
 class ImageBuffer;
 class MeshGradient;
 class NativeImage;
@@ -168,15 +205,29 @@ struct PlatformVideoColorSpace;
 enum class VideoFrameRotation : uint16_t;
 class SourceBrush;
 struct GraphicsDropShadow;
+
+// Color::data() of a color as plain values (CGRendererColorData), which Swift can't read: a Variant.
+WEBCORE_EXPORT CGRendererColorData colorData(const Color&);
+// The Color of a color's data, which comes from IPC, so it is checked: an empty Color for data it can't be. Swift can't build
+// one from a Variant.
+WEBCORE_EXPORT Color colorFromData(const CGRendererColorData&);
 }
 
 class CGRendererBrushSource;
 class CGRendererDestinationColorSpace;
 class CGRendererGradientColorSpace;
 
-// A pattern brush's CGPattern for one draw, as GraphicsContextCG::applyFillPattern() makes it: null when the pattern has no
-// image.
-CGPatternRef _Nullable CGRendererCreateBrushPattern(const CGRendererBrushSource&, CGContextRef _Nonnull) CF_RETURNS_RETAINED;
+// The transform as a CGAffineTransform (AffineTransform's and TransformationMatrix's operator CGAffineTransform()).
+CGAffineTransform CGRendererAffineTransformOf(WebCore::AffineTransform);
+
+// A gradient's CGGradient in the color space (Gradient::platformGradient()), retained: null where it has none.
+WEBCORE_EXPORT CGGradientRef _Nullable CGRendererCopyPlatformGradient(const WebCore::Gradient&, std::optional<WebCore::ColorSpace>) CF_RETURNS_RETAINED;
+
+// What GraphicsContextCG's constructor and beginPage() read of the context: its interpolation quality, its rendering mode (a
+// layer's context of unknown type is accelerated), and whether drawing into it may be deferred.
+WebCore::InterpolationQuality coreInterpolationQuality(CGContextRef _Nullable platformContext);
+WebCore::RenderingMode renderingModeForCGContext(CGContextRef _Nullable platformContext, bool isLayerContext);
+bool isDeferredForCGContext(CGContextRef _Nullable platformContext);
 
 // A brush's gradient or pattern, which CGRenderer.swift keeps for the C++ that draws the gradient or makes the pattern's
 // CGPattern.
@@ -184,29 +235,37 @@ class SWIFT_SELF_CONTAINED CGRendererBrushSource {
 public:
     WEBCORE_EXPORT CGRendererBrushSource();
     explicit CGRendererBrushSource(const WebCore::SourceBrush&);
-    // A gradient brush and a pattern brush, as GraphicsContextState::setFillGradient() and setFillPattern() set them.
-    WEBCORE_EXPORT CGRendererBrushSource(Ref<const WebCore::Gradient>&&, const WebCore::AffineTransform& spaceTransform) __attribute__((availability(swift, unavailable)));
+    // A pattern brush, as GraphicsContextState::setFillPattern() sets it.
     WEBCORE_EXPORT explicit CGRendererBrushSource(Ref<const WebCore::Pattern>&&) __attribute__((availability(swift, unavailable)));
     WEBCORE_EXPORT CGRendererBrushSource(const CGRendererBrushSource&);
     WEBCORE_EXPORT CGRendererBrushSource& operator=(const CGRendererBrushSource&);
     WEBCORE_EXPORT ~CGRendererBrushSource();
 
+    // The gradient, with its space transform, and the pattern: null for a brush of another kind. Returned unretained, as the
+    // brush's own RefPtr keeps the object: it stays alive until the brush is destroyed or assigned to.
+    const WebCore::Gradient* _Nullable gradient() const SWIFT_RETURNS_UNRETAINED { return m_gradient.get(); }
+    CGAffineTransform gradientSpaceTransform() const { return m_gradientSpaceTransform; }
+    const WebCore::Pattern* _Nullable pattern() const SWIFT_RETURNS_UNRETAINED { return m_pattern.get(); }
+
 private:
-    friend CGPatternRef _Nullable CGRendererCreateBrushPattern(const CGRendererBrushSource&, CGContextRef _Nonnull);
-    friend CGGradientRef _Nullable CGRendererCopyBrushGradient(const CGRendererBrushSource&, const CGRendererGradientColorSpace&, CGRendererGradientGeometry&, CGAffineTransform&);
-    friend class WebCore::GraphicsContextCG;
-
-    void applyTo(WebCore::SourceBrush&) const;
-
     RefPtr<const WebCore::Gradient> m_gradient;
     CGAffineTransform m_gradientSpaceTransform;
     RefPtr<const WebCore::Pattern> m_pattern;
 };
 
+// The Refs that SourceBrush::setGradient() and setPattern() take, which Swift builds from a gradient or a pattern.
+using CGRendererRefGradient = Ref<const WebCore::Gradient>;
+using CGRendererRefPattern = Ref<const WebCore::Pattern>;
+
 // The same brushes, for Swift: a gradient brush, and a pattern brush of a native image or an image buffer.
-WEBCORE_EXPORT CGRendererBrushSource CGRendererGradientBrushSource(const WebCore::Gradient&, const WebCore::AffineTransform& spaceTransform);
+WEBCORE_EXPORT CGRendererBrushSource CGRendererGradientBrushSource(const WebCore::Gradient&, WebCore::AffineTransform spaceTransform);
 WEBCORE_EXPORT CGRendererBrushSource CGRendererNativeImagePatternBrushSource(WebCore::NativeImage&, const WebCore::PatternParameters&);
 WEBCORE_EXPORT CGRendererBrushSource CGRendererImageBufferPatternBrushSource(WebCore::ImageBuffer&, const WebCore::PatternParameters&);
+
+// A pattern's tile as a CGImage (Pattern::tileNativeImage()), retained for Swift: null without one.
+WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyPatternTileImage(const WebCore::Pattern&) CF_RETURNS_RETAINED;
+// Pattern::createPlatformPattern(): the CGPattern of the pattern's tile in the user space transform, null without a tile.
+WEBCORE_EXPORT CGPatternRef _Nullable CGRendererCreatePlatformPattern(const WebCore::Pattern&, WebCore::AffineTransform) CF_RETURNS_RETAINED;
 
 // The CFURL of a link, as GraphicsContextCG::setURLForRect() makes it.
 WEBCORE_EXPORT CFURLRef _Nullable CGRendererCopyURL(const URL&) CF_RETURNS_RETAINED;
@@ -217,35 +276,32 @@ WEBCORE_EXPORT uint8_t CGRendererTextDrawingModeValue(WebCore::TextDrawingModeFl
 // The facts of a font (CGRendererGlyphFontFacts), and its CTFont, which the font keeps: null for a font without one.
 WEBCORE_EXPORT CTFontRef _Nullable CGRendererGlyphFontFactsOf(const WebCore::FontBase&, CGRendererGlyphFontFacts&) __attribute__((availability(swift, unavailable)));
 
-// The color space a context paints gradients in (Gradient::paintColorSpace()), which GraphicsContextCG gives its renderer for
-// a Swift receiver's gradients.
+// The color space a context paints gradients in (Gradient::paintColorSpace()), which the renderer works out from its
+// context's (CGRendererContextColorSpace()) for its gradients.
 class SWIFT_SELF_CONTAINED CGRendererGradientColorSpace {
 public:
     CGRendererGradientColorSpace() = default;
-    explicit CGRendererGradientColorSpace(std::optional<WebCore::ColorSpace> colorSpace) __attribute__((availability(swift, unavailable)))
-        : m_colorSpace(WTF::move(colorSpace))
-    {
-    }
+    explicit CGRendererGradientColorSpace(WebCore::ColorSpace contextColorSpace);
 
 private:
-    friend CGGradientRef _Nullable CGRendererCopyBrushGradient(const CGRendererBrushSource&, const CGRendererGradientColorSpace&, CGRendererGradientGeometry&, CGAffineTransform&);
+    friend CGGradientRef _Nullable CGRendererCopyBrushGradient(const CGRendererBrushSource&, const CGRendererGradientColorSpace&);
     std::optional<WebCore::ColorSpace> m_colorSpace;
 };
 
-// A gradient brush's CGGradient in the color space, with its geometry and space transform; null for a brush without a gradient.
-WEBCORE_EXPORT CGGradientRef _Nullable CGRendererCopyBrushGradient(const CGRendererBrushSource&, const CGRendererGradientColorSpace&, CGRendererGradientGeometry&, CGAffineTransform& spaceTransform) CF_RETURNS_RETAINED;
+// A gradient brush's CGGradient in the color space; null for a brush without a gradient.
+WEBCORE_EXPORT CGGradientRef _Nullable CGRendererCopyBrushGradient(const CGRendererBrushSource&, const CGRendererGradientColorSpace&) CF_RETURNS_RETAINED;
 
-// GraphicsContextCG::paintGradientInClip()'s pieces, for a Swift receiver's gradients. Without CGStyle's fix for shadow blurs,
-// a gradient with a drop shadow paints in a CGLayer, which only C++ does (CGRendererPaintsGradientShadowsInLayer()).
-WEBCORE_EXPORT bool CGRendererPaintsGradientShadowsInLayer();
 // GraphicsContextCG::boundsIncludingDropShadow() of a drop shadow of the offset and radius.
 WEBCORE_EXPORT CGRect CGRendererBoundsIncludingDropShadow(CGContextRef _Nonnull, float offsetWidth, float offsetHeight, float radius, bool shadowsIgnoreTransforms, CGRect bounds);
-// The transparency layer that bounds a gradient's paint with a drop shadow, and its end.
-WEBCORE_EXPORT void CGRendererBeginGradientShadowLayer(CGContextRef _Nonnull, CGRect layerBounds);
-WEBCORE_EXPORT void CGRendererEndGradientShadowLayer(CGContextRef _Nonnull);
-// GraphicsContextCG::strokePath()'s bounds and clip of a path stroked with a gradient.
-WEBCORE_EXPORT CGRect CGRendererStrokedPathBounds(CGContextRef _Nonnull, const WebCore::Path&) __attribute__((availability(swift, unavailable)));
-WEBCORE_EXPORT void CGRendererClipToStrokedPath(CGContextRef _Nonnull, const WebCore::Path&, float thickness) __attribute__((availability(swift, unavailable)));
+// Whether the transparency layer that bounds a gradient's paint with a drop shadow is cleared when it begins.
+inline bool CGRendererClearsGradientShadowLayer()
+{
+#if HAVE(FIX_FOR_RADAR_190563103)
+    return false;
+#else
+    return true;
+#endif
+}
 
 // A Color as plain values: Color::data(), its IPC form.
 struct CGRendererColorData {
@@ -260,56 +316,14 @@ struct CGRendererColorData {
     bool usesFunctionSerialization;
 };
 
-// CGRenderer's state as plain values, for GraphicsContextCG to rebuild GraphicsContext's from. Colors that aren't sRGBA8,
-// gradients, patterns and color matrices are by slot, which CGRenderer's copyPlatformColor(), copyBrushSource() and
-// copyColorMatrix() look up.
-struct CGRendererBrushSnapshot {
-    uint32_t packedColor;
-    uint32_t platformColorSlot;
-    uint32_t sourceSlot;
-    uint8_t kind; // 0 color, 1 gradient, 2 pattern.
-};
-
-struct CGRendererShadowSnapshot {
-    CGRendererShadowValues values;
-    uint32_t platformColorSlot;
-};
-
-struct CGRendererStateSnapshot {
-    CGRendererBrushSnapshot fill;
-    CGRendererBrushSnapshot stroke;
-    CGRendererShadowSnapshot dropShadow;
-    CGRendererShadowSnapshot styleDropShadow;
-    float strokeThickness;
-    float alpha;
-    float gaussianBlurWidth;
-    float gaussianBlurHeight;
-    float maxEDRHeadroom;
-    uint32_t colorMatrixSlot;
-    uint8_t style; // 0 none, 1 drop shadow, 2 Gaussian blur, 3 color matrix.
-    uint8_t fillRule; // WindRule.
-    uint8_t strokeStyle;
-    uint8_t compositeOperator;
-    uint8_t blendMode;
-    uint8_t textDrawingMode; // TextDrawingModeFlags.
-    uint8_t imageInterpolationQuality;
-    bool hasDropShadow;
-    bool hasMaxEDRHeadroom;
-    bool shouldAntialias;
-    bool shouldSmoothFonts;
-    bool shouldSubpixelQuantizeFonts;
-    bool shadowsIgnoreTransforms;
-    // CGRendererCore::takeStaleStateForCxx(): what a Swift receiver changed (GraphicsContextState::Change's bits), and how
-    // many levels of GraphicsContext's stack it restored.
-    uint32_t staleProperties;
-    uint32_t pendingCxxRestores;
-};
-
 // The alternatives of PathSegment::Data, in its order (PathCG.cpp checks).
-enum class CGRendererPathSegmentKind : uint8_t {
+// Closed, so that Swift switches over it with no default.
+#define CG_RENDERER_CLOSED_ENUM __attribute__((enum_extensibility(closed)))
+enum class CG_RENDERER_CLOSED_ENUM CGRendererPathSegmentKind : uint8_t {
     MoveTo, LineTo, QuadCurveTo, BezierCurveTo, ArcTo, Arc, ClosedArc, Ellipse, EllipseInRect, Rect, RoundedRect,
     ContinuousRoundedRect, DataLine, DataQuadCurve, DataBezierCurve, DataArc, CloseSubpath
 };
+#undef CG_RENDERER_CLOSED_ENUM
 
 // A path's single segment as plain values, since Swift can't switch on PathSegment's variant: the floats of the segment's
 // members in the order they are declared (a FloatRoundedRect is its rect, then its radii from the top left, each width then
@@ -322,23 +336,52 @@ struct CGRendererPathSegment {
 
 // The plain values of a message's PathSegment, for a Swift receiver, and the PathSegment of them.
 WEBCORE_EXPORT CGRendererPathSegment CGRendererPathSegmentValues(WebCore::PathSegment);
-WEBCORE_EXPORT WebCore::PathSegment CGRendererPathSegmentFromValues(CGRendererPathSegment) __attribute__((availability(swift, unavailable)));
-// A Swift receiver's gradient fills and strokes of a path of one segment (GraphicsContextCG's fillPath() and strokePath() of a
-// Path of it), and of strokeRect()'s rect, and the bounds of a rounded rect's path: the bounds of their content, and their
-// clips.
-WEBCORE_EXPORT CGRect CGRendererPathSegmentBounds(CGRendererPathSegment);
-WEBCORE_EXPORT void CGRendererClipToPathSegment(CGContextRef _Nonnull, CGRendererPathSegment, WebCore::WindRule);
-WEBCORE_EXPORT CGRect CGRendererStrokedPathSegmentBounds(CGContextRef _Nonnull, CGRendererPathSegment);
-WEBCORE_EXPORT void CGRendererClipToStrokedPathSegment(CGContextRef _Nonnull, CGRendererPathSegment, float thickness);
-WEBCORE_EXPORT CGRect CGRendererRoundedRectBounds(const WebCore::FloatRoundedRect&);
-WEBCORE_EXPORT CGRect CGRendererStrokedRectBounds(CGContextRef _Nonnull, CGRect, float lineWidth);
-WEBCORE_EXPORT void CGRendererClipToStrokedRect(CGContextRef _Nonnull, CGRect, float lineWidth);
+WEBCORE_EXPORT WebCore::PathSegment CGRendererPathSegmentFromValues(CGRendererPathSegment);
+// The Path of a segment, which a Swift receiver's gradient fills and strokes of a path of one segment use as
+// GraphicsContextCG's fillPath() and strokePath() use a Path of it.
+WebCore::Path CGRendererPathOfSegment(CGRendererPathSegment);
 
-// GraphicsContextCG's clipPath() and clipOut(const Path&), for the C++ of a Swift receiver's path clips too.
-WEBCORE_EXPORT void CGRendererClipToPath(CGContextRef _Nonnull, const WebCore::Path&, WebCore::WindRule) __attribute__((availability(swift, unavailable)));
-WEBCORE_EXPORT void CGRendererClipOutToPath(CGContextRef _Nonnull, const WebCore::Path&) __attribute__((availability(swift, unavailable)));
-// The same for a Path of the PathImpl, without the Path, whose reference to it a decoded path would otherwise take.
-WEBCORE_EXPORT void CGRendererClipToPathImpl(CGContextRef _Nonnull, const WebCore::PathImpl&, WebCore::WindRule) __attribute__((availability(swift, unavailable)));
+#if ASSERT_ENABLED
+// For GraphicsContextCGCapture (debug builds). A Path as it records it: Path::singleDataLine() as
+// one DataLine segment, or Path::applyElements()'s elements as MoveTo, LineTo, QuadCurveTo, BezierCurveTo and CloseSubpath
+// segments, their points in values. Made where the Path is, before platformPath() converts it.
+class SWIFT_SELF_CONTAINED CGRendererCapturePath {
+public:
+    explicit CGRendererCapturePath(const WebCore::Path&) __attribute__((availability(swift, unavailable)));
+    std::span<const CGRendererPathSegment> elements() const LIFETIME_BOUND { return m_elements.span(); }
+private:
+    Vector<CGRendererPathSegment> m_elements;
+};
+
+// A gradient's color interpolation method: its color space index, hue interpolation method (0 without) and alpha
+// premultiplication, in bytes 0, 1 and 2.
+WEBCORE_EXPORT uint32_t CGRendererGradientInterpolationMethod(const WebCore::Gradient&);
+
+// drawLinesForText()'s segments, copied for GraphicsContextCGCapture (debug builds), which records them as the call had them.
+class SWIFT_SELF_CONTAINED CGRendererSegments {
+public:
+    explicit CGRendererSegments(std::span<const WebCore::FloatSegment> segments) __attribute__((availability(swift, unavailable)))
+        : m_segments(segments)
+    {
+    }
+
+    std::span<const WebCore::FloatSegment> segments() const LIFETIME_BOUND { return m_segments.span(); }
+
+private:
+    Vector<WebCore::FloatSegment> m_segments;
+};
+#endif // ASSERT_ENABLED
+
+// The calls the recording can't describe, whose names GraphicsContextCGCapture writes.
+enum class CGRendererCaptureUnsupported : uint8_t {
+    SaveTransform, RestoreTransform, ApplyStrokePattern, ApplyFillPattern, ClipToImageBuffer, DrawFocusRing, DrawSystemImage,
+    SetURLForRect, BeginPage, EndPage, SetDestinationForRect, AddDestinationAtPoint
+};
+
+// A new context path of a Path's own segments, as GraphicsContextCG's gradient fills and strokes clip to them: a CGPath of
+// the Path would convert it in place. PathCG's addToCGContextPath(), which adds them, is C++ that this wraps.
+WEBCORE_EXPORT void CGRendererSetContextPath(CGContextRef _Nonnull, const WebCore::Path&);
+// The clip out to a Path of the PathImpl, without the Path, whose reference to it a decoded path would otherwise take.
 WEBCORE_EXPORT void CGRendererClipOutToPathImpl(CGContextRef _Nonnull, const WebCore::PathImpl&) __attribute__((availability(swift, unavailable)));
 // The same for a CGPath, which it adds as addToCGContextPath() adds a rounded rect's, after the clip's bounds.
 WEBCORE_EXPORT void CGRendererClipOutToPlatformPath(CGContextRef _Nonnull, CGPathRef _Nonnull);
@@ -365,13 +408,15 @@ struct CGRendererPathFacts {
     CGRect fastBoundingRect;
     bool hasFastBoundingRect;
 };
-// The CGPath that Path makes (PathCG) of a PathStream of the segments, as CGRendererCopyPlatformPath() does, and the path's
-// facts, whose bounds, if computesFastBoundingRect, are PathStream::computeFastBoundingRect()'s, in the same pass over the
-// segments. Null for a path of no segment or one.
-WEBCORE_EXPORT CGMutablePathRef _Nullable CGRendererCreatePathOfSegments(std::span<const WebCore::PathSegment> segments NOESCAPE, CGRendererPathFacts&, bool computesFastBoundingRect) CF_RETURNS_RETAINED __attribute__((availability(swift, unavailable)));
+// The segments of a path as C++ decodes them.
+using CGRendererPathSegments = Vector<WebCore::PathSegment, 16>;
+// The segments added to the path, which is null for a path of no segment or one, as CGRendererCopyPlatformPath() adds a
+// PathStream's, and the path's facts, whose bounds, if computesFastBoundingRect, are pathStreamComputeFastBoundingRect()'s,
+// in the same pass over the segments.
+WEBCORE_EXPORT CGRendererPathFacts CGRendererAddSegmentsToPath(CGMutablePathRef _Nullable, CGRendererPathSegments, bool computesFastBoundingRect);
 // The facts of a path of the segments for a clip to it, and, for a path of more than one segment, the segments added to the
-// context's path as GraphicsContextCG::clipPath() adds a PathStream's: false for a path of no segment or one, which it leaves.
-WEBCORE_EXPORT bool CGRendererAddSegmentsToContextPath(CGContextRef _Nonnull, std::span<const WebCore::PathSegment> segments NOESCAPE, CGRendererPathFacts&) __attribute__((availability(swift, unavailable)));
+// context's path as GraphicsContextCG::clipPath() adds a PathStream's.
+WEBCORE_EXPORT CGRendererPathFacts CGRendererAddSegmentsToContextPath(CGContextRef _Nonnull, CGRendererPathSegments);
 // The Path of such a CGPath, as a Path of a PathCG, which C++ encodes as the segments of the CGPath's elements.
 WEBCORE_EXPORT WebCore::Path CGRendererPathOfPlatformPath(CGPathRef _Nonnull) __attribute__((availability(swift, unavailable)));
 // The CGPath that a Path of the PathImpl draws (Path::platformPath()), without the copy of the PathImpl that a Path sharing it
@@ -389,7 +434,9 @@ struct CGRendererImageOptions {
     float headroom;
     float dynamicRangeLimit;
     bool limitsDynamicRange;
+    bool drawsHDRContent;
 };
+// The options as drawNativeImage() takes them. Made in Swift.
 WEBCORE_EXPORT CGRendererImageOptions CGRendererImageOptionsFor(WebCore::RasterDrawingOptions);
 
 // The image of an image draw: for a Swift receiver's, whether the identifier names an image (found), and whether it is a
@@ -408,9 +455,14 @@ struct CGRendererImageFacts {
     CGRendererColorMatrix invertColorMatrix;
 #endif
 };
-// GraphicsContextCG::drawNativeImage()'s inversion of an image for an accessibility color mode: the color matrix, in the
-// facts, for options that invert the image (InvertContent::Yes or Forced) where the platform has the mode.
-WEBCORE_EXPORT void CGRendererSetInvertColorMatrix(const WebCore::NativeImage&, const WebCore::FloatRect& sourceRect, WebCore::RasterDrawingOptions, CGRendererImageFacts&);
+// GraphicsContextCG::drawNativeImage()'s inversion of an image for an accessibility color mode: the facts with the color
+// matrix, for options that invert the image (InvertContent::Yes or Forced) where the platform has the mode. Made in Swift.
+WEBCORE_EXPORT CGRendererImageFacts CGRendererInvertedImageFacts(const WebCore::NativeImage&, WebCore::FloatRect sourceRect, WebCore::RasterDrawingOptions, CGRendererImageFacts);
+#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
+// The accessibility color mode's matrix that inverts the image, for options that invert it: none without the mode.
+using CGRendererOptionalColorMatrix = std::optional<CGRendererColorMatrix>;
+CGRendererOptionalColorMatrix CGRendererAXInvertColorMatrix(const WebCore::NativeImage&, const WebCore::FloatRect& sourceRect, WebCore::RasterDrawingOptions);
+#endif
 // The image of an image buffer that a Swift receiver draws into a context, as GraphicsContext::drawImageBuffer() draws it
 // (nativeImageForDrawing()), with its size and headroom, and the color matrix that inverts it where the options do, in the
 // facts: null where the buffer has no image. The context is the target image buffer's, or, without one, the context of the
@@ -425,9 +477,9 @@ WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyFreeformGradientImage(const We
 // drawn.
 WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyMeshGradientImage(const WebCore::MeshGradient&, CGAffineTransform deviceTransform, const CGRendererDestinationColorSpace&, CGSize destinationSize, CGRendererImageFacts&, CGRendererImageOptions&) CF_RETURNS_RETAINED;
 #if ENABLE(VIDEO) && USE(AVFOUNDATION)
-// The image of a video frame of the pixel buffer, as VideoFrame::copyNativeImage() makes it, with its size, and whether it has
-// alpha: null for a frame it can't make one of.
-WEBCORE_EXPORT CGImageRef _Nullable CGRendererCopyVideoFrameImage(CVPixelBufferRef _Nonnull, const MediaTime& presentationTime, bool isMirrored, WebCore::VideoFrameRotation, const WebCore::PlatformVideoColorSpace&, bool ignoresAlpha, CGRendererImageFacts&, bool& hasAlpha) CF_RETURNS_RETAINED;
+// The image of a video frame of the pixel buffer, as VideoFrame::copyNativeImage() makes it: null for a frame it can't make
+// one of. The frame's RetainPtr<CVPixelBufferRef> and its Ref are built here, in C++.
+WEBCORE_EXPORT RefPtr<WebCore::NativeImage> CGRendererVideoFrameNativeImage(CVPixelBufferRef _Nonnull, const MediaTime& presentationTime, bool isMirrored, WebCore::VideoFrameRotation, const WebCore::PlatformVideoColorSpace&, bool ignoresAlpha);
 #endif
 
 // A Color as the renderer takes it, as GraphicsContextCG converts its state's (didUpdateStateForSwiftRenderer()): an sRGBA8
@@ -440,23 +492,28 @@ struct CGRendererColorValue {
 };
 // The value of a color without its CGColor, as RemoteCGRenderer's messages carry one: the renderer makes the CGColor itself
 // (CGRendererCopyCGColorForData()), and CGRendererColorFromValue() gives back the same Color.
-WEBCORE_EXPORT void CGRendererColorValueOf(const WebCore::Color&, CGRendererColorValue&) __attribute__((availability(swift, unavailable)));
+WEBCORE_EXPORT CGRendererColorValue CGRendererColorValueOf(WebCore::Color);
 
-// The color space a context draws colors in (GraphicsContextCG::colorSpace()), which GraphicsContextCG gives a renderer it
-// lends, for the CGColors of a Swift receiver's colors that aren't sRGBA8.
+// The color space a context draws colors in (GraphicsContextCG::colorSpace()), which the renderer works out from its
+// context (CGRendererContextColorSpace()) for the CGColors of colors that aren't sRGBA8; empty until it does.
 class SWIFT_SELF_CONTAINED CGRendererDestinationColorSpace {
 public:
     CGRendererDestinationColorSpace() = default;
-    explicit CGRendererDestinationColorSpace(const WebCore::ColorSpace& colorSpace) __attribute__((availability(swift, unavailable)))
-        : m_colorSpace(colorSpace)
+    explicit CGRendererDestinationColorSpace(WebCore::ColorSpace colorSpace)
+        : m_colorSpace(WTF::move(colorSpace))
     {
     }
 
+    bool isEmpty() const { return !m_colorSpace; }
     const std::optional<WebCore::ColorSpace>& colorSpace() const __attribute__((availability(swift, unavailable))) { return m_colorSpace; }
 
 private:
     std::optional<WebCore::ColorSpace> m_colorSpace;
 };
+
+// GraphicsContextCG::colorSpace() of a context: the color space it draws in, or sRGB where it has none. CG's SPI gives an
+// IOSurface context's.
+WebCore::ColorSpace CGRendererContextColorSpace(CGContextRef _Nullable platformContext);
 
 // cachedCGColorInDestinationStandardRange() of a color's data, in sRGB without a color space, and cachedCGColor() of it.
 #if ENABLE(APPLE_PAY)
@@ -466,18 +523,24 @@ void CGRendererDrawPassKitApplePayButton(CGContextRef _Nonnull flippedContext, C
 #endif
 
 WEBCORE_EXPORT CGColorRef _Nullable CGRendererCopyCGColorForData(const CGRendererColorData&, const CGRendererDestinationColorSpace&) CF_RETURNS_RETAINED;
+// cachedCGColorInDestinationStandardRange() of a color, in sRGB without a color space.
+CGColorRef _Nullable CGRendererCopyCGColorForColor(const WebCore::Color&, const CGRendererDestinationColorSpace&) CF_RETURNS_RETAINED;
 WEBCORE_EXPORT CGColorRef _Nullable CGRendererCopyCachedCGColorForData(const CGRendererColorData&) CF_RETURNS_RETAINED;
-// The color that a drop shadow without blur draws a run of glyphs in: the shadow's, with its alpha multiplied by the fill's.
-CGColorRef _Nullable CGRendererCopyGlyphShadowColor(const CGRendererColorValue& shadowColor, const CGRendererColorValue& fillColor, const CGRendererDestinationColorSpace&) CF_RETURNS_RETAINED;
-// A drop shadow as the renderer takes it (setDropShadow()), with the CGColor of a valid color that isn't sRGBA8.
-WEBCORE_EXPORT CGColorRef _Nullable CGRendererCopyShadow(const WebCore::GraphicsContextCG&, const WebCore::GraphicsDropShadow&, CGRendererShadowValues&, CGRendererColorData&) CF_RETURNS_RETAINED __attribute__((availability(swift, unavailable)));
-// A drop shadow's values and its color's data, as RemoteCGRenderer's messages carry them, and the same shadow back.
-WEBCORE_EXPORT void CGRendererShadowValuesOf(const WebCore::GraphicsDropShadow&, CGRendererShadowValues&, CGRendererColorData&) __attribute__((availability(swift, unavailable)));
+// A drop shadow's values, as RemoteCGRenderer's messages carry them with its color's data (colorData()), and the same
+// shadow back.
+WEBCORE_EXPORT CGRendererShadowValues CGRendererShadowValuesOf(WebCore::GraphicsDropShadow);
 WEBCORE_EXPORT WebCore::GraphicsDropShadow CGRendererDropShadowFromValues(const CGRendererShadowValues&, const CGRendererColorData&) __attribute__((availability(swift, unavailable)));
+// GraphicsContextState's drop shadow and style, set here in C++ (a std::optional and a Variant), as
+// CGRendererCore.takeStaleStateForCxx() sets them. The style kind is GraphicsContextState::styleKind()'s.
+void CGRendererSetStateDropShadow(WebCore::GraphicsContextState&, bool hasDropShadow, const WebCore::GraphicsDropShadow&);
+void CGRendererSetStateStyle(WebCore::GraphicsContextState&, WebCore::StyleKind, const WebCore::GraphicsDropShadow&, const WebCore::FloatSize& blurRadius);
+#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
+void CGRendererSetStateColorMatrixStyle(WebCore::GraphicsContextState&, const CGRendererColorMatrix&);
+#endif
 
-// The Color of a value of the renderer's, as GraphicsContextCG takes the renderer's state (updateStateFromSwiftRenderer()),
+// The Color of a value of the renderer's, as GraphicsContextCG takes the renderer's state (takeStaleStateForCxx()),
 // and as the renderer gives ShadowBlur a drop shadow's color.
-WEBCORE_EXPORT WebCore::Color CGRendererColorFromValue(const CGRendererColorValue&);
+WEBCORE_EXPORT WebCore::Color CGRendererColorFromValue(CGRendererColorValue);
 
 // Testing only: a message of RemoteCGRenderer's and its arguments (GraphicsContextCG::applyReceiverMessageForTesting()).
 struct CGRendererReceiverTestMessage {
@@ -489,6 +552,44 @@ struct CGRendererReceiverTestMessage {
     CGRendererImageFacts imageFacts; // An image draw's.
     CGRendererImageOptions imageOptions;
 };
+
+// The options GradientRendererCG makes a CGGradient with, for how its colors interpolate, in GradientCG.swift.
+CFDictionaryRef _Nullable CGRendererCopyGradientOptions(WebCore::AlphaPremultiplication) CF_RETURNS_RETAINED;
+
+// The sampled stops of a gradient, as GradientRendererCG::createGradientBySampling() read them: four components, in extended
+// sRGB, at each location.
+class CGRendererSampledGradientStops {
+public:
+    CGRendererSampledGradientStops(Vector<float>&& locations, Vector<float>&& colorComponents)
+        : m_locations(WTF::move(locations))
+        , m_colorComponents(WTF::move(colorComponents))
+    {
+    }
+
+    std::span<const float> locations() const LIFETIME_BOUND { return m_locations.span(); }
+    std::span<const float> colorComponents() const LIFETIME_BOUND { return m_colorComponents.span(); }
+
+private:
+    Vector<float> m_locations;
+    Vector<float> m_colorComponents;
+};
+
+// The colors and the locations of a gradient that Swift gathers: Swift cannot pass an array as a std::span without `unsafe`.
+class CGRendererGradientComponents {
+public:
+    void appendComponent(double component) { m_components.append(component); }
+    void appendLocation(double location) { m_locations.append(location); }
+
+    std::span<const double> components() const LIFETIME_BOUND { return m_components.span(); }
+    std::span<const double> locations() const LIFETIME_BOUND { return m_locations.span(); }
+
+private:
+    Vector<double> m_components;
+    Vector<double> m_locations;
+};
+
+// A CGGradient of the colors, four components each, at the locations in the color space: null where CG makes none.
+CGGradientRef _Nullable CGRendererCopyGradientOfComponents(CGColorSpaceRef _Nullable, const CGRendererGradientComponents&, WebCore::AlphaPremultiplication) CF_RETURNS_RETAINED;
 
 // WebCore's process-wide CGColor for an sRGBA8 color (cachedCGColor()).
 CGColorRef _Nonnull CGRendererCopyCachedColor(uint32_t packedColor) CF_RETURNS_RETAINED;
@@ -518,3 +619,63 @@ private:
     std::span<const CGRect> m_rects;
 };
 
+
+// PathCG's leaves, which add a segment to a CGPath and to a CGContext's path. CGRendererPath.swift implements them.
+CF_ASSUME_NONNULL_BEGIN
+
+namespace WebCore {
+
+void addToCGPath(CGMutablePathRef, PathCloseSubpath);
+void addToCGContextPath(CGContextRef, PathCloseSubpath);
+void addToCGPath(CGMutablePathRef, PathMoveTo);
+void addToCGContextPath(CGContextRef, PathMoveTo);
+void addToCGPath(CGMutablePathRef, PathLineTo);
+void addToCGContextPath(CGContextRef, PathLineTo);
+void addToCGPath(CGMutablePathRef, PathQuadCurveTo);
+void addToCGContextPath(CGContextRef, PathQuadCurveTo);
+void addToCGPath(CGMutablePathRef, PathBezierCurveTo);
+void addToCGContextPath(CGContextRef, PathBezierCurveTo);
+void addToCGPath(CGMutablePathRef, PathArcTo);
+void addToCGContextPath(CGContextRef, PathArcTo);
+void addToCGPath(CGMutablePathRef, PathArc);
+void addToCGContextPath(CGContextRef, PathArc);
+void addToCGPath(CGMutablePathRef, PathClosedArc);
+void addToCGContextPath(CGContextRef, PathClosedArc);
+void addToCGPath(CGMutablePathRef, PathEllipse);
+void addToCGContextPath(CGContextRef, PathEllipse);
+void addToCGPath(CGMutablePathRef, PathEllipseInRect);
+void addToCGContextPath(CGContextRef, PathEllipseInRect);
+void addToCGPath(CGMutablePathRef, PathRect);
+void addToCGContextPath(CGContextRef, PathRect);
+void addToCGPath(CGMutablePathRef, PathRoundedRect);
+void addToCGContextPath(CGContextRef, PathRoundedRect);
+void addToCGPath(CGMutablePathRef, PathContinuousRoundedRect);
+void addToCGContextPath(CGContextRef, PathContinuousRoundedRect);
+void addToCGPath(CGMutablePathRef, PathDataLine);
+void addToCGContextPath(CGContextRef, PathDataLine);
+void addToCGPath(CGMutablePathRef, PathDataQuadCurve);
+void addToCGContextPath(CGContextRef, PathDataQuadCurve);
+void addToCGPath(CGMutablePathRef, PathDataBezierCurve);
+void addToCGContextPath(CGContextRef, PathDataBezierCurve);
+void addToCGPath(CGMutablePathRef, PathDataArc);
+void addToCGContextPath(CGContextRef, PathDataArc);
+void addToCGPath(CGMutablePathRef, PathSegment);
+void addToCGContextPath(CGContextRef, PathSegment);
+
+// FIXME: (rdar://155050719) Swift cannot read the alternative a WTF::Variant holds.
+template<typename Alternative> inline Alternative alternativeOfPathSegment(const PathSegment& segment)
+{
+    return std::get<Alternative>(segment.data());
+}
+
+inline size_t alternativeIndexOfPathSegment(const PathSegment& segment)
+{
+    return segment.data().index();
+}
+
+// The zero rect for a null CGRect, otherwise the rect: PathCG's bounding rects.
+FloatRect zeroRectIfNull(CGRect);
+
+} // namespace WebCore
+
+CF_ASSUME_NONNULL_END

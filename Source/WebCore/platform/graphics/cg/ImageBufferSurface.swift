@@ -101,6 +101,7 @@ import WebCore_Private.Core.ImageBufferBackend
 import WebCore_Private.Core.ImageBufferSurface
 import WebCore_Private.Core.ShareableBitmap
 #if HAVE_IOSURFACE
+import WebCore_Private.Core.ImageBufferIOSurfaceBackend
 import WebCore_Private.Core.IOSurface
 import WebCore_Private.Core.IOSurfacePool
 #endif
@@ -392,6 +393,21 @@ final class ImageBufferSurfaceCore {
         mayHaveOutstandingBackingStoreReferences
     }
 
+    // Whether the window server or another process still reads the accelerated backend's surface.
+    var isSurfaceInUse: Bool {
+        guard let surface else {
+            preconditionFailure("Not the surface of an accelerated backend")
+        }
+        return surface.isInUse
+    }
+
+    var surfaceBytesPerRow: Int {
+        guard let surface else {
+            preconditionFailure("Not the surface of an accelerated backend")
+        }
+        return surface.bytesPerRow
+    }
+
     // Makes QuartzCore drop the image of the surface it caches, which the surface no longer matches once it's written
     // to (https://webkit.org/b/157966, https://webkit.org/b/228682). True if a flush must complete it.
     private func invalidateCachedImage() -> Bool {
@@ -535,25 +551,22 @@ extension ImageBufferSurfaceCore {
         // Safety: the retained core is released by destroySwiftState(), which the owning facade calls once.
         UInt(bitPattern: unsafe Unmanaged.passRetained(core).toOpaque())
     }
-}
 
-extension WebCore.ImageBufferSurface {
     #if HAVE_IOSURFACE
-    @cxx
-    @implementation
-    static func createIOSurfaceSwiftState(
-        _ surfaceState: UInt,
-        _ poolState: UInt,
-        _ format: WebCore.IOSurface.Format,
-        _ useLosslessCompression: WebCore.UseLosslessCompression,
-        _ displayID: UInt32,
-        _ useWebKitBehavior: Bool,
-        _ shouldClear: Bool
+    // The swiftState of a core over the surface, with a context that draws into it, cleared if shouldClear; 0 if no
+    // context can be made. IOSurface.swift calls these with the surface's core.
+    static func surfaceState(
+        surface: IOSurfaceCore,
+        pool: IOSurfacePoolCore?,
+        format: WebCore.IOSurface.Format,
+        useLosslessCompression: WebCore.UseLosslessCompression,
+        displayID: UInt32,
+        useWebKitBehavior: Bool,
+        shouldClear: Bool
     ) -> UInt {
-        let surface = unsafe IOSurfaceCore.borrowed(surfaceState)
         let core = ImageBufferSurfaceCore(
             surface: surface,
-            pool: unsafe IOSurfacePoolCore.borrowed(poolState),
+            pool: pool,
             format: format,
             useLosslessCompression: useLosslessCompression == .Yes,
             displayID: displayID,
@@ -565,20 +578,148 @@ extension WebCore.ImageBufferSurface {
         if shouldClear {
             core.clear()
         }
-        return ImageBufferSurfaceCore.retained(core)
+        return retained(core)
     }
 
-    @cxx
-    @implementation
-    static func createMappedIOSurfaceBitmapSwiftState(_ surfaceState: UInt, _ poolState: UInt) -> UInt {
-        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(mappedBitmapSurface: unsafe IOSurfaceCore.borrowed(surfaceState), pool: unsafe IOSurfacePoolCore.borrowed(poolState)))
+    static func mappedBitmapSurfaceState(surface: IOSurfaceCore, pool: IOSurfacePoolCore?) -> UInt {
+        retained(ImageBufferSurfaceCore(mappedBitmapSurface: surface, pool: pool))
     }
     #endif
+}
 
+#if HAVE_IOSURFACE
+// The IOSurface backend's answers that its surface's core gives. They are in this file because only this file turns
+// a swiftState into the core, which the backend keeps alive.
+extension WebCore.ImageBufferIOSurfaceBackend {
+    // The core of this backend's surface. Safe: Swift holds the backend for the whole call that uses this, and
+    // surfaceState() is the backend's own +1 on the core, so the core lives at least that long.
+    fileprivate var surfaceCore: ImageBufferSurfaceCore {
+        unsafe ImageBufferSurfaceCore.borrowed(surfaceState())
+    }
+
+    /// Makes the surface start rendering the draws submitted so far.
     @cxx
     @implementation
-    static func createShareableBitmapSwiftState(_ bitmapState: UInt) -> UInt {
-        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(bitmap: unsafe WebCore.ShareableBitmap.borrowed(bitmapState)))
+    public override func submitDrawingCommands() {
+        surfaceCore.submitDrawingCommands()
+    }
+
+    /// Makes the surface volatile, unless it is in use: false if it is.
+    @cxx
+    @implementation
+    public override func setVolatile() -> Bool {
+        surfaceCore.setVolatile()
+    }
+
+    /// Makes the surface non-volatile, and clears it if the system emptied it.
+    @cxx
+    @implementation
+    public override func setNonVolatile() -> WebCore.SetNonVolatileResult {
+        surfaceCore.setNonVolatile()
+    }
+
+    /// The volatility the backend last set or was told.
+    @cxx
+    @implementation
+    public override func volatilityState() -> WebCore.VolatilityState {
+        surfaceCore.volatilityState
+    }
+
+    /// Records the volatility the surface is in.
+    @cxx
+    @implementation
+    public override func setVolatilityState(_ volatilityState: WebCore.VolatilityState) {
+        surfaceCore.setVolatilityState(volatilityState)
+    }
+
+    /// A copy of the surface's image.
+    @cxx
+    @implementation
+    public override func copyNativeImage() -> WebCore.RefPtrNativeImage {
+        // Through the backend's createCoreImage(): the core's CGImage cannot become the RetainPtr that NativeImage.create
+        // takes (Swift cannot build one).
+        WebCore.NativeImage.create(createCoreImage())
+    }
+
+    /// An image of the surface's memory, not a copy.
+    @cxx
+    @implementation
+    public override func createNativeImageReference() -> WebCore.RefPtrNativeImage {
+        // The destination backend needs to read the actual pixels. Returning non-refence will
+        // copy the pixels and but still cache the image to the context. This means we must
+        // return the reference or cleanup later if we return the non-reference.
+        WebCore.NativeImage.create(createCoreImageReference())
+    }
+
+    /// Makes the surface return to the pool, and take its surfaces from it, as the creation context says.
+    @cxx
+    @implementation
+    public func setCoreSurfacePool(_ pool: WebCore.IOSurfacePool?) {
+        surfaceCore.setPool(pool?.core)
+    }
+
+    /// Flushes the draws the context has made into the surface; true if a flush happened.
+    @cxx
+    @implementation
+    public func flushContextDraws() -> Bool {
+        surfaceCore.flushContextDraws(contextHasDrawn: consumeContextHasDrawn())
+    }
+
+    /// Before the surface is written from outside: the draws pending in the context reach it first.
+    @cxx
+    @implementation
+    public func prepareForExternalWrite() {
+        surfaceCore.prepareForExternalWrite(contextHasDrawn: consumeContextHasDrawn())
+    }
+
+    /// Makes the surface's memory the image's own if an image of it may still be read through a reference.
+    @cxx
+    @implementation
+    public override func ensureNativeImagesHaveCopiedBackingStore() {
+        // FIXME: This will be removed. This was needed when putImageData was not properly accounting
+        // for outstanding reads.
+        if !surfaceCore.hasOutstandingBackingStoreReferences {
+            return
+        }
+        prepareForExternalWrite()
+    }
+
+    /// Flushes the draws through the context, if there are any.
+    @cxx
+    @implementation
+    public override func flushContext() {
+        _ = flushContextDraws()
+    }
+
+    /// Whether something other than this backend still reads the surface.
+    @cxx
+    @implementation
+    public override func isInUse() -> Bool {
+        surfaceCore.isSurfaceInUse
+    }
+
+    /// The surface's row length in bytes.
+    @cxx
+    @implementation
+    public override func bytesPerRow() -> UInt32 {
+        UInt32(truncatingIfNeeded: surfaceCore.surfaceBytesPerRow)
+    }
+
+    /// Before the surface is read from outside: no draw into it may still be pending, which flushing the context
+    /// through which the draws may have come ensures.
+    @cxx
+    @implementation
+    public func prepareForExternalRead() {
+        _ = flushContextDraws()
+    }
+}
+#endif
+
+extension WebCore.ImageBufferSurface {
+    @cxx
+    @implementation
+    static func createShareableBitmapSwiftState(_ bitmap: WebCore.ShareableBitmap) -> UInt {
+        ImageBufferSurfaceCore.retained(ImageBufferSurfaceCore(bitmap: bitmap.core))
     }
 
     @cxx
@@ -707,12 +848,6 @@ extension WebCore.ImageBufferSurface {
 
     @cxx
     @implementation
-    static func swiftSetSurfacePool(_ swiftState: UInt, _ poolState: UInt) {
-        unsafe ImageBufferSurfaceCore.borrowed(swiftState).setPool(unsafe IOSurfacePoolCore.borrowed(poolState))
-    }
-
-    @cxx
-    @implementation
     static func swiftMoveSurfaceToPool(_ swiftState: UInt) {
         unsafe ImageBufferSurfaceCore.borrowed(swiftState).moveSurfaceToPool()
     }
@@ -733,17 +868,25 @@ extension WebCore.ImageBufferSurface {
 
     @cxx
     @implementation
-    static func swiftCountForTesting(_ index: UInt32) -> UInt64 {
-        switch index {
-        case 0: contextFlushCount.load(ordering: .relaxed)
-        case 1: cachedImageInvalidationCount.load(ordering: .relaxed)
-        case 2: drawingCommandSubmissionCount.load(ordering: .relaxed)
-        case 3: imageCreationCount.load(ordering: .relaxed)
-        case 4: imageReferenceCreationCount.load(ordering: .relaxed)
-        case 5: imageSinkCount.load(ordering: .relaxed)
-        case 6: displayCopyCount.load(ordering: .relaxed)
-        default: 0
-        }
+    static func countsForTesting() -> WebCore.ImageBufferSurfaceCountsForTesting {
+        WebCore.ImageBufferSurfaceCountsForTesting(
+            contextFlushes: contextFlushCount.load(ordering: .relaxed),
+            cachedImageInvalidations: cachedImageInvalidationCount.load(ordering: .relaxed),
+            drawingCommandSubmissions: drawingCommandSubmissionCount.load(ordering: .relaxed),
+            imagesCreated: imageCreationCount.load(ordering: .relaxed),
+            imageReferencesCreated: imageReferenceCreationCount.load(ordering: .relaxed),
+            imagesSunk: imageSinkCount.load(ordering: .relaxed),
+            displayCopies: displayCopyCount.load(ordering: .relaxed)
+        )
+    }
+}
+
+extension WebCore {
+    /// The surface counters the tests read.
+    @cxx
+    @implementation
+    public static func imageBufferSurfaceCountsForTesting() -> WebCore.ImageBufferSurfaceCountsForTesting {
+        WebCore.ImageBufferSurface.countsForTesting()
     }
 }
 

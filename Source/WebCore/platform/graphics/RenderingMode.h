@@ -55,6 +55,7 @@ enum class RenderingMethod : bool { Local };
 
 // For Swift, which names a std::optional only through an alias.
 using OptionalRenderingMode = std::optional<RenderingMode>;
+using OptionalRenderingMethod = std::optional<RenderingMethod>;
 
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, RenderingPurpose);
 WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, RenderingMode);

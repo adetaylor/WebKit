@@ -473,46 +473,7 @@ void RecorderImpl::setURLForRect(const URL& link, const FloatRect& destRect)
 
 void RecorderImpl::appendStateChangeItemIfNecessary()
 {
-    auto& state = m_state;
-    auto changes = computeStateChanges();
-    if (!changes)
-        return;
-
-    auto recordFullItem = [&] {
-        m_items.append(SetState(state));
-        commitStateChanges(changes);
-    };
-
-    if (!changes.containsOnly({ GraphicsContextState::Change::FillBrush, GraphicsContextState::Change::StrokeBrush, GraphicsContextState::Change::StrokeThickness })) {
-        recordFullItem();
-        return;
-    }
-    std::optional<PackedColor::RGBA> fillColor;
-    if (changes.contains(GraphicsContextState::Change::FillBrush)) {
-        fillColor = state.fillBrush().packedColor();
-        if (!fillColor) {
-            recordFullItem();
-            return;
-        }
-    }
-    std::optional<PackedColor::RGBA> strokeColor;
-    if (changes.contains(GraphicsContextState::Change::StrokeBrush)) {
-        strokeColor = state.strokeBrush().packedColor();
-        if (!strokeColor) {
-            recordFullItem();
-            return;
-        }
-    }
-    std::optional<float> strokeThickness;
-    if (changes.contains(GraphicsContextState::Change::StrokeThickness))
-        strokeThickness = state.strokeThickness();
-
-    if (fillColor)
-        m_items.append(SetInlineFillColor(*fillColor));
-    if (strokeColor || strokeThickness)
-        m_items.append(SetInlineStroke(strokeColor, strokeThickness));
-
-    commitStateChanges(changes);
+    appendStateChangeItemIfNecessaryOfRecorderImpl(LentRecorderImpl { *this });
 }
 
 void RecorderImpl::drawPlaceholder(Function<void(GraphicsContext&)>&& function)

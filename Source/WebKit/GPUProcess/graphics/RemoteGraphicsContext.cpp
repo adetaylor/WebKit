@@ -423,7 +423,7 @@ void RemoteGraphicsContext::drawFilteredImageBuffer(std::optional<RenderingResou
     RefPtr cachedSVGFilter = dynamicDowncast<SVGFilterRenderer>(WTF::move(cachedFilter));
     MESSAGE_CHECK(cachedSVGFilter);
 
-    cachedSVGFilter->mergeEffects(svgFilter->effects());
+    cachedSVGFilter->mergeEffects(*svgFilter);
 
     auto& results = cachedSVGFilter->ensureResults([&]() {
 #if HAVE(IOSURFACE)

@@ -45,6 +45,7 @@ ColorSpace toExtendedColorSpace(PredefinedColorSpace);
 enum class AllowExtendedColorSpace : bool;
 ColorSpace toColorSpace(PredefinedColorSpace, AllowExtendedColorSpace);
 
-std::optional<PredefinedColorSpace> toPredefinedColorSpace(const ColorSpace&);
+using OptionalPredefinedColorSpace = std::optional<PredefinedColorSpace>;
+OptionalPredefinedColorSpace toPredefinedColorSpace(const ColorSpace&);
 
 }

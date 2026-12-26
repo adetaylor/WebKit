@@ -31,12 +31,12 @@
 #include <WebCore/ColorSpaceCG.h>
 #include <WebCore/GraphicsContext.h>
 #include <wtf/ForbidHeapAllocation.h>
+#include <wtf/Function.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
 class CGRendererCore;
-class GraphicsContextCGCapture;
 
 class WEBCORE_EXPORT GraphicsContextCG : public GraphicsContext {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(GraphicsContextCG, WEBCORE_EXPORT);
@@ -178,11 +178,8 @@ public:
     void setMaxEDRHeadroom(std::optional<float>) final;
 #endif
 
-    // Makes GraphicsContext's state the renderer's, for C++ that reads it after the renderer was used without this context.
-    void updateStateFromSwiftRenderer();
-    void updateStateFromSwiftRenderer(const CGRendererStateSnapshot&, GraphicsContextState::ChangeFlags);
-
-    bool canLendSwiftRenderer() const final { return true; }
+    bool canLendSwiftRenderer() const final;
+    void releaseAssertNotInSwiftRendererCall() const final;
 
     class SwiftRendererLend;
     // Lends the context's renderer to a Swift receiver for one message: state() is the renderer, which the receiver's handler
@@ -209,6 +206,9 @@ public:
     WEBCORE_EXPORT RefPtr<NativeImage> nativeImageForSwiftReceiver(ImageBuffer&) __attribute__((availability(swift, unavailable)));
     // Testing only: the renderer's saved levels, which include those only a Swift receiver saved.
     WEBCORE_EXPORT unsigned rendererSavedLevelCountForTesting() const __attribute__((availability(swift, unavailable)));
+    // Testing only: calls the function as the context's own renderer call would, with the renderer busy, to reach what a call
+    // that reached back into C++ would (a nested renderer call, a setter of the state the call borrows).
+    WEBCORE_EXPORT void callInRendererCallForTesting(const Function<void()>&) const __attribute__((availability(swift, unavailable)));
     void addSwiftRendererLender() __attribute__((availability(swift, unavailable)));
     void removeSwiftRendererLender() __attribute__((availability(swift, unavailable)));
     // Lends the renderer, as a lender of its own, to a Swift replay into the context, which draws with it. Until the draw
@@ -220,41 +220,39 @@ public:
 private:
     WEBCORE_EXPORT static GraphicsContextCG* exchangeSwiftReplayContext(GraphicsContextCG*);
 
+#if ASSERT_ENABLED
+    // Tells GraphicsContextCGCapture whether the renderer is lent: nothing a Swift receiver does is recorded
+    // (GraphicsContextCG.cpp's CAPTURE()).
+    WEBCORE_EXPORT void setSwiftRendererLentForCapture(bool);
+#endif
+
+    // Has the renderer work out the color spaces it paints gradients and reads colors in, as the context has them (what a
+    // lender's registration does, addSwiftRendererLender()), for the context's own draws that ask for them.
+    void giveSwiftRendererColorSpaces();
+
     // Applying the pending state does not change the observable state of the context, so this is
     // usable from the const accessors.
     void updatePlatformContextStateIfNeeded() const;
     void updatePlatformContextState();
 
-    // Whether the renderer, which this context keeps in place, is lent to a Swift receiver (SwiftRendererLend).
-    enum class SwiftRendererState : uint8_t { InPlace, InPlaceLent };
+    // Whether the renderer, which this context keeps in place, is lent to a Swift receiver (SwiftRendererLend), or busy with
+    // a call of the context's (withSwiftRenderer()).
+    enum class SwiftRendererState : uint8_t { InPlace, InPlaceLent, InPlaceBusy };
 
     template<typename Function> decltype(auto) withSwiftRenderer(Function&&) const;
     void updateStaleState() final;
     void didUpdateStateForSwiftRenderer();
-    void setSwiftRendererShadow(const GraphicsDropShadow&, bool isStyle);
-    bool shadowColorChangesFill(const Color&) const;
-    void clearCGDropShadow();
-
-    FloatRect boundsIncludingDropShadow(const FloatRect&);
-    void paintGradientInClip(const Gradient&, const AffineTransform& gradientSpaceTransform, NOESCAPE const Invocable<FloatRect()> auto& computeContentBounds, NOESCAPE const Invocable<void(CGContextRef)> auto& clip);
-#if !HAVE(CGSTYLE_FIXES_DROP_SHADOW_BLUR)
-    void paintGradientInCGLayer(const Gradient&, const AffineTransform& gradientSpaceTransform, const FloatRect& contentBounds, NOESCAPE const Invocable<void(CGContextRef)> auto& clip);
-#endif
-
-    void applyStrokePattern();
-    void applyFillPattern();
 
     const RetainPtr<CGContextRef> m_cgContext;
-#if ASSERT_ENABLED
-    std::unique_ptr<GraphicsContextCGCapture> m_capture;
-#endif
     // The CGRendererCore (CGRenderer.swift) this context draws with, built in place. GraphicsContextCG.cpp checks the size.
+    // Where assertions are enabled the renderer also holds its GraphicsContextCGCapture's reference, 8 bytes.
+#if ASSERT_ENABLED
+    static constexpr size_t swiftRendererSize = 392 + 8;
+#else
     static constexpr size_t swiftRendererSize = 392;
+#endif
     alignas(8) mutable std::byte m_swiftRendererStorage[swiftRendererSize];
     mutable std::optional<ColorSpace> m_colorSpace;
-#if HAVE(SUPPORT_HDR_DISPLAY)
-    std::optional<float> m_maxEDRHeadroom;
-#endif
     const RenderingMode m_renderingMode : 2; // NOLINT
     const bool m_isLayerCGContext : 1;
     const bool m_allowsShadowBlur : 1;
@@ -275,6 +273,9 @@ public:
         if (m_context) {
             m_context->m_swiftRendererState = SwiftRendererState::InPlace;
             m_context->m_stateIsStale = true;
+#if ASSERT_ENABLED
+            m_context->setSwiftRendererLentForCapture(false);
+#endif
         }
     }
 
@@ -298,6 +299,9 @@ inline GraphicsContextCG::SwiftRendererLend GraphicsContextCG::lendSwiftRenderer
 {
     // Lent already means that something reached the renderer while a Swift receiver has it.
     RELEASE_ASSERT(context.m_swiftRendererState == SwiftRendererState::InPlace);
+#if ASSERT_ENABLED
+    context.setSwiftRendererLentForCapture(true);
+#endif
     context.m_swiftRendererState = SwiftRendererState::InPlaceLent;
     // Only Swift reaches the renderer through this address.
     return SwiftRendererLend { &context, reinterpret_cast<CGRendererCore*>(context.m_swiftRendererStorage) };

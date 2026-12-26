@@ -29,6 +29,7 @@
 #include <WebCore/CopyImageOptions.h>
 #include <WebCore/ImageTypes.h>
 #include <WebCore/IntRect.h>
+#include <WebCore/NativeImage.h>
 #include <WebCore/PixelFormat.h>
 #include <WebCore/PlatformImage.h>
 #include <WebCore/SharedMemory.h>
@@ -175,6 +176,9 @@ public:
     // Create a shareable bitmap from a NativeImage.
 #if USE(CG)
     WEBCORE_EXPORT static RefPtr<ShareableBitmap> createFromImagePixels(const NativeImage&);
+    // Call-only helper of createFromImagePixels (ShareableBitmapCG.swift): a bitmap of the image's geometry over a copy of
+    // the pixels, none if there is no shared memory. The constructor is private, and allocating and constructing is C++'s.
+    static RefPtr<ShareableBitmap> createFromCopiedImagePixels(const NativeImage&, CFDataRef);
 #endif
     WEBCORE_EXPORT static RefPtr<ShareableBitmap> createFromImageDraw(const NativeImage&, const ColorSpace&);
     WEBCORE_EXPORT static RefPtr<ShareableBitmap> createFromImageDraw(const NativeImage&, const ColorSpace&, const IntSize&);
@@ -202,6 +206,9 @@ public:
     size_t sizeInBytes() const { return m_configuration.sizeInBytes(); }
     const ColorSpace& colorSpace() const LIFETIME_BOUND { return m_configuration.colorSpace(); }
     PixelFormat pixelFormat() const { return m_configuration.pixelFormat(); }
+    // A copy, so that Swift reads the configuration without a reference into the bitmap.
+    ShareableBitmapConfiguration configurationValue() const { return ShareableBitmapConfiguration(m_configuration); }
+    ColorSpace colorSpaceValue() const { return m_configuration.colorSpace(); }
 
     // Create a graphics context that can be used to paint into the backing store.
     WEBCORE_EXPORT std::unique_ptr<GraphicsContext> createGraphicsContext();
@@ -212,7 +219,7 @@ public:
 
     // This creates a native image that directly references the shared bitmap data.
     // This is only safe to use when we know that the contents of the shareable bitmap won't change.
-    WEBCORE_EXPORT RefPtr<NativeImage> createNativeImage();
+    WEBCORE_EXPORT RefPtrNativeImage createNativeImage();
 
     WEBCORE_EXPORT PlatformImagePtr createBasePlatformImage(BackingStoreCopy = CopyBackingStore, ShouldInterpolate = ShouldInterpolate::No);
 
@@ -237,8 +244,10 @@ private:
     static void releaseSurfaceData(void* typelessBitmap);
 #endif
 
-    ShareableBitmapConfiguration m_configuration;
-    const Ref<SharedMemory> m_sharedMemory;
+    // Unavailable in Swift, which would write them through the file id: size(), bytesPerRow(), sizeInBytes() and the Swift
+    // state rely on the configuration fitting the memory, which only create() checks.
+    ShareableBitmapConfiguration m_configuration SWIFT_UNAVAILABLE_IN_SWIFT;
+    const Ref<SharedMemory> m_sharedMemory SWIFT_UNAVAILABLE_IN_SWIFT;
 #if USE(CG)
     friend class ImageBufferSurface;
 
@@ -251,10 +260,24 @@ private:
     SWIFT_UNSAFE static void destroySwiftState(uintptr_t);
     SWIFT_UNSAFE static CGContextRef swiftCreateCGContext(uintptr_t);
     SWIFT_UNSAFE static CGImageRef swiftCreateBasePlatformImage(uintptr_t, bool copyBackingStore, bool shouldInterpolate);
-    static void swiftPaint(CGImageRef, CGContextRef, float scaleFactor, CGPoint destination, CGRect source);
+    // Implemented in ShareableBitmapCG.swift; the paint overloads forward to it with the context's CGContext.
+    void swiftPaint(CGContextRef, float scaleFactor, IntPoint destination, IntRect source);
 
-    const uintptr_t m_swiftState;
+    // Unsafe in Swift, which reads it to borrow the core and would write it through the file id.
+    SWIFT_UNSAFE const uintptr_t m_swiftState;
 #endif
 };
+
+#if USE(CG)
+// Call-only helpers of ShareableBitmap's Swift members (ShareableBitmapCG.swift): each is C++ that the Swift members call.
+// The data of the image's data provider, which Core Graphics can raise an Objective-C exception copying (logged, then none).
+CF_RETURNS_RETAINED CFDataRef shareableBitmapCopyProviderDataCatchingException(const NativeImage&, CGDataProviderRef);
+// Log that the image and its data provider disagree about how many bytes are in the pixels buffer.
+void shareableBitmapLogImagePixelsMismatch(const NativeImage&, size_t providerByteCount);
+// The geometry of a bitmap of the image's own pixels.
+ShareableBitmapGeometry shareableBitmapImageGeometry(const NativeImage&);
+// The bitmap's image, with its gain map: PlatformImagePtr, a RetainPtr, which Swift cannot read.
+CF_RETURNS_RETAINED CGImageRef shareableBitmapCopyPlatformImage(ShareableBitmap&);
+#endif
 
 } // namespace WebCore

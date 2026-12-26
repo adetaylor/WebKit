@@ -50,6 +50,8 @@ struct RasterDrawingOptions;
 
 namespace DisplayList {
 
+FloatRect inverseMappedRect(AffineTransform, FloatRect);
+
 class Recorder : public GraphicsContext {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(Recorder, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(Recorder);
@@ -136,6 +138,8 @@ private:
 
     NODELETE const AffineTransform& ctm() const;
 
+    friend class LentRecorder;
+
     // The state the committed to the recording.
     GraphicsContextState m_committedState;
     const GraphicsContextState m_initialState;
@@ -148,6 +152,58 @@ private:
     float m_initialScale { 1 };
 #endif
 };
+
+// A Recorder lent to Swift for the duration of a call. Swift cannot import Recorder, whose base class has no copy or move
+// constructor. Only a Recorder has this type: its save and restore of the state stack are the base class's, which its own
+// updateStateFor...() functions call after recording, and no other context may call them that way.
+class LentRecorder {
+public:
+    explicit LentRecorder(Recorder& recorder LIFETIME_BOUND)
+        : m_context(recorder)
+    {
+    }
+
+    LentGraphicsContext context() const LIFETIME_BOUND { return m_context; }
+    // GraphicsContext::save() and restore(), not the Recorder's overrides, which record.
+    void saveBase(GraphicsContextState::Purpose purpose) const { (*m_context).GraphicsContext::save(purpose); }
+    bool restoreBase(GraphicsContextState::Purpose purpose) const { return (*m_context).GraphicsContext::restore(purpose); }
+    // GraphicsContext::beginTransparencyLayer() and endTransparencyLayer(), likewise.
+    void beginTransparencyLayerBase(float opacity) const { (*m_context).GraphicsContext::beginTransparencyLayer(opacity); }
+    void beginTransparencyLayerBase(CompositeOperator compositeOperator, BlendMode blendMode) const { (*m_context).GraphicsContext::beginTransparencyLayer(compositeOperator, blendMode); }
+    void endTransparencyLayerBase() const { (*m_context).GraphicsContext::endTransparencyLayer(); }
+    bool canRestore(GraphicsContextState::Purpose purpose) const { return recorder().canRestore(purpose); }
+    void appendStateChangeItemIfNecessary() const { forStateChange().appendStateChangeItemIfNecessary(); }
+    void pushStateForTransparencyLayer() const { forStateChange().pushStateForTransparencyLayer(); }
+    GraphicsContextState::ChangeFlags committedChanges() const { return recorder().m_state.committedChanges(); }
+    void clearCommittedChanges() const { forStateChange().m_state.setCommittedChanges({ }); }
+    // The committed state takes the properties that the changes name from the state, which a restore has just rolled back.
+    void takeCommittedProperties(GraphicsContextState::ChangeFlags changes) const
+    {
+        auto& recorder = forStateChange();
+        recorder.m_committedState.copyPropertiesFrom(recorder.m_state, changes);
+        ASSERT(recorder.m_state.propertiesEqualIgnoring(recorder.m_committedState, recorder.m_state.indeterminateProperties()));
+    }
+
+private:
+    Recorder& recorder() const LIFETIME_BOUND { return static_cast<Recorder&>(*m_context); }
+    Recorder& forStateChange() const LIFETIME_BOUND
+    {
+        auto& recorder = this->recorder();
+        recorder.releaseAssertNotInSwiftRendererCall();
+        return recorder;
+    }
+
+    // Built from a Recorder only, so that saveBase() and restoreBase() are the Recorder's.
+    LentGraphicsContext m_context;
+} SWIFT_NONSENDABLE;
+
+// Implemented in Swift, for the Recorder members each name says, which call LentRecorder's members.
+void updateStateForSaveOfRecorder(LentRecorder, GraphicsContextState::Purpose);
+bool updateStateForRestoreOfRecorder(LentRecorder, GraphicsContextState::Purpose);
+bool updateStateForRestoreTransformOfRecorder(LentRecorder);
+void updateStateForBeginTransparencyLayerOfRecorder(LentRecorder, float opacity);
+void updateStateForBeginCompositedTransparencyLayerOfRecorder(LentRecorder, CompositeOperator, BlendMode);
+bool updateStateForEndTransparencyLayerOfRecorder(LentRecorder);
 
 } // namespace DisplayList
 } // namespace WebCore

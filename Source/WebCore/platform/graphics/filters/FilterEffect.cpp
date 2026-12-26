@@ -65,26 +65,6 @@ FilterStyle FilterEffect::createFilterStyle(GraphicsContext& context, const Filt
     return FilterStyle { style, rects.primitiveSubregion, rects.imageRect };
 }
 
-FilterColorComponents filterColorComponents(Color color, ColorSpace colorSpace)
-{
-    auto [red, green, blue, alpha] = color.toResolvedColorComponentsInColorSpace(colorSpace);
-    return { red, green, blue, alpha };
-}
-
-FilterEffectGeometryValues filterEffectGeometryValues(std::optional<FilterEffectGeometry> geometry)
-{
-    if (!geometry)
-        return { };
-    return {
-        .boundaries = { geometry->x().value_or(0), geometry->y().value_or(0), geometry->width().value_or(0), geometry->height().value_or(0) },
-        .hasGeometry = true,
-        .hasX = !!geometry->x(),
-        .hasY = !!geometry->y(),
-        .hasWidth = !!geometry->width(),
-        .hasHeight = !!geometry->height(),
-    };
-}
-
 TextStream& FilterEffect::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
 {
     // FIXME: We should dump the subRegions of the filter primitives here later. This isn't

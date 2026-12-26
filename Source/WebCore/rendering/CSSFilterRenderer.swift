@@ -27,18 +27,111 @@
 // The safe Span overloads Swift synthesizes for FilterOutsetsList.span() and FilterImageRects.span() call Cxx's
 // Span(_unsafeCxxSpan:). Xcode builds don't find it unless this file imports Cxx.
 private import Cxx
+import WebCore_Private.Core.CSSFilterRenderer
 public import WebCore_Private.Core.CSSFilterRendererView
+import WebCore_Private.Core.FilterEffect
+import WebCore_Private.Core.FilterEffectVector
+import WebCore_Private.Core.FilterFunction
 import WebCore_Private.Core.FilterGraphicsBridge
+import WebCore_Private.Core.FilterRenderingMode
+import WebCore_Private.Core.FilterStyle
 import WebCore_Private.Core.FilterSwiftBridge
 import WebCore_Private.Core.FloatRect
+import WebCore_Private.Core.GraphicsContext
 import WebCore_Private.Core.ImageBuffer
 import WebCore_Private.Core.IntRect
+import WebCore_Private.Core.SVGFilterRenderer
 
-// Filter::supportedFilterRenderingModes() of the CSS and SVG filter renderers: the modes that all of a renderer's
-// functions or effects support. Starting from all modes, the renderer folds in the modes of each with this.
+extension WebCore.CSSFilterRenderer {
+    /// CSSFilterRenderer::supportedFilterRenderingModes(): the modes that all of the functions support, starting from
+    /// all modes.
+    @cxx
+    @implementation
+    override func supportedFilterRenderingModes(_ preferred: WebCore.FilterRenderingModes) -> WebCore.FilterRenderingModes {
+        var modes = WebCore.allFilterRenderingModes.toRaw()
+        for index in 0..<Int(functionCount()) {
+            modes &= function(index).supportedFilterRenderingModes(preferred).toRaw()
+        }
+        #if ASSERT_ENABLED
+        precondition(modes != 0)
+        #endif
+        return WebCore.FilterRenderingModes.fromRaw(modes)
+    }
+
+    /// The styles of the functions in turn, each made from the last style of the function before it.
+    ///
+    /// CSSFilterRenderer::createFilterStyles() returns empty if a function has none. The context stays in C++: Swift only
+    /// passes it on.
+    @cxx
+    @implementation
+    func createFilterStyles(_ context: WebCore.LentGraphicsContext, _ sourceStyle: WebCore.FilterStyle) -> WebCore.FilterStyleVector {
+        #if ASSERT_ENABLED
+        precondition(filterRenderingModes().toRaw() & WebCore.FilterRenderingMode.GraphicsContext.rawValue != 0)
+        #endif
+        var styles = WebCore.FilterStyleVector()
+        var lastStyle = sourceStyle
+        for index in 0..<Int(functionCount()) {
+            let filterFunction = function(index)
+            if filterFunction.filterType() == .SourceGraphic {
+                continue
+            }
+            let result = filterFunction.createFilterStyles(context, self, lastStyle)
+            let count = Int(result.size())
+            if count == 0 {
+                return WebCore.FilterStyleVector()
+            }
+            lastStyle = result[count - 1]
+            for resultIndex in 0..<count {
+                styles.append(consuming: result[resultIndex])
+            }
+        }
+        return styles
+    }
+
+    /// CSSFilterRenderer::setFilterRegion(): sets the region, then clamps it if the filter needs it.
+    @cxx
+    @implementation
+    func setFilterRegion(_ filterRegion: WebCore.FloatRect) {
+        super.setFilterRegion(filterRegion)
+        _ = clampFilterRegionIfNeeded()
+    }
+
+    /// CSSFilterRenderer::effectsOfType(): the effects of a type among the functions.
+    ///
+    /// These are the functions that are effects of the type, and the effects of that type of the SVG filters among the
+    /// functions, in the functions' order. A function of the type that is not an effect traps, as the C++
+    /// downcast<FilterEffect>() did.
+    @cxx
+    @implementation
+    override func effectsOfType(_ filterType: WebCore.FilterFunction.`Type`) -> WebCore.FilterEffectVector {
+        var effects = WebCore.FilterEffectVector()
+        for index in 0..<Int(functionCount()) {
+            let filterFunction = function(index)
+            if filterFunction.filterType() == filterType {
+                effects.append(consuming: WebCore.CSSFilterRenderer.asFilterEffect(filterFunction))
+                continue
+            }
+            if let filter = WebCore.CSSFilterRenderer.asSVGFilterRenderer(filterFunction).get() {
+                let nested = filter.effectsOfType(filterType)
+                for nestedIndex in 0..<Int(nested.size()) {
+                    effects.append(consuming: nested[nestedIndex])
+                }
+            }
+        }
+        return effects
+    }
+}
+
+// CSSFilterRendererView::functionKind(): what a function of a CSS filter is, for applying it.
 @_expose(Cxx)
-func filterRenderingModesIntersection(_ modes: UInt8, _ functionModes: UInt8) -> UInt8 {
-    modes & functionModes
+func cssFilterFunctionKind(_ function: WebCore.FilterFunction) -> WebCore.CSSFilterFunctionKind {
+    if function.isFilterEffect() {
+        return .Effect
+    }
+    if function.isSVGFilterRenderer() {
+        return .SVGFilter
+    }
+    return .Other
 }
 
 #if USE_CORE_IMAGE

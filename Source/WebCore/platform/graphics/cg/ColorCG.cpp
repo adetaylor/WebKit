@@ -28,238 +28,97 @@
 
 #if USE(CG)
 
-#include "ColorConversion.h"
+#include "CGRendererSPI.h"
+#include "CGRendererSwiftBridge.h"
 #include "ColorSpace.h"
 #include "ColorSpaceCG.h"
-#include <mutex>
+#include "WebCore-Swift.h"
 #include <pal/spi/cg/CoreGraphicsSPI.h>
 #include <wtf/Assertions.h>
-#include <wtf/Lock.h>
+#include <wtf/NeverDestroyed.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/ThreadSpecific.h>
-#include <wtf/TinyLRUCache.h>
-
-namespace WebCore {
-static RetainPtr<CGColorRef> createCGColor(const Color&);
-static RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(Color, ColorSpace);
-}
-
-namespace WTF {
-
-template<>
-RetainPtr<CGColorRef> TinyLRUCachePolicy<WebCore::Color, RetainPtr<CGColorRef>>::createValueForKey(const WebCore::Color& color)
-{
-    return WebCore::createCGColor(color);
-}
-
-template<>
-RetainPtr<CGColorRef> TinyLRUCachePolicy<std::pair<WebCore::Color, std::optional<WebCore::ColorSpace>>, RetainPtr<CGColorRef>>::createValueForKey(const std::pair<WebCore::Color, std::optional<WebCore::ColorSpace>>& colorAndColorSpace)
-{
-    return WebCore::createCGColorInDestinationStandardRange(colorAndColorSpace.first, *colorAndColorSpace.second);
-}
-
-} // namespace WTF
 
 namespace WebCore {
 
-static std::span<const CGFloat> componentsSpan(CGColorRef color)
-{
-    return unsafeMakeSpan(CGColorGetComponents(color), CGColorGetNumberOfComponents(color));
-}
-
+// The components are read and clamped in Swift (ColorCG.swift).
 std::optional<SRGBA<uint8_t>> roundAndClampToSRGBALossy(CGColorRef color)
 {
-    // FIXME: Interpreting components of a color in an arbitrary color space
-    // as sRGB could be wrong, not just lossy.
-
     if (!color)
         return std::nullopt;
 
-    auto components = componentsSpan(color);
-
-    float r = 0;
-    float g = 0;
-    float b = 0;
-    float a = 0;
-
-    switch (components.size()) {
-    case 2:
-        r = g = b = components[0];
-        a = components[1];
-        break;
-    case 4:
-        r = components[0];
-        g = components[1];
-        b = components[2];
-        a = components[3];
-        break;
-    default:
-        ASSERT_NOT_REACHED();
-    }
-
-    return convertColor<SRGBA<uint8_t>>(makeFromComponentsClamping<SRGBA<float>>(r, g, b, a ));
-}
-
-template<ColorSpaceName space>
-static CGColorTransformRef cachedCGColorTransform()
-{
-    static NeverDestroyed<RetainPtr<CGColorTransformRef>> transform = adoptCF(CGColorTransformCreate(cachedCGColorSpaceSingleton<space>(), nullptr));
-    return transform->get();
+    return asSRGBA(PackedColor::RGBA { CGRendererRoundAndClampToSRGBALossy(color) });
 }
 
 Color Color::createAndLosslesslyConvertToSupportedColorSpace(CGColorRef color, OptionSet<Flags> flags)
 {
-    // FIXME: This should probably use ExtendedSRGBA rather than XYZ_D50, as it is a more commonly used color space and just as expressive.
-    constexpr auto destinationColorSpace = HasCGColorSpaceMapping<ColorSpaceName::XYZ_D50> ? ColorSpaceName::XYZ_D50 : ColorSpaceName::SRGB;
-    ASSERT(CGColorSpaceGetNumberOfComponents(cachedCGColorSpaceSingleton<destinationColorSpace>()) == 3);
+    ASSERT(color);
 
-    RetainPtr sourceCGColorSpace = CGColorGetColorSpace(color);
-    auto sourceComponents = CGColorGetComponents(color);
-    std::array<CGFloat, 3> destinationComponents { };
-
-    auto result = CGColorTransformConvertColorComponents(cachedCGColorTransform<destinationColorSpace>(), sourceCGColorSpace.get(), kCGRenderingIntentDefault, sourceComponents, destinationComponents.data());
-    ASSERT_UNUSED(result, result);
-
-    float a = destinationComponents[0];
-    float b = destinationComponents[1];
-    float c = destinationComponents[2];
-    float alpha = CGColorGetAlpha(color);
-
-    return Color(OutOfLineComponents::create({ a, b, c, alpha }), destinationColorSpace, flags);
+    // The conversion is made in Swift (ColorCG.swift).
+    auto converted = CGRendererLosslesslyConvertedColorComponentsOf(color);
+    auto& components = converted.components;
+    return Color(OutOfLineComponents::create({ components[0], components[1], components[2], components[3] }), *converted.colorSpace, flags);
 }
 
 Color Color::createAndPreserveColorSpace(CGColorRef color, OptionSet<Flags> flags)
 {
-    if (!color)
+    // The components and color space are read in Swift (ColorCG.swift); there is no color space when there is no color.
+    auto preserved = CGRendererPreservedColorComponentsOf(color);
+    if (!preserved.colorSpace)
         return Color();
 
-    auto components = componentsSpan(color);
-    auto colorSpace = colorSpaceForCGColorSpace(RetainPtr { CGColorGetColorSpace(color) }.get());
-
-    if (components.size() != 4 || !colorSpace)
-        return createAndLosslesslyConvertToSupportedColorSpace(color, flags);
-
-    float a = components[0];
-    float b = components[1];
-    float c = components[2];
-    float alpha = components[3];
-
-    return Color(OutOfLineComponents::create({ a, b, c, alpha }), *colorSpace, flags);
-}
-
-static std::pair<RetainPtr<CGColorSpaceRef>, ColorComponents<float, 4>> convertToCGCompatibleComponents(ColorSpaceName colorSpace, ColorComponents<float, 4> components)
-{
-    // Some CG ports don't support all the color spaces required and return
-    // nullptr for unsupported color spaces. In those cases, we eagerly convert
-    // the color into either extended sRGB or normal sRGB, if extended sRGB is
-    // not supported.
-
-    using FallbackColorType = std::conditional_t<HasCGColorSpaceMapping<ColorSpaceName::ExtendedSRGB>, ExtendedSRGBA<float>, SRGBA<float>>;
-
-    if (RetainPtr cgColorSpace = cachedNullableCGColorSpaceSingleton(colorSpace))
-        return { WTF::move(cgColorSpace), components };
-
-    auto componentsConvertedToFallbackColorSpace = asColorComponents(convertColorComponents<FallbackColorType>(colorSpace, components).resolved());
-    return { cachedCGColorSpaceSingleton<ColorSpaceFor<FallbackColorType>>(), componentsConvertedToFallbackColorSpace };
-}
-
-static RetainPtr<CGColorRef> createCGColor(const Color& color)
-{
-    auto [colorSpace, components] = color.colorSpaceAndResolvedColorComponents();
-    auto [cgColorSpace, cgCompatibleComponents] = convertToCGCompatibleComponents(colorSpace, components);
-    
-    auto [c1, c2, c3, c4] = cgCompatibleComponents;
-    std::array<CGFloat, 4> cgFloatComponents { c1, c2, c3, c4 };
-
-    return adoptCF(CGColorCreate(cgColorSpace.get(), cgFloatComponents.data()));
+    auto& components = preserved.components;
+    return Color(OutOfLineComponents::create({ components[0], components[1], components[2], components[3] }), *preserved.colorSpace, flags);
 }
 
 RetainPtr<CGColorRef> cachedCGColor(Color color)
 {
-    if (auto srgb = color.tryGetAsSRGBABytes()) {
-        switch (PackedColor::RGBA { *srgb }.value) {
-        case PackedColor::RGBA { Color::transparentBlack }.value: {
-            static NeverDestroyed<RetainPtr<CGColorRef>> transparentCGColor = createCGColor(Color::transparentBlack);
-            return transparentCGColor.get();
-        }
-        case PackedColor::RGBA { Color::black }.value: {
-            static NeverDestroyed<RetainPtr<CGColorRef>> blackCGColor = createCGColor(Color::black);
-            return blackCGColor.get();
-        }
-        case PackedColor::RGBA { Color::white }.value: {
-            static NeverDestroyed<RetainPtr<CGColorRef>> whiteCGColor = createCGColor(Color::white);
-            return whiteCGColor.get();
-        }
-        }
-    }
-
-    static Lock cachedColorLock;
-    Locker locker { cachedColorLock };
-
-    static NeverDestroyed<TinyLRUCache<Color, RetainPtr<CGColorRef>, 32>> cache;
-    return cache.get().get(color);
-}
-
-RetainPtr<CGColorRef> createCGColorInDestinationStandardRange(Color color, ColorSpace colorSpace)
-{
-    auto clampingSpace = CGColorSpaceIsWideGamutRGB(protect(colorSpace.platformColorSpace()).get()) ? ColorSpaceName::DisplayP3 : ColorSpaceName::SRGB;
-    auto [r, g, b, a] = color.toResolvedColorComponentsInColorSpace(clampingSpace);
-
-    std::array<CGFloat, 4> sourceComponents { r, g, b, a };
-    return adoptCF(CGColorCreate(cachedNullableCGColorSpaceSingleton(clampingSpace), sourceComponents.data()));
+    // The cache of them is kept in Swift (ColorCG.swift).
+    return adoptCF(CGRendererCopyCachedCGColor(WTF::move(color)));
 }
 
 RetainPtr<CGColorRef> cachedCGColorInDestinationStandardRange(Color color, ColorSpace colorSpace)
 {
-    if (color.tryGetAsSRGBABytes())
-        return cachedCGColor(color);
-
-    static Lock cachedSDRColorLock;
-    Locker locker { cachedSDRColorLock };
-
-    static NeverDestroyed<TinyLRUCache<std::pair<Color, std::optional<ColorSpace>>, RetainPtr<CGColorRef>, 32>> cache;
-    return cache.get().get(std::make_pair(color, colorSpace));
+    return adoptCF(CGRendererCopyCachedCGColorInDestinationStandardRange(WTF::move(color), WTF::move(colorSpace)));
 }
 
-ColorComponents<float, 4> platformConvertColorComponents(ColorSpaceName inputColorSpace, ColorComponents<float, 4> inputColorComponents, ColorSpace outputColorSpace)
+}
+
+CGRendererTransformedColor CGRendererTransformColorToXYZD50(CGColorRef color)
 {
-    auto [cgInputColorSpace, cgCompatibleComponents] = convertToCGCompatibleComponents(inputColorSpace, inputColorComponents);
-    if (cgInputColorSpace == outputColorSpace.platformColorSpace())
-        return cgCompatibleComponents;
+    static NeverDestroyed<RetainPtr<CGColorTransformRef>> transform = adoptCF(CGColorTransformCreate(WebCore::cachedCGColorSpaceSingleton<WebCore::ColorSpaceName::XYZ_D50>(), nullptr));
 
-    // Fast path: use built-in conversion for well-known destination color spaces.
-    if (outputColorSpace == ColorSpace::SRGB())
-        return asColorComponents(convertColorComponents<SRGBA<float>>(inputColorSpace, inputColorComponents).resolved());
-    if (outputColorSpace == ColorSpace::LinearSRGB())
-        return asColorComponents(convertColorComponents<LinearSRGBA<float>>(inputColorSpace, inputColorComponents).resolved());
-#if ENABLE(DESTINATION_COLOR_SPACE_DISPLAY_P3)
-    if (outputColorSpace == ColorSpace::DisplayP3())
-        return asColorComponents(convertColorComponents<DisplayP3<float>>(inputColorSpace, inputColorComponents).resolved());
-    if (outputColorSpace == ColorSpace::LinearDisplayP3())
-        return asColorComponents(convertColorComponents<LinearDisplayP3<float>>(inputColorSpace, inputColorComponents).resolved());
-#endif
+    std::array<CGFloat, 3> destinationComponents { };
+    auto result = CGColorTransformConvertColorComponents(transform->get(), CGColorGetColorSpace(color), kCGRenderingIntentDefault, CGColorGetComponents(color), destinationComponents.data());
+    return { destinationComponents[0], destinationComponents[1], destinationComponents[2], result };
+}
 
-    // Slow path: fall back to CoreGraphics caching the transform to avoid
-    // recreating the CGColorTransform on every call.
-    auto [c1, c2, c3, c4] = cgCompatibleComponents;
+CGRendererFloatColorComponents CGRendererTransformColorComponents(CGColorSpaceRef source, CGColorSpaceRef destination, CGRendererFloatColorComponents components)
+{
+    // The transform reads and writes as many components as each color space has, and the arrays below have four. A pattern color
+    // space has the components of its base color space, if any, and a pattern, which is no color to transform.
+    auto cannotTransform = [](CGColorSpaceRef space) {
+        return CGColorSpaceGetModel(space) == kCGColorSpaceModelPattern || CGColorSpaceGetNumberOfComponents(space) > 3;
+    };
+    if (!source || cannotTransform(source) || cannotTransform(destination))
+        return components;
+
+    auto [c1, c2, c3, c4] = components;
     std::array<CGFloat, 4> sourceComponents { c1, c2, c3, c4 };
     std::array<CGFloat, 4> destinationComponents { };
 
     static NeverDestroyed<ThreadSpecific<std::pair<RetainPtr<CGColorSpaceRef>, RetainPtr<CGColorTransformRef>>>> cachedTransform;
     auto& [cachedSpace, transform] = *cachedTransform.get();
-    RetainPtr outputColorSpacePlatform = outputColorSpace.platformColorSpace();
-    if (!transform || !CGColorSpaceEqualToColorSpace(cachedSpace.get(), outputColorSpacePlatform.get())) {
-        cachedSpace = WTF::move(outputColorSpacePlatform);
+    if (!transform || !CGColorSpaceEqualToColorSpace(cachedSpace.get(), destination)) {
+        cachedSpace = destination;
         transform = adoptCF(CGColorTransformCreate(cachedSpace.get(), nullptr));
     }
 
-    auto result = CGColorTransformConvertColorComponents(transform.get(), cgInputColorSpace.get(), kCGRenderingIntentDefault, sourceComponents.data(), destinationComponents.data());
+    auto result = CGColorTransformConvertColorComponents(transform.get(), source, kCGRenderingIntentDefault, sourceComponents.data(), destinationComponents.data());
     ASSERT_UNUSED(result, result);
     // CGColorTransformConvertColorComponents doesn't copy over any alpha component.
     return { static_cast<float>(destinationComponents[0]), static_cast<float>(destinationComponents[1]), static_cast<float>(destinationComponents[2]), static_cast<float>(sourceComponents[3]) };
-}
-
 }
 
 #endif // USE(CG)

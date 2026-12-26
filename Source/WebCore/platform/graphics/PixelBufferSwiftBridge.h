@@ -31,6 +31,7 @@
 #include <WebCore/IntRect.h>
 #include <WebCore/IntSize.h>
 #include <WebCore/PixelBuffer.h>
+#include <WebCore/PixelBufferFormat.h>
 #include <WebCore/PixelFormat.h>
 #include <array>
 #include <span>
@@ -38,6 +39,7 @@
 #include <wtf/Assertions.h>
 #include <wtf/Compiler.h>
 #include <wtf/Ref.h>
+#include <wtf/StdLibExtras.h>
 #include <wtf/SwiftBridging.h>
 
 namespace WebCore {
@@ -80,6 +82,13 @@ private:
 };
 static_assert(!std::is_trivially_destructible_v<MutablePixelBytes>);
 
+// Whether two byte ranges share a byte. Swift assumes that the bytes it reads don't overlap the bytes it writes, so
+// a caller that is not sure of it copies the source first.
+inline bool pixelBytesOverlap(std::span<const uint8_t> source, std::span<const uint8_t> destination)
+{
+    return !source.empty() && !destination.empty() && spansOverlap(source, destination);
+}
+
 // The bytes of a PixelBuffer that Swift holds. The Ref keeps them alive while any span from it is in use.
 // Non-copyable and non-Sendable, with per-thread active borrow tracking so two PixelBufferAccess values
 // cannot alias a MutableSpan with any other live Span/MutableSpan on the same PixelBuffer.
@@ -118,6 +127,11 @@ public:
         acquireBorrow(BorrowKind::Mutable);
         return m_buffer->bytes();
     }
+
+    // The buffer as a source of pixels for one call, with no unsafe constructor call in Swift.
+    PixelBufferSourceView sourceView() const LIFETIME_BOUND { acquireBorrow(BorrowKind::Shared); return PixelBufferSourceView(m_buffer.get()); }
+    PixelFormat pixelFormat() const { return m_buffer->format().pixelFormat; }
+    AlphaPremultiplication alphaFormat() const { return m_buffer->format().alphaFormat; }
 
 private:
     enum class BorrowKind : uint8_t {
@@ -230,5 +244,23 @@ struct PixelTransferGeometry {
     int backendHeight;
     unsigned backendBytesPerRow;
 };
+PixelTransferGeometry pixelTransferGeometry(IntRect sourceRect, IntPoint destinationPoint, IntSize pixelBufferSize, IntSize backendSize, unsigned backendBytesPerRow);
+
+// The color space a freeform gradient is drawn in when the context's one cannot be used. It is returned by value,
+// because Swift would read a reference to the shared one through an unsafe pointer.
+inline ColorSpace freeformGradientFallbackColorSpace()
+{
+#if ENABLE(PIXEL_FORMAT_RGBA16F) && ENABLE(DESTINATION_COLOR_SPACE_EXTENDED_SRGB)
+    return ColorSpace::ExtendedSRGB();
+#else
+    return ColorSpace::SRGB();
+#endif
+}
+
+// FreeformGradientRenderer::renderedImage() draws a gradient in the color space, and renders it in the format, which
+// is the 8-bit one unless the color space has an extended range.
+ColorSpace freeformGradientImageColorSpace(ColorSpace contextColorSpace);
+PixelBufferFormat freeformGradientRenderingFormat(ColorSpace);
+PixelFormat freeformGradientImageBufferPixelFormat(ColorSpace);
 
 } // namespace WebCore

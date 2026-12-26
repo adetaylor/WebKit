@@ -33,7 +33,6 @@
 #include "ARKitBadgeSystemImage.h"
 #include "AppKitControlSystemImage.h"
 #include "ApplePayLogoSystemImage.h"
-#include "CGSubimageCacheWithTimer.h"
 #include "CGUtilities.h"
 #include "DisplayListRecorder.h"
 #include "FloatConversion.h"
@@ -41,7 +40,6 @@
 #include "FontCascade.h"
 #include "FreeformGradientRendererCPU.h"
 #include "Gradient.h"
-#include "GraphicsContextCGCapture.h"
 #include "ImageBuffer.h"
 #include "ImageOrientation.h"
 #include "Logging.h"
@@ -50,13 +48,14 @@
 #include "Path.h"
 #include "PathCG.h"
 #include "Pattern.h"
-#include "ShadowBlur.h"
 #include "Timer.h"
 #include <pal/spi/cg/CoreGraphicsSPI.h>
 #include <pal/spi/cg/ImageIOSPI.h>
 #include <wtf/MathExtras.h>
 #include <wtf/RuntimeApplicationChecks.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/Scope.h>
+#include <wtf/SetForScope.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/URL.h>
 #include <wtf/ZippedRange.h>
@@ -92,185 +91,44 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(GraphicsContextCG);
 
+// The one place that reaches the renderer, which is stored in place. Lent, it is a Swift receiver's until the lend ends
+// (SwiftRendererLend). Busy for the length of each call, so that a renderer call nested in another, whose exclusive
+// access to the renderer it would overlap, traps as one made while it is lent does.
+template<typename Function> decltype(auto) GraphicsContextCG::withSwiftRenderer(Function&& function) const
+{
+    RELEASE_ASSERT(m_swiftRendererState == SwiftRendererState::InPlace);
+    SetForScope busy { m_swiftRendererState, SwiftRendererState::InPlaceBusy, SwiftRendererState::InPlace };
+    return function(*std::launder(reinterpret_cast<CGRendererCore*>(m_swiftRendererStorage)));
+}
+
 #if ASSERT_ENABLED
+// GraphicsContextCGCapture's scope for the rest of a call it may record, nested calls included: it records only the
+// outermost. A context lent to a Swift receiver has no scope, nor has one without a capture. The first
+// statement of such a call, CAPTURE(), is given the call's own arguments, before any state update, adjustment or early
+// return. A call that reaches the renderer directly is recorded by its Swift entry.
+#define CAPTURE_SCOPE() \
+    bool captureEntered = m_swiftRendererState == SwiftRendererState::InPlace && SWIFT_RENDERER(enterCapture()); \
+    auto captureExit = makeScopeExit([&] { \
+        if (captureEntered) \
+            SWIFT_RENDERER(exitCapture()); \
+    })
 #define CAPTURE(call) \
-    GraphicsContextCGCapture::Scope captureScope(m_capture.get()); \
-    if (auto* capture = captureScope.outermost()) \
-        capture->call
+    CAPTURE_SCOPE(); \
+    if (captureEntered) \
+        SWIFT_RENDERER(call)
+
+void GraphicsContextCG::setSwiftRendererLentForCapture(bool isLent)
+{
+    SWIFT_RENDERER(setCaptureLent(isLent));
+}
 #else
 #define CAPTURE(call)
 #endif
 
-static void setCGFillColor(CGContextRef context, const Color& color, const ColorSpace& colorSpace)
-{
-    CGContextSetFillColorWithColor(context, cachedCGColorInDestinationStandardRange(color, colorSpace).get());
-}
-
-CGAffineTransform getUserToBaseCTM(CGContextRef context)
-{
-    return CGAffineTransformConcat(CGContextGetCTM(context), CGAffineTransformInvert(CGContextGetBaseCTM(context)));
-}
-
-CGFloat singularValue(CGAffineTransform userToBaseCTM, SingularValueSelection selection)
-{
-    CGFloat A = userToBaseCTM.a * userToBaseCTM.a + userToBaseCTM.b * userToBaseCTM.b;
-    CGFloat B = userToBaseCTM.a * userToBaseCTM.c + userToBaseCTM.b * userToBaseCTM.d;
-    CGFloat D = userToBaseCTM.c * userToBaseCTM.c + userToBaseCTM.d * userToBaseCTM.d;
-    CGFloat discriminant = sqrt(4 * B * B + (A - D) * (A - D));
-    if (selection == SingularValueSelection::Smallest)
-        discriminant = -discriminant;
-    return narrowPrecisionToCGFloat(sqrt(0.5 * ((A + D) + discriminant)));
-}
-
-static InterpolationQuality coreInterpolationQuality(CGContextRef context)
-{
-    switch (CGContextGetInterpolationQuality(context)) {
-    case kCGInterpolationDefault:
-        return InterpolationQuality::Default;
-    case kCGInterpolationNone:
-        return InterpolationQuality::DoNotInterpolate;
-    case kCGInterpolationLow:
-        return InterpolationQuality::Low;
-    case kCGInterpolationMedium:
-        return InterpolationQuality::Medium;
-    case kCGInterpolationHigh:
-        return InterpolationQuality::High;
-    }
-    return InterpolationQuality::Default;
-}
-
-static void setCGContextPath(CGContextRef context, const Path& path)
-{
-    CGContextBeginPath(context);
-    addToCGContextPath(context, path);
-}
-
-static FloatRect strokedPathBoundingBox(CGContextRef context, NOESCAPE const Invocable<void()> auto& addPathAndStrokeStyle)
-{
-    CGContextStateSaver stateSaver(context);
-    addPathAndStrokeStyle();
-    CGContextReplacePathWithStrokedPath(context);
-    FloatRect bounds = CGContextGetPathBoundingBox(context);
-    CGContextBeginPath(context);
-    return bounds;
-}
-
-static CGRendererGradientGeometry gradientGeometry(const Gradient& gradient)
-{
-    CGRendererGradientGeometry geometry { };
-    geometry.spreadMethod = static_cast<uint8_t>(gradient.spreadMethod());
-    WTF::switchOn(gradient.data(),
-        [&](const Gradient::LinearData& data) {
-            geometry.kind = 0;
-            geometry.x0 = data.point0.x();
-            geometry.y0 = data.point0.y();
-            geometry.x1 = data.point1.x();
-            geometry.y1 = data.point1.y();
-        },
-        [&](const Gradient::RadialData& data) {
-            geometry.kind = 1;
-            geometry.x0 = data.point0.x();
-            geometry.y0 = data.point0.y();
-            geometry.x1 = data.point1.x();
-            geometry.y1 = data.point1.y();
-            geometry.startRadius = data.startRadius;
-            geometry.endRadius = data.endRadius;
-            geometry.aspectRatio = data.aspectRatio;
-        },
-        [&](const Gradient::ConicData& data) {
-            geometry.kind = 2;
-            geometry.x0 = data.point0.x();
-            geometry.y0 = data.point0.y();
-            geometry.angleRadians = data.angleRadians;
-        });
-    return geometry;
-}
-
-#if !HAVE(CGSTYLE_FIXES_DROP_SHADOW_BLUR)
-// Older transparency layers are bounded by the clip, so content outside of it would lose its shadow.
-void GraphicsContextCG::paintGradientInCGLayer(const Gradient& gradient, const AffineTransform& gradientSpaceTransform, const FloatRect& contentBounds, NOESCAPE const Invocable<void(CGContextRef)> auto& clip)
-{
-    FloatRect layerBounds = enclosingIntRect(contentBounds);
-    if (layerBounds.isEmpty())
-        return;
-
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    FloatSize layerSize = getCTM().mapSize(layerBounds.size());
-    RetainPtr layer = adoptCF(CGLayerCreateWithContext(context.get(), layerSize, 0));
-    RetainPtr layerContext = CGLayerGetContext(layer.get());
-
-    CGContextScaleCTM(layerContext.get(), layerSize.width() / layerBounds.width(), layerSize.height() / layerBounds.height());
-    CGContextTranslateCTM(layerContext.get(), -layerBounds.x(), -layerBounds.y());
-    clip(layerContext.get());
-    CGContextConcatCTM(layerContext.get(), gradientSpaceTransform);
-    if (RetainPtr platformGradient = gradient.platformGradient())
-        CGRendererCore::paintGradient(layerContext.get(), platformGradient.get(), gradientGeometry(gradient));
-    CGContextDrawLayerInRect(context.get(), layerBounds, layer.get());
-}
-#endif
-
-void GraphicsContextCG::paintGradientInClip(const Gradient& gradient, const AffineTransform& gradientSpaceTransform, NOESCAPE const Invocable<FloatRect()> auto& computeContentBounds, NOESCAPE const Invocable<void(CGContextRef)> auto& clip)
-{
-    bool hasDropShadow = this->hasDropShadow();
-#if !HAVE(CGSTYLE_FIXES_DROP_SHADOW_BLUR)
-    if (hasDropShadow) {
-        paintGradientInCGLayer(gradient, gradientSpaceTransform, computeContentBounds(), clip);
-        return;
-    }
-#endif
-
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-
-    if (hasDropShadow)
-        CGRendererBeginGradientShadowLayer(context.get(), boundsIncludingDropShadow(computeContentBounds()));
-    {
-        CGContextStateSaver stateSaver(context.get());
-        clip(context.get());
-        CGContextConcatCTM(context.get(), gradientSpaceTransform);
-        if (RetainPtr platformGradient = gradient.platformGradient(Gradient::paintColorSpace(*this)))
-            CGRendererCore::paintGradient(context.get(), platformGradient.get(), gradientGeometry(gradient));
-    }
-    if (hasDropShadow)
-        CGRendererEndGradientShadowLayer(context.get());
-}
-
-static void drawPathWithCGContext(CGContextRef context, CGPathDrawingMode drawingMode, const Path& path)
-{
-    CGContextDrawPathDirect(context, drawingMode, protect(path.platformPath()), nullptr);
-}
-
-static RenderingMode renderingModeForCGContext(CGContextRef cgContext, GraphicsContextCG::CGContextSource source)
-{
-    if (!cgContext)
-        return RenderingMode::Unaccelerated;
-    auto type = CGContextGetType(cgContext);
-    if (type == kCGContextTypeIOSurface || (source == GraphicsContextCG::CGContextFromCALayer && type == kCGContextTypeUnknown))
-        return RenderingMode::Accelerated;
-    if (type == kCGContextTypePDF)
-        return RenderingMode::PDFDocument;
-    return RenderingMode::Unaccelerated;
-}
-
-static GraphicsContext::IsDeferred isDeferredForCGContext(CGContextRef cgContext)
-{
-    if (!cgContext || CGContextGetType(cgContext) == kCGContextTypeBitmap)
-        return GraphicsContext::IsDeferred::No;
-    // Other CGContexts are deferred (iosurface, display list) or potentially deferred.
-    return GraphicsContext::IsDeferred::Yes;
-}
-
-// The one place that reaches the renderer, which is stored in place. Lent, it is a Swift receiver's until the lend ends
-// (SwiftRendererLend).
-template<typename Function> decltype(auto) GraphicsContextCG::withSwiftRenderer(Function&& function) const
-{
-    RELEASE_ASSERT(m_swiftRendererState == SwiftRendererState::InPlace);
-    return function(*std::launder(reinterpret_cast<CGRendererCore*>(m_swiftRendererStorage)));
-}
-
 GraphicsContextCG::GraphicsContextCG(CGContextRef cgContext, CGContextSource source, std::optional<RenderingMode> knownRenderingMode, AllowsShadowBlur allowsShadowBlur)
-    : GraphicsContext(isDeferredForCGContext(cgContext), GraphicsContextState::basicChangeFlags, coreInterpolationQuality(cgContext))
+    : GraphicsContext(isDeferredForCGContext(cgContext) ? IsDeferred::Yes : IsDeferred::No, GraphicsContextState::basicChangeFlags, coreInterpolationQuality(cgContext))
     , m_cgContext(cgContext)
-    , m_renderingMode(knownRenderingMode.value_or(renderingModeForCGContext(cgContext, source)))
+    , m_renderingMode(knownRenderingMode.value_or(renderingModeForCGContext(cgContext, source == GraphicsContextCG::CGContextFromCALayer)))
     , m_isLayerCGContext(source == GraphicsContextCG::CGContextFromCALayer)
     , m_allowsShadowBlur(allowsShadowBlur == AllowsShadowBlur::Yes)
     , m_swiftRendererState(SwiftRendererState::InPlace)
@@ -293,7 +151,7 @@ GraphicsContextCG::GraphicsContextCG(CGContextRef cgContext, CGContextSource sou
     }
     makeRenderer(cgContext, m_renderingMode == RenderingMode::Unaccelerated, CGContextGetType(cgContext) == kCGContextTypePDF, CGIOSurfaceContextUsingWebKitBehavior(cgContext));
 #if ASSERT_ENABLED
-    m_capture = GraphicsContextCGCapture::createIfEnabled(cgContext, m_renderingMode, m_isLayerCGContext);
+    SWIFT_RENDERER(createCapture(m_renderingMode, m_isLayerCGContext));
 #endif
 }
 
@@ -312,15 +170,21 @@ void GraphicsContextCG::addSwiftRendererLender()
     auto* core = std::launder(reinterpret_cast<CGRendererCore*>(m_swiftRendererStorage));
     RELEASE_ASSERT(_impl::_impl_CGRendererCore::getOpaquePointer(*core) == reinterpret_cast<char*>(core));
     ++m_swiftRendererLenders;
-    SWIFT_RENDERER(setGradientColorSpace(CGRendererGradientColorSpace { Gradient::paintColorSpace(*this) }));
-    SWIFT_RENDERER(setDestinationColorSpace(CGRendererDestinationColorSpace { colorSpace() }));
+    giveSwiftRendererColorSpaces();
+}
+
+// The renderer works the color spaces out from its own context; the first call of colorSpace() marks the context drawn
+// (contextForDraw()), as the draws that ask for them always have.
+void GraphicsContextCG::giveSwiftRendererColorSpaces()
+{
+    colorSpace();
+    SWIFT_RENDERER(ensureColorSpaces());
 }
 
 bool GraphicsContextCG::applyReceiverMessageForTesting(const CGRendererReceiverTestMessage& message, const Path* path, CGImageRef image)
 {
     // What a lender's registration gives the renderer (addSwiftRendererLender()).
-    SWIFT_RENDERER(setGradientColorSpace(CGRendererGradientColorSpace { Gradient::paintColorSpace(*this) }));
-    SWIFT_RENDERER(setDestinationColorSpace(CGRendererDestinationColorSpace { colorSpace() }));
+    giveSwiftRendererColorSpaces();
     RetainPtr<CGPathRef> platformPath = path ? path->platformPath() : nullptr;
     bool handled;
     {
@@ -371,6 +235,13 @@ unsigned GraphicsContextCG::rendererSavedLevelCountForTesting() const
     return SWIFT_RENDERER(savedLevelCount());
 }
 
+void GraphicsContextCG::callInRendererCallForTesting(const Function<void()>& function) const
+{
+    withSwiftRenderer([&](auto&) {
+        function();
+    });
+}
+
 void GraphicsContextCG::removeSwiftRendererLender()
 {
     RELEASE_ASSERT(m_swiftRendererLenders);
@@ -382,6 +253,16 @@ bool GraphicsContextCG::hasPlatformContext() const
     return true;
 }
 
+bool GraphicsContextCG::canLendSwiftRenderer() const
+{
+    return true;
+}
+
+void GraphicsContextCG::releaseAssertNotInSwiftRendererCall() const
+{
+    RELEASE_ASSERT(m_swiftRendererState != SwiftRendererState::InPlaceBusy);
+}
+
 const RetainPtr<CGContextRef>& GraphicsContextCG::contextForState() const
 {
     ASSERT(m_cgContext);
@@ -390,23 +271,8 @@ const RetainPtr<CGContextRef>& GraphicsContextCG::contextForState() const
 
 const ColorSpace& GraphicsContextCG::colorSpace() const
 {
-    if (m_colorSpace)
-        return *m_colorSpace;
-
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    RetainPtr<CGColorSpaceRef> colorSpace;
-
-    // FIXME: Need to handle kCGContextTypePDF.
-    auto contextType = CGContextGetType(context);
-    if (contextType == kCGContextTypeIOSurface)
-        colorSpace = CGIOSurfaceContextGetColorSpace(context);
-    else if (contextType == kCGContextTypeBitmap)
-        colorSpace = CGBitmapContextGetColorSpace(context);
-    else
-        colorSpace = CGContextGetColorSpace(context);
-
-    // FIXME: Need to ASSERT(colorSpace). For now fall back to sRGB if colorSpace is nil.
-    m_colorSpace = colorSpace ? ColorSpace(colorSpace) : ColorSpace::SRGB();
+    if (!m_colorSpace)
+        m_colorSpace = CGRendererContextColorSpace(contextForDraw().get());
     return *m_colorSpace;
 }
 
@@ -418,21 +284,9 @@ static bool isReceiverLevel(SwiftRendererSavedLevel level)
     return level == SwiftRendererSavedLevel::ReceiverSave || level == SwiftRendererSavedLevel::ReceiverTransparencyLayer || level == SwiftRendererSavedLevel::ReceiverTransform;
 }
 
-static GraphicsContextState::Purpose purposeOfReceiverLevel(SwiftRendererSavedLevel level)
-{
-    switch (level) {
-    case SwiftRendererSavedLevel::ReceiverTransparencyLayer:
-        return GraphicsContextState::Purpose::TransparencyLayer;
-    case SwiftRendererSavedLevel::ReceiverTransform:
-        return GraphicsContextState::Purpose::Transform;
-    default:
-        return GraphicsContextState::Purpose::SaveRestore;
-    }
-}
-
 void GraphicsContextCG::save(GraphicsContextState::Purpose purpose)
 {
-    CAPTURE(save(purpose));
+    CAPTURE(captureSave(static_cast<uint8_t>(purpose)));
     // Apply the state before saving, so that the state pushed on the stack describes the gstate
     // saved below. This has to happen before GraphicsContext::save(), because
     // Purpose::TransparencyLayer resets the properties CG resets for a layer without marking them
@@ -446,12 +300,12 @@ void GraphicsContextCG::save(GraphicsContextState::Purpose purpose)
 
 bool GraphicsContextCG::restore(GraphicsContextState::Purpose purpose)
 {
-    CAPTURE(restore(purpose));
+    CAPTURE(captureRestore(static_cast<uint8_t>(purpose)));
     ensureStateIsCurrent();
     // A level that only a Swift receiver saved is the renderer's alone.
     auto level = static_cast<SwiftRendererSavedLevel>(SWIFT_RENDERER(savedLevelKind()));
     if (isReceiverLevel(level)) {
-        if (purpose != purposeOfReceiverLevel(level))
+        if (purpose != static_cast<GraphicsContextState::Purpose>(SWIFT_RENDERER(savedLevelPurpose())))
             return false;
         if (purpose == GraphicsContextState::Purpose::Transform)
             return restoreTransform();
@@ -478,7 +332,6 @@ bool GraphicsContextCG::restore(GraphicsContextState::Purpose purpose)
 
 void GraphicsContextCG::saveTransform()
 {
-    CAPTURE(unsupported("saveTransform"_s));
     ensureStateIsCurrent();
     GraphicsContext::save(GraphicsContextState::Purpose::Transform);
     SWIFT_RENDERER(saveTransform());
@@ -487,7 +340,7 @@ void GraphicsContextCG::saveTransform()
 // The renderer restores the CTM, which GraphicsContext's state doesn't hold for a platform context.
 bool GraphicsContextCG::restoreTransform()
 {
-    CAPTURE(unsupported("restoreTransform"_s));
+    CAPTURE(captureUnsupported(CGRendererCaptureUnsupported::RestoreTransform));
     ensureStateIsCurrent();
     auto level = static_cast<SwiftRendererSavedLevel>(SWIFT_RENDERER(savedLevelKind()));
     if (level == SwiftRendererSavedLevel::ReceiverTransform) {
@@ -531,23 +384,16 @@ void GraphicsContextCG::updateStaleState()
     m_stateIsStale = false;
     if (!SWIFT_RENDERER(hasStaleStateForCxx()))
         return;
-    CGRendererStateSnapshot snapshot { };
-    SWIFT_RENDERER(takeStaleStateForCxx(snapshot));
     // Levels that C++ saved and a Swift receiver has restored in the renderer.
-    for (auto restores = snapshot.pendingCxxRestores; restores && stackSize(); --restores)
+    for (auto restores = SWIFT_RENDERER(takePendingCxxRestores()); restores && stackSize(); --restores)
         GraphicsContext::restore(m_state.purpose());
-    auto properties = GraphicsContextState::ChangeFlags::fromRaw(snapshot.staleProperties);
-    if (properties)
-        updateStateFromSwiftRenderer(snapshot, properties);
+    SWIFT_RENDERER(takeStaleStateForCxx(m_state));
 }
 
 void GraphicsContextCG::drawNativeImage(const NativeImage& nativeImage, const FloatRect& destRect, const FloatRect& srcRect, RasterDrawingOptions options)
 {
-    CAPTURE(drawNativeImage(nativeImage, destRect, srcRect, options));
+    CAPTURE(captureDrawNativeImage(nativeImage.platformImage().get(), destRect, srcRect, CGRendererImageOptionsFor(options)));
     updatePlatformContextStateIfNeeded();
-    auto image = nativeImage.platformImage();
-    if (!image)
-        return;
     auto imageSize = nativeImage.size();
     CGRendererImageFacts facts { };
     facts.width = imageSize.width();
@@ -555,30 +401,25 @@ void GraphicsContextCG::drawNativeImage(const NativeImage& nativeImage, const Fl
     facts.headroom = nativeImage.headroom();
     facts.resolutionScale = 1;
     facts.found = true;
-    CGRendererSetInvertColorMatrix(nativeImage, srcRect, options, facts);
-    SWIFT_RENDERER(drawNativeImage(image.get(), facts, destRect, srcRect, CGRendererImageOptionsFor(options)));
+    facts = CGRendererInvertedImageFacts(nativeImage, srcRect, options, facts);
+    SWIFT_RENDERER(drawNativeImage(nativeImage.platformImage().get(), facts, destRect, srcRect, CGRendererImageOptionsFor(options)));
 }
-
-static CGRendererColorData colorData(const Color&);
-static Color colorFromData(const CGRendererColorData&);
-static FloatRect boundsIncludingDropShadowOf(CGContextRef, const GraphicsDropShadow&, bool shadowsIgnoreTransforms, const FloatRect&);
 
 } // namespace WebCore
 
-void CGRendererColorValueOf(const WebCore::Color& color, CGRendererColorValue& value)
+CGRendererGradientColorSpace::CGRendererGradientColorSpace(WebCore::ColorSpace contextColorSpace)
+    : m_colorSpace(WebCore::Gradient::nonLinearColorSpace(WTF::move(contextColorSpace)))
 {
-    value = { };
-    value.isVisible = color.isVisible();
-    value.data = WebCore::colorData(color);
-    if (auto packedColor = color.tryGetAsPackedInline()) {
-        value.isPacked = true;
-        value.packedColor = packedColor->value;
-    }
 }
 
 CGColorRef CGRendererCopyCGColorForData(const CGRendererColorData& data, const CGRendererDestinationColorSpace& colorSpace)
 {
     return WebCore::cachedCGColorInDestinationStandardRange(WebCore::colorFromData(data), colorSpace.colorSpace().value_or(WebCore::ColorSpace::SRGB())).leakRef();
+}
+
+CGColorRef CGRendererCopyCGColorForColor(const WebCore::Color& color, const CGRendererDestinationColorSpace& colorSpace)
+{
+    return WebCore::cachedCGColorInDestinationStandardRange(color, colorSpace.colorSpace().value_or(WebCore::ColorSpace::SRGB())).leakRef();
 }
 
 CGColorRef CGRendererCopyCachedCGColorForData(const CGRendererColorData& data)
@@ -597,37 +438,23 @@ CTFontRef CGRendererGlyphFontFactsOf(const WebCore::FontBase& font, CGRendererGl
     static const CGAffineTransform verticalTranslationMatrix = computeBaseVerticalTextMatrix(computeBaseOverallTextMatrix(std::nullopt));
     bool isVertical = platformData.orientation() == FontOrientation::Vertical;
     facts = {
-        computeTextMatrix(font), verticalTranslationMatrix, platformData.size(), font.syntheticBoldOffset(),
-        isVertical ? font.fontMetrics().ascent(FontBaseline::Ideographic) - font.fontMetrics().ascent() : 0,
-        isVertical, platformData.isColorBitmapFont(), font.allowsAntialiasing(), isInGPUProcess() && font.hasComplexColorFormatGlyphTables(),
-        platformData.size() != 0
+        .textMatrix = computeTextMatrix(font),
+        .verticalTranslationMatrix = verticalTranslationMatrix,
+        .fontSize = platformData.size(),
+        .syntheticBoldOffset = font.syntheticBoldOffset(),
+        .ascentDelta = isVertical ? font.fontMetrics().ascent(FontBaseline::Ideographic) - font.fontMetrics().ascent() : 0,
+        .isVertical = isVertical,
+        .isColorBitmapFont = platformData.isColorBitmapFont(),
+        .allowsAntialiasing = font.allowsAntialiasing(),
+        .hasComplexColorFormatTables = isInGPUProcess() && font.hasComplexColorFormatGlyphTables(),
+        .draws = platformData.size() > 0,
     };
+#if ASSERT_ENABLED
+    // Only GraphicsContextCGCapture reads these, so a Release build leaves them zero.
+    facts.platformSize = platformData.size();
+    facts.captureFlags = static_cast<uint8_t>((platformData.syntheticBold() ? 1 : 0) | (platformData.syntheticOblique() ? 2 : 0) | (isVertical ? 4 : 0) | (font.isTextOrientationFallback() ? 8 : 0));
+#endif
     return ctFont;
-}
-
-CGColorRef CGRendererCopyGlyphShadowColor(const CGRendererColorValue& shadowColor, const CGRendererColorValue& fillColor, const CGRendererDestinationColorSpace& colorSpace)
-{
-    auto color = CGRendererColorFromValue(shadowColor).colorWithAlphaMultipliedBy(CGRendererColorFromValue(fillColor).alphaAsFloat());
-    return WebCore::cachedCGColorInDestinationStandardRange(color, colorSpace.colorSpace().value_or(WebCore::ColorSpace::SRGB())).leakRef();
-}
-
-WebCore::Color CGRendererColorFromValue(const CGRendererColorValue& value)
-{
-    if (value.data.form)
-        return WebCore::colorFromData(value.data);
-    if (value.isPacked)
-        return WebCore::Color { WebCore::asSRGBA(WebCore::PackedColor::RGBA { value.packedColor }) };
-    return WebCore::colorFromData(value.data);
-}
-
-void CGRendererShadowValuesOf(const WebCore::GraphicsDropShadow& shadow, CGRendererShadowValues& values, CGRendererColorData& color)
-{
-    auto packedColor = shadow.color.tryGetAsPackedInline();
-    values = {
-        shadow.offset.width(), shadow.offset.height(), shadow.radius, shadow.opacity,
-        packedColor ? packedColor->value : 0, shadow.color.isValid(), shadow.color.isVisible(), shadow.radiusMode == WebCore::ShadowRadiusMode::Legacy
-    };
-    color = WebCore::colorData(shadow.color);
 }
 
 WebCore::GraphicsDropShadow CGRendererDropShadowFromValues(const CGRendererShadowValues& values, const CGRendererColorData& color)
@@ -635,34 +462,108 @@ WebCore::GraphicsDropShadow CGRendererDropShadowFromValues(const CGRendererShado
     return { { values.width, values.height }, values.radius, WebCore::colorFromData(color), values.legacyRadius ? WebCore::ShadowRadiusMode::Legacy : WebCore::ShadowRadiusMode::Default, values.opacity };
 }
 
-CGColorRef CGRendererCopyShadow(const WebCore::GraphicsContextCG& context, const WebCore::GraphicsDropShadow& shadow, CGRendererShadowValues& values, CGRendererColorData& color)
+void CGRendererSetStateDropShadow(WebCore::GraphicsContextState& state, bool hasDropShadow, const WebCore::GraphicsDropShadow& dropShadow)
 {
-    CGRendererShadowValuesOf(shadow, values, color);
-    if (color.form != 2) {
-        color = { };
-        return nullptr;
-    }
-    return WebCore::cachedCGColorInDestinationStandardRange(shadow.color, context.colorSpace()).leakRef();
+    state.setDropShadow(hasDropShadow ? std::optional { dropShadow } : std::nullopt);
 }
 
-CGRendererImageOptions CGRendererImageOptionsFor(WebCore::RasterDrawingOptions options)
+void CGRendererSetStateStyle(WebCore::GraphicsContextState& state, WebCore::StyleKind styleKind, const WebCore::GraphicsDropShadow& dropShadow, const WebCore::FloatSize& blurRadius)
 {
-#if HAVE(SUPPORT_HDR_DISPLAY_APIS)
-    bool limitsDynamicRange = options.dynamicRangeLimit() == WebCore::PlatformDynamicRangeLimit::standard() && options.drawsHDRContent() == WebCore::DrawsHDRContent::Yes;
-#else
-    bool limitsDynamicRange = false;
+#if !HAVE(CGSTYLE_COLORMATRIX_BLUR)
+    UNUSED_PARAM(blurRadius);
 #endif
-    return { options.compositeOperator(), options.blendMode(), options.interpolationQuality(), static_cast<uint8_t>(options.orientation().orientation()), options.headroom(), options.dynamicRangeLimit().value(), limitsDynamicRange };
+    if (styleKind == WebCore::StyleKind::DropShadow)
+        state.setStyle(WebCore::GraphicsStyle { dropShadow });
+#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
+    else if (styleKind == WebCore::StyleKind::GaussianBlur)
+        state.setStyle(WebCore::GraphicsStyle { WebCore::GraphicsGaussianBlur { blurRadius } });
+#endif
+    else
+        state.setStyle(std::nullopt);
 }
 
-void CGRendererSetInvertColorMatrix(const WebCore::NativeImage& nativeImage, const WebCore::FloatRect& sourceRect, WebCore::RasterDrawingOptions options, CGRendererImageFacts& facts)
-{
 #if HAVE(CGSTYLE_COLORMATRIX_BLUR)
-    facts.invertsContent = false;
+void CGRendererSetStateColorMatrixStyle(WebCore::GraphicsContextState& state, const CGRendererColorMatrix& matrix)
+{
+    WebCore::GraphicsColorMatrix colorMatrix;
+    for (auto [destination, source] : zippedRange(colorMatrix.values, matrix.values))
+        destination = source;
+    state.setStyle(WebCore::GraphicsStyle { colorMatrix });
+}
+#endif
+
+#if ASSERT_ENABLED
+CTFontRef CGRendererCopyGlyphRunFont(const CGRendererGlyphRun& run)
+{
+    return static_cast<CTFontRef>(CFRetain(run.font()));
+}
+
+CGRendererCapturePath::CGRendererCapturePath(const WebCore::Path& path)
+{
+    if (auto line = path.singleDataLine()) {
+        m_elements.append(CGRendererPathSegmentValues(WebCore::PathSegment { *line }));
+        return;
+    }
+    path.applyElements([&](const WebCore::PathElement& element) {
+        CGRendererPathSegment segment { };
+        unsigned points = 0;
+        switch (element.type) {
+        case WebCore::PathElement::Type::MoveToPoint:
+            segment.kind = CGRendererPathSegmentKind::MoveTo;
+            points = 1;
+            break;
+        case WebCore::PathElement::Type::AddLineToPoint:
+            segment.kind = CGRendererPathSegmentKind::LineTo;
+            points = 1;
+            break;
+        case WebCore::PathElement::Type::AddQuadCurveToPoint:
+            segment.kind = CGRendererPathSegmentKind::QuadCurveTo;
+            points = 2;
+            break;
+        case WebCore::PathElement::Type::AddCurveToPoint:
+            segment.kind = CGRendererPathSegmentKind::BezierCurveTo;
+            points = 3;
+            break;
+        case WebCore::PathElement::Type::CloseSubpath:
+            segment.kind = CGRendererPathSegmentKind::CloseSubpath;
+            break;
+        }
+        if (points > 0) {
+            segment.values[0] = element.points.at(0).x();
+            segment.values[1] = element.points.at(0).y();
+        }
+        if (points > 1) {
+            segment.values[2] = element.points.at(1).x();
+            segment.values[3] = element.points.at(1).y();
+        }
+        if (points > 2) {
+            segment.values[4] = element.points.at(2).x();
+            segment.values[5] = element.points.at(2).y();
+        }
+        m_elements.append(segment);
+    });
+}
+
+uint32_t CGRendererGradientInterpolationMethod(const WebCore::Gradient& gradient)
+{
+    auto method = gradient.colorInterpolationMethod();
+    uint8_t hue = WTF::switchOn(method.colorSpace, [](const auto& colorSpace) -> uint8_t {
+        if constexpr (requires { colorSpace.hueInterpolationMethod; })
+            return static_cast<uint8_t>(colorSpace.hueInterpolationMethod);
+        else
+            return 0;
+    });
+    return static_cast<uint32_t>(method.colorSpace.index()) | (static_cast<uint32_t>(hue) << 8) | (static_cast<uint32_t>(method.alphaPremultiplication) << 16);
+}
+#endif // ASSERT_ENABLED
+
+#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
+CGRendererOptionalColorMatrix CGRendererAXInvertColorMatrix(const WebCore::NativeImage& nativeImage, const WebCore::FloatRect& sourceRect, WebCore::RasterDrawingOptions options)
+{
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
     auto invertContent = options.invertContent();
     if (invertContent != WebCore::InvertContent::Yes && invertContent != WebCore::InvertContent::Forced)
-        return;
+        return std::nullopt;
     auto colorMatrix = [&] -> std::optional<WebCore::GraphicsColorMatrix> {
         if (invertContent == WebCore::InvertContent::Forced)
             return WebCore::AXCustomColorModeController::colorPreservingInvertMatrix();
@@ -670,22 +571,19 @@ void CGRendererSetInvertColorMatrix(const WebCore::NativeImage& nativeImage, con
         return WebCore::AXCustomColorModeController::colorMatrixForImageInversion(nativeImage.paintTimeTransformation(normalizedSourceRect));
     }();
     if (!colorMatrix)
-        return;
-    facts.invertsContent = true;
-    for (auto [destination, source] : zippedRange(facts.invertColorMatrix.values, colorMatrix->values))
+        return std::nullopt;
+    CGRendererColorMatrix matrix;
+    for (auto [destination, source] : zippedRange(matrix.values, colorMatrix->values))
         destination = source;
+    return matrix;
 #else
     UNUSED_PARAM(nativeImage);
     UNUSED_PARAM(sourceRect);
     UNUSED_PARAM(options);
-#endif
-#else
-    UNUSED_PARAM(nativeImage);
-    UNUSED_PARAM(sourceRect);
-    UNUSED_PARAM(options);
-    UNUSED_PARAM(facts);
+    return std::nullopt;
 #endif
 }
+#endif
 
 static CGImageRef copyImage(const WebCore::NativeImage& image, CGRendererImageFacts& facts)
 {
@@ -714,7 +612,7 @@ CGImageRef CGRendererCopyImageBufferImageForDrawing(WebCore::ImageBuffer* target
     RefPtr image = drawingContext(target).nativeImageForSwiftReceiver(imageBuffer);
     if (!image)
         return nullptr;
-    CGRendererSetInvertColorMatrix(*image, scaledSourceRect, options, facts);
+    facts = CGRendererInvertedImageFacts(*image, scaledSourceRect, options, facts);
     return copyImage(*image, facts);
 }
 
@@ -751,15 +649,9 @@ CGImageRef CGRendererCopyMeshGradientImage(const WebCore::MeshGradient& gradient
 }
 
 #if ENABLE(VIDEO) && USE(AVFOUNDATION)
-CGImageRef CGRendererCopyVideoFrameImage(CVPixelBufferRef pixelBuffer, const MediaTime& presentationTime, bool isMirrored, WebCore::VideoFrameRotation rotation, const WebCore::PlatformVideoColorSpace& colorSpace, bool ignoresAlpha, CGRendererImageFacts& facts, bool& hasAlpha)
+RefPtr<WebCore::NativeImage> CGRendererVideoFrameNativeImage(CVPixelBufferRef pixelBuffer, const MediaTime& presentationTime, bool isMirrored, WebCore::VideoFrameRotation rotation, const WebCore::PlatformVideoColorSpace& colorSpace, bool ignoresAlpha)
 {
-    hasAlpha = false;
-    Ref videoFrame = WebCore::VideoFrameCV::create(presentationTime, isMirrored, rotation, RetainPtr { pixelBuffer }, WebCore::PlatformVideoColorSpace { colorSpace }, ignoresAlpha ? WebCore::VideoFrameCV::ShouldIgnoreAlpha::Yes : WebCore::VideoFrameCV::ShouldIgnoreAlpha::No);
-    RefPtr image = videoFrame->copyNativeImage();
-    if (!image)
-        return nullptr;
-    hasAlpha = image->hasAlpha();
-    return copyImage(*image, facts);
+    return WebCore::VideoFrameCV::create(presentationTime, isMirrored, rotation, RetainPtr { pixelBuffer }, WebCore::PlatformVideoColorSpace { colorSpace }, ignoresAlpha ? WebCore::VideoFrameCV::ShouldIgnoreAlpha::Yes : WebCore::VideoFrameCV::ShouldIgnoreAlpha::No)->copyNativeImage();
 }
 #endif
 
@@ -788,21 +680,10 @@ CGRendererBrushSource::CGRendererBrushSource(const CGRendererBrushSource&) = def
 CGRendererBrushSource& CGRendererBrushSource::operator=(const CGRendererBrushSource&) = default;
 CGRendererBrushSource::~CGRendererBrushSource() = default;
 
-CGRendererBrushSource::CGRendererBrushSource(Ref<const WebCore::Gradient>&& gradient, const WebCore::AffineTransform& spaceTransform)
-    : m_gradient(WTF::move(gradient))
-    , m_gradientSpaceTransform(spaceTransform)
-{
-}
-
 CGRendererBrushSource::CGRendererBrushSource(Ref<const WebCore::Pattern>&& pattern)
     : m_gradientSpaceTransform(CGAffineTransformIdentity)
     , m_pattern(WTF::move(pattern))
 {
-}
-
-CGRendererBrushSource CGRendererGradientBrushSource(const WebCore::Gradient& gradient, const WebCore::AffineTransform& spaceTransform)
-{
-    return { Ref { gradient }, spaceTransform };
 }
 
 CGRendererBrushSource CGRendererNativeImagePatternBrushSource(WebCore::NativeImage& tileImage, const WebCore::PatternParameters& parameters)
@@ -815,6 +696,14 @@ CGRendererBrushSource CGRendererImageBufferPatternBrushSource(WebCore::ImageBuff
     return CGRendererBrushSource { WebCore::Pattern::create({ Ref { tileImageBuffer } }, parameters) };
 }
 
+CGImageRef CGRendererCopyPatternTileImage(const WebCore::Pattern& pattern)
+{
+    RefPtr nativeImage = pattern.tileNativeImage();
+    if (!nativeImage)
+        return nullptr;
+    return RetainPtr { nativeImage->platformImage() }.leakRef();
+}
+
 CFURLRef CGRendererCopyURL(const URL& link)
 {
     return link.createCFURL().leakRef();
@@ -825,171 +714,28 @@ WebCore::FloatRect CGRendererRectOfRoundedRect(const WebCore::FloatRoundedRect& 
     return rect.rect();
 }
 
-uint8_t CGRendererTextDrawingModeValue(WebCore::TextDrawingModeFlags mode)
+CGGradientRef CGRendererCopyBrushGradient(const CGRendererBrushSource& source, const CGRendererGradientColorSpace& colorSpace)
 {
-    return mode.toRaw();
-}
-
-CGGradientRef CGRendererCopyBrushGradient(const CGRendererBrushSource& source, const CGRendererGradientColorSpace& colorSpace, CGRendererGradientGeometry& geometry, CGAffineTransform& spaceTransform)
-{
-    RefPtr gradient = source.m_gradient;
+    RefPtr gradient = source.gradient();
     if (!gradient)
         return nullptr;
-    geometry = WebCore::gradientGeometry(*gradient);
-    spaceTransform = source.m_gradientSpaceTransform;
     return RetainPtr { gradient->platformGradient(colorSpace.m_colorSpace) }.leakRef();
 }
 
-bool CGRendererPaintsGradientShadowsInLayer()
+void CGRendererSetContextPath(CGContextRef context, const WebCore::Path& path)
 {
-#if HAVE(CGSTYLE_FIXES_DROP_SHADOW_BLUR)
-    return false;
-#else
-    return true;
-#endif
+    CGContextBeginPath(context);
+    WebCore::addToCGContextPath(context, path);
 }
 
-CGRect CGRendererBoundsIncludingDropShadow(CGContextRef context, float offsetWidth, float offsetHeight, float radius, bool shadowsIgnoreTransforms, CGRect bounds)
-{
-    return WebCore::boundsIncludingDropShadowOf(context, WebCore::GraphicsDropShadow { { offsetWidth, offsetHeight }, radius, { } }, shadowsIgnoreTransforms, bounds);
-}
-
-void CGRendererBeginGradientShadowLayer(CGContextRef context, CGRect layerBounds)
-{
-    // The clip has to be applied inside the transparency layer, otherwise it would also clip away the shadow.
-    // Passing the content bounds to CGContextBeginTransparencyLayerWithRect() would lose the shadow of content
-    // outside the clip (rdar://190563103), so bound the layer with a clip covering the content and its shadow.
-    CGContextSaveGState(context);
-    CGContextClipToRect(context, layerBounds);
-    CGContextBeginTransparencyLayer(context, nullptr);
-#if !HAVE(FIX_FOR_RADAR_190563103)
-    // FIXME: Remove this workaround once the system framework rdar://190563103 is fixed.
-    CGContextClearRect(context, layerBounds);
-#endif
-}
-
-void CGRendererEndGradientShadowLayer(CGContextRef context)
-{
-    CGContextEndTransparencyLayer(context);
-    CGContextRestoreGState(context);
-}
-
-CGRect CGRendererStrokedPathBounds(CGContextRef context, const WebCore::Path& path)
-{
-    return WebCore::strokedPathBoundingBox(context, [&] {
-        WebCore::setCGContextPath(context, path);
-    });
-}
-
-void CGRendererClipToStrokedPath(CGContextRef context, const WebCore::Path& path, float thickness)
-{
-    CGContextSetLineWidth(context, thickness);
-    WebCore::setCGContextPath(context, path);
-    CGContextReplacePathWithStrokedPath(context);
-    CGContextClip(context);
-}
-
-static WebCore::Path pathOfSegment(CGRendererPathSegment segment)
+WebCore::Path CGRendererPathOfSegment(CGRendererPathSegment segment)
 {
     return WebCore::Path { CGRendererPathSegmentFromValues(segment) };
-}
-
-CGRect CGRendererPathSegmentBounds(CGRendererPathSegment segment)
-{
-    return pathOfSegment(segment).fastBoundingRect();
-}
-
-void CGRendererClipToPathSegment(CGContextRef context, CGRendererPathSegment segment, WebCore::WindRule rule)
-{
-    CGRendererClipToPath(context, pathOfSegment(segment), rule);
-}
-
-CGRect CGRendererStrokedPathSegmentBounds(CGContextRef context, CGRendererPathSegment segment)
-{
-    return CGRendererStrokedPathBounds(context, pathOfSegment(segment));
-}
-
-void CGRendererClipToStrokedPathSegment(CGContextRef context, CGRendererPathSegment segment, float thickness)
-{
-    CGRendererClipToStrokedPath(context, pathOfSegment(segment), thickness);
-}
-
-CGRect CGRendererRoundedRectBounds(const WebCore::FloatRoundedRect& rect)
-{
-    WebCore::Path path;
-    path.addRoundedRect(rect);
-    return path.fastBoundingRect();
-}
-
-CGRect CGRendererStrokedRectBounds(CGContextRef context, CGRect rect, float lineWidth)
-{
-    return WebCore::strokedPathBoundingBox(context, [&] {
-        CGContextSetLineWidth(context, std::max(lineWidth, 0.f));
-        CGContextAddRect(context, rect);
-    });
-}
-
-void CGRendererClipToStrokedRect(CGContextRef context, CGRect rect, float lineWidth)
-{
-    CGContextSetLineWidth(context, std::max(lineWidth, 0.f));
-    CGContextAddRect(context, rect);
-    CGContextReplacePathWithStrokedPath(context);
-    CGContextClip(context);
-}
-
-void CGRendererBrushSource::applyTo(WebCore::SourceBrush& brush) const
-{
-    if (RefPtr gradient = m_gradient)
-        brush.setGradient(gradient.releaseNonNull(), WebCore::AffineTransform(m_gradientSpaceTransform));
-    else if (RefPtr pattern = m_pattern)
-        brush.setPattern(pattern.releaseNonNull());
-}
-
-CGPatternRef CGRendererCreateBrushPattern(const CGRendererBrushSource& source, CGContextRef context)
-{
-    RefPtr pattern = source.m_pattern;
-    if (!pattern)
-        return nullptr;
-    return pattern->createPlatformPattern(WebCore::AffineTransform(WebCore::getUserToBaseCTM(context))).leakRef();
 }
 
 CGColorRef CGRendererCopyCachedColor(uint32_t packedColor)
 {
     return WebCore::cachedCGColor(WebCore::Color { WebCore::asSRGBA(WebCore::PackedColor::RGBA { packedColor }) }).leakRef();
-}
-
-void CGRendererClipToPath(CGContextRef context, const WebCore::Path& path, WebCore::WindRule clipRule)
-{
-    if (path.isEmpty())
-        CGContextClipToRect(context, CGRectZero);
-    else {
-        WebCore::setCGContextPath(context, path);
-        if (clipRule == WebCore::WindRule::EvenOdd)
-            CGContextEOClip(context);
-        else
-            CGContextClip(context);
-    }
-}
-
-void CGRendererClipToPathImpl(CGContextRef context, const WebCore::PathImpl& impl, WebCore::WindRule clipRule)
-{
-    CGContextBeginPath(context);
-    WebCore::addToCGContextPath(context, impl);
-    if (clipRule == WebCore::WindRule::EvenOdd)
-        CGContextEOClip(context);
-    else
-        CGContextClip(context);
-}
-
-static WebCore::Path rectWithRoundedHolePath(const WebCore::FloatRect& rect, const WebCore::FloatRoundedRect& roundedHoleRect)
-{
-    WebCore::Path path;
-    path.addRect(rect);
-    if (!roundedHoleRect.radii().isZero())
-        path.addRoundedRect(roundedHoleRect);
-    else
-        path.addRect(roundedHoleRect.rect());
-    return path;
 }
 
 CGRendererRoundedRect CGRendererRoundedRectOf(WebCore::FloatRoundedRect roundedRect)
@@ -1005,42 +751,12 @@ CGRendererRoundedRect CGRendererRoundedRectOf(WebCore::FloatRoundedRect roundedR
     };
 }
 
-void CGRendererClipOutToPath(CGContextRef context, const WebCore::Path& path)
-{
-    CGContextBeginPath(context);
-    CGContextAddRect(context, CGContextGetClipBoundingBox(context));
-    if (!path.isEmpty())
-        WebCore::addToCGContextPath(context, path);
-    CGContextEOClip(context);
-}
-
 void CGRendererClipOutToPathImpl(CGContextRef context, const WebCore::PathImpl& impl)
 {
     CGContextBeginPath(context);
     CGContextAddRect(context, CGContextGetClipBoundingBox(context));
     WebCore::addToCGContextPath(context, impl);
     CGContextEOClip(context);
-}
-
-void CGRendererClipOutToPlatformPath(CGContextRef context, CGPathRef path)
-{
-    CGContextBeginPath(context);
-    CGContextAddRect(context, CGContextGetClipBoundingBox(context));
-    auto ctm = CGContextGetCTM(context);
-    RetainPtr transformedPath = adoptCF(CGPathCreateCopyByTransformingPath(path, &ctm));
-    CGContextSetCTM(context, CGAffineTransformIdentity);
-    CGContextAddPath(context, transformedPath.get());
-    CGContextSetCTM(context, ctm);
-    CGContextEOClip(context);
-}
-
-CGImageRef CGRendererCopySubimage(CGImageRef image, CGRect rect)
-{
-#if CACHE_SUBIMAGES
-    if (!(CGImageGetCachingFlags(image) & kCGImageCachingTransient))
-        return WebCore::CGSubimageCacheWithTimer::getSubimage(image, rect).leakRef();
-#endif
-    return CGImageCreateWithImageInRect(image, rect);
 }
 
 namespace WebCore {
@@ -1076,7 +792,7 @@ namespace WebCore {
 
 void GraphicsContextCG::drawPattern(const NativeImage& nativeImage, const FloatRect& destRect, const FloatRect& tileRect, const AffineTransform& patternTransform, const FloatPoint& phase, const FloatSize& spacing, RasterDrawingOptions options)
 {
-    CAPTURE(drawPattern(nativeImage, destRect, tileRect, patternTransform, phase, spacing, options));
+    CAPTURE(captureDrawPattern(nativeImage.platformImage().get(), destRect, tileRect, patternTransform, phase.x(), phase.y(), spacing.width(), spacing.height(), options.compositeOperator(), options.blendMode(), options.interpolationQuality()));
     updatePlatformContextStateIfNeeded();
     if (!patternTransform.isInvertible())
         return;
@@ -1095,87 +811,66 @@ void GraphicsContextCG::drawPattern(const NativeImage& nativeImage, const FloatR
     }
 #endif
 
-    auto image = nativeImage.platformImage();
-    if (!image)
-        return;
     auto imageSize = nativeImage.size();
-    SWIFT_RENDERER(drawPattern(image.get(), imageSize.width(), imageSize.height(), destRect.x(), destRect.y(), destRect.width(), destRect.height(), tileRect.x(), tileRect.y(), tileRect.width(), tileRect.height(), patternTransform.a(), patternTransform.d(), phase.x(), phase.y(), spacing.width(), spacing.height(), options.compositeOperator(), options.blendMode(), options.interpolationQuality()));
+    SWIFT_RENDERER(drawPattern(nativeImage.platformImage().get(), imageSize.width(), imageSize.height(), destRect.x(), destRect.y(), destRect.width(), destRect.height(), tileRect.x(), tileRect.y(), tileRect.width(), tileRect.height(), patternTransform.a(), patternTransform.d(), phase.x(), phase.y(), spacing.width(), spacing.height(), options.compositeOperator(), options.blendMode(), options.interpolationQuality()));
 }
 
 // Draws a filled rectangle with a stroked border.
 void GraphicsContextCG::drawRect(const FloatRect& rect, float borderThickness)
 {
-    CAPTURE(drawRect(rect, borderThickness));
+    CAPTURE(captureDrawRect(rect, borderThickness));
     updatePlatformContextStateIfNeeded();
     // FIXME: this function does not handle patterns and gradients like drawPath does, it probably should.
     ASSERT(!rect.isEmpty());
-    SWIFT_RENDERER(drawRect(rect, borderThickness, fillColor() != strokeColor()));
+    // Read before the renderer is: a read of a stale state brings it up to date from the renderer (updateStaleState()).
+    bool fillIsNotStrokeColor = fillColor() != strokeColor();
+    SWIFT_RENDERER(drawRect(rect, borderThickness, fillIsNotStrokeColor));
 }
 
 // This is only used to draw borders.
 void GraphicsContextCG::drawLine(const FloatPoint& point1, const FloatPoint& point2)
 {
-    CAPTURE(drawLine(point1, point2));
+    CAPTURE(captureDrawLine(point1.x(), point1.y(), point2.x(), point2.y()));
     updatePlatformContextStateIfNeeded();
     SWIFT_RENDERER(drawLine(point1.x(), point1.y(), point2.x(), point2.y()));
 }
 
 void GraphicsContextCG::drawGlyphsImmediate(const FontBase& font, std::span<const GlyphBufferGlyph> glyphs, std::span<const GlyphBufferAdvance> advances, const FloatPoint& point, FontSmoothingMode smoothingMode)
 {
-    CAPTURE(drawGlyphs(font, glyphs, advances, point, smoothingMode));
+#if ASSERT_ENABLED
+    CAPTURE_SCOPE();
+#endif
     updatePlatformContextStateIfNeeded();
     CGRendererGlyphFontFacts facts;
     CTFontRef ctFont = CGRendererGlyphFontFactsOf(font, facts);
+#if ASSERT_ENABLED
+    // The call's own arguments, before the early returns: a font without a CTFont ends the stream.
+    if (captureEntered) {
+        if (ctFont)
+            SWIFT_RENDERER(captureDrawGlyphs(CGRendererGlyphRun { ctFont, glyphs, advances }, facts, point.x(), point.y(), static_cast<uint8_t>(smoothingMode)));
+        else
+            SWIFT_RENDERER(captureFontUnavailable());
+    }
+#endif
     if (!ctFont || !facts.draws)
         return;
-    if (isInGPUProcess() && facts.hasComplexColorFormatTables && font.hasAnyComplexColorFormatGlyphs(glyphs)) {
-        ASSERT_NOT_REACHED();
-        return;
-    }
-    // A shadow with no blur may be drawn as glyphs in its color, whose alpha is multiplied by the fill color's.
-    RetainPtr<CGColorRef> shadowFillColor;
+    // A shadow with no blur may be drawn as glyphs in its color, which the renderer makes in the context's color space.
     if (auto shadow = dropShadow(); shadow && shadow->color.isValid() && !shadow->radius)
-        shadowFillColor = cachedCGColorInDestinationStandardRange(shadow->color.colorWithAlphaMultipliedBy(fillColor().alphaAsFloat()), colorSpace());
+        giveSwiftRendererColorSpaces();
     bool isInAnyTransparencyLayer = isInTransparencyLayer() || SWIFT_RENDERER(hasReceiverTransparencyLayer());
-    SWIFT_RENDERER(drawGlyphs(CGRendererGlyphRun { ctFont, glyphs, advances }, facts, static_cast<uint8_t>(smoothingMode), isInAnyTransparencyLayer, shadowFillColor.get(), point.x(), point.y()));
+    bool inGPUProcessComplexGlyphs = isInGPUProcess() && facts.hasComplexColorFormatTables && font.hasAnyComplexColorFormatGlyphs(glyphs);
+    SWIFT_RENDERER(drawGlyphs(CGRendererGlyphRun { ctFont, glyphs, advances }, facts, static_cast<uint8_t>(smoothingMode), inGPUProcessComplexGlyphs, isInAnyTransparencyLayer, point.x(), point.y()));
 }
 
 void GraphicsContextCG::drawEllipse(const FloatRect& rect)
 {
-    Path path;
-    path.addEllipseInRect(rect);
-    drawPath(path);
-}
-
-// Whether GraphicsContextState::setFillColor() of a shadow's color, as ShadowBlur sets it through a GraphicsContextView,
-// would change the fill and so CG's fill color.
-bool GraphicsContextCG::shadowColorChangesFill(const Color& shadowColor) const
-{
-    return !(fillBrush() == SourceBrush { shadowColor }) || m_state.indeterminateProperties().contains(GraphicsContextState::Change::FillBrush);
-}
-
-static uint8_t swiftBrushKind(const SourceBrush& brush)
-{
-    if (brush.gradient())
-        return 1;
-    return brush.pattern() ? 2 : 0;
-}
-
-void GraphicsContextCG::applyStrokePattern()
-{
-    CAPTURE(unsupported("applyStrokePattern"_s));
-    SWIFT_RENDERER(applyStrokePattern());
-}
-
-void GraphicsContextCG::applyFillPattern()
-{
-    CAPTURE(unsupported("applyFillPattern"_s));
-    SWIFT_RENDERER(applyFillPattern());
+    updatePlatformContextStateIfNeeded();
+    SWIFT_RENDERER(drawEllipse(rect));
 }
 
 void GraphicsContextCG::drawPath(const Path& path)
 {
-    CAPTURE(drawPath(path));
+    CAPTURE(captureDrawPath(CGRendererCapturePath(path)));
     updatePlatformContextStateIfNeeded();
     if (path.isEmpty())
         return;
@@ -1194,7 +889,7 @@ void GraphicsContextCG::drawPath(const Path& path)
 
 void GraphicsContextCG::fillPath(const Path& path)
 {
-    CAPTURE(fillPath(path));
+    CAPTURE(captureFillPath(CGRendererCapturePath(path)));
     updatePlatformContextStateIfNeeded();
     if (path.isEmpty())
         return;
@@ -1209,21 +904,12 @@ void GraphicsContextCG::fillPath(const Path& path)
     }
 
     // A gradient fills the clip of the path's own segments: a CGPath of it would convert the Path in place.
-    RefPtr fillGradient = this->fillGradient();
-    paintGradientInClip(*fillGradient, fillGradientSpaceTransform(), [&] {
-        return path.fastBoundingRect();
-    }, [&](CGContextRef clipContext) {
-        setCGContextPath(clipContext, path);
-        if (fillRule() == WindRule::EvenOdd)
-            CGContextEOClip(clipContext);
-        else
-            CGContextClip(clipContext);
-    });
+    SWIFT_RENDERER(fillPathWithGradient(path));
 }
 
 void GraphicsContextCG::strokePath(const Path& path)
 {
-    CAPTURE(strokePath(path));
+    CAPTURE(captureStrokePath(CGRendererCapturePath(path)));
     if (path.isEmpty())
         return;
 
@@ -1236,199 +922,124 @@ void GraphicsContextCG::strokePath(const Path& path)
         return;
     }
 
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    RefPtr strokeGradient = this->strokeGradient();
-    paintGradientInClip(*strokeGradient, strokeGradientSpaceTransform(), [&] {
-        return FloatRect { CGRendererStrokedPathBounds(context.get(), path) };
-    }, [&](CGContextRef clipContext) {
-        CGRendererClipToStrokedPath(clipContext, path, strokeThickness());
-    });
+    // A gradient strokes in the clip of the path's own stroked segments, as fillPath() fills.
+    SWIFT_RENDERER(strokePathWithGradient(path));
 }
 
 void GraphicsContextCG::fillRect(const FloatRect& rect, RequiresClipToRect requiresClipToRect)
 {
-    CAPTURE(fillRect(rect, requiresClipToRect));
+    CAPTURE(captureFillRect(rect, requiresClipToRect == RequiresClipToRect::Yes));
     updatePlatformContextStateIfNeeded();
-    if (SWIFT_RENDERER(fillRect(rect)))
-        return;
-
-    if (RefPtr fillGradient = this->fillGradient()) {
-        fillRect(rect, *fillGradient, fillGradientSpaceTransform(), requiresClipToRect);
-        return;
-    }
-
-    // The renderer declines only gradients and blurred shadows, which ShadowBlur draws through it.
-    ASSERT(canUseShadowBlur());
-    auto shadow = dropShadow();
-    SWIFT_RENDERER(fillRectWithShadowBlur(rect, shadow->color, shadowColorChangesFill(shadow->color)));
+    SWIFT_RENDERER(fillRect(rect, requiresClipToRect == RequiresClipToRect::Yes));
 }
 
 void GraphicsContextCG::fillRect(const FloatRect& rect, const Gradient& gradient, const AffineTransform& gradientSpaceTransform, RequiresClipToRect requiresClipToRect)
 {
-    CAPTURE(fillRect(rect, gradient, gradientSpaceTransform, requiresClipToRect));
-    paintGradientInClip(gradient, gradientSpaceTransform, [&] {
-        return rect;
-    }, [&](CGContextRef clipContext) {
-        if (requiresClipToRect == RequiresClipToRect::Yes || hasDropShadow())
-            CGContextClipToRect(clipContext, rect);
-    });
+    CAPTURE(captureFillRectWithGradient(rect, CGRendererGradientBrushSource(gradient, gradientSpaceTransform), requiresClipToRect == RequiresClipToRect::Yes));
+    // The draw observes the current state, as paintGradientInClip()'s contextForDraw() applied it.
+    updatePlatformContextStateIfNeeded();
+    // The gradient is the fill brush's or one of its own, so the brush's gradient colors don't cover it.
+    giveSwiftRendererColorSpaces();
+    SWIFT_RENDERER(fillRect(rect, CGRendererGradientBrushSource(gradient, gradientSpaceTransform), requiresClipToRect == RequiresClipToRect::Yes));
 }
 
 void GraphicsContextCG::fillRect(const FloatRect& rect, const Color& color)
 {
-    CAPTURE(fillRect(rect, color));
+    CAPTURE(captureFillRectWithColor(rect, colorData(color)));
     updatePlatformContextStateIfNeeded();
+    // A color that isn't sRGBA8 inline is converted in the context's color space, which the renderer is given once. A
+    // packed color doesn't ask for it, as colorSpace() needs the context and marks it drawn (contextForDraw()).
+    if (!color.tryGetAsPackedInline())
+        giveSwiftRendererColorSpaces();
+    // Read before the renderer is, as drawRect()'s.
     bool changesFillColor = fillColor() != color;
-    auto packedColor = color.tryGetAsPackedInline();
-    RetainPtr<CGColorRef> platformColor;
-    if (packedColor) {
-        if (SWIFT_RENDERER(fillRect(rect, packedColor->value, changesFillColor)))
-            return;
-    } else {
-        platformColor = cachedCGColorInDestinationStandardRange(color, colorSpace());
-        if (SWIFT_RENDERER(fillRect(rect, platformColor.get(), changesFillColor)))
-            return;
-    }
-
-    // The renderer declines only blurred shadows, which ShadowBlur draws through it.
-    ASSERT(canUseShadowBlur());
-    auto shadow = dropShadow();
-    if (packedColor)
-        SWIFT_RENDERER(fillRectWithShadowBlur(rect, packedColor->value, changesFillColor, shadow->color, shadowColorChangesFill(shadow->color)));
-    else
-        SWIFT_RENDERER(fillRectWithShadowBlur(rect, platformColor.get(), changesFillColor, shadow->color, shadowColorChangesFill(shadow->color)));
+    SWIFT_RENDERER(fillRect(rect, color, changesFillColor));
 }
 
 void GraphicsContextCG::fillRoundedRectImpl(const FloatRoundedRect& rect, const Color& color)
 {
-    CAPTURE(fillRoundedRect(rect, color));
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    Color oldFillColor = fillColor();
-
-    if (oldFillColor != color)
-        setCGFillColor(context, color, colorSpace());
-
-    bool drawOwnShadow = canUseShadowBlur();
-    CGContextStateSaver stateSaver(context, drawOwnShadow);
-    if (drawOwnShadow) {
-        clearCGDropShadow();
-
-        const auto shadow = dropShadow();
-        ASSERT(shadow);
-
-        ShadowBlur contextShadow(*shadow, shadowsIgnoreTransforms());
-        contextShadow.drawRectShadow(*this, rect);
-    }
-
-    bool hasCustomFill = fillGradient() || fillPattern();
-    if (!hasCustomFill && CGRendererCore::roundedRectIsEllipse(rect))
-        CGContextFillEllipseInRect(context, rect.rect());
-    else {
-        Path path;
-        path.addRoundedRect(rect);
-        fillPath(path);
-    }
-
-    if (drawOwnShadow)
-        stateSaver.restore();
-
-    if (oldFillColor != color)
-        setCGFillColor(context, oldFillColor, colorSpace());
+    CAPTURE(captureFillRoundedRect(CGRendererRoundedRectOf(rect), colorData(color)));
+    updatePlatformContextStateIfNeeded();
+    if (!color.tryGetAsPackedInline())
+        giveSwiftRendererColorSpaces();
+    bool changesFillColor = fillColor() != color;
+    SWIFT_RENDERER(fillRoundedRect(rect, color, changesFillColor));
 }
 
 void GraphicsContextCG::fillRectWithRoundedHole(const FloatRect& rect, const FloatRoundedRect& roundedHoleRect, const Color& color)
 {
-    CAPTURE(fillRectWithRoundedHole(rect, roundedHoleRect, color));
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-
-    auto path = rectWithRoundedHolePath(rect, roundedHoleRect);
-
-    Color oldFillColor = fillColor();
-
-    if (oldFillColor != color)
-        setCGFillColor(context, color, colorSpace());
-
-    // fillRectWithRoundedHole() assumes that the edges of rect are clipped out, so we only care about shadows cast around inside the hole.
-    bool drawOwnShadow = canUseShadowBlur();
-    CGContextStateSaver stateSaver(context, drawOwnShadow);
-    if (drawOwnShadow) {
-        clearCGDropShadow();
-
-        const auto shadow = dropShadow();
-        ASSERT(shadow);
-
-        ShadowBlur contextShadow(*shadow, shadowsIgnoreTransforms());
-        contextShadow.drawInsetShadow(*this, rect, roundedHoleRect);
-    }
-
-    drawPathWithCGContext(context, kCGPathEOFill, path);
-
-    if (drawOwnShadow)
-        stateSaver.restore();
-
-    if (oldFillColor != color)
-        setCGFillColor(context, oldFillColor, colorSpace());
+    CAPTURE(captureFillRectWithRoundedHole(rect, CGRendererRoundedRectOf(roundedHoleRect), colorData(color)));
+    // The edges of the rect are assumed to be clipped out, so only the shadow cast inside the hole is drawn.
+    updatePlatformContextStateIfNeeded();
+    if (!color.tryGetAsPackedInline())
+        giveSwiftRendererColorSpaces();
+    bool changesFillColor = fillColor() != color;
+    SWIFT_RENDERER(fillRectWithRoundedHole(rect, roundedHoleRect, color, changesFillColor));
 }
 
 void GraphicsContextCG::resetClip()
 {
-    CAPTURE(resetClip());
     SWIFT_RENDERER(resetClip());
 }
 
 void GraphicsContextCG::clip(const FloatRect& rect)
 {
-    CAPTURE(clip(rect));
     SWIFT_RENDERER(clip(rect));
 }
 
 void GraphicsContextCG::clipOut(const FloatRect& rect)
 {
-    CAPTURE(clipOut(rect));
     SWIFT_RENDERER(clipOut(rect));
+}
+
+// The CGPath a clip adds of a Path, made without giving the caller's Path one (Path::platformPath() would): none for a Path
+// without segments, a CGPath of the single segment, or the CGPath of its PathStream's segments or its PathCG.
+static RetainPtr<CGPathRef> platformPathForClip(const Path& path)
+{
+    if (path.isEmpty())
+        return nullptr;
+    if (auto* segment = path.singleSegmentIfExists())
+        return RetainPtr<CGPathRef> { Path { PathSegment { *segment } }.platformPath() };
+    return adoptCF(CGRendererCopyPlatformPath(*path.asImpl()));
 }
 
 void GraphicsContextCG::clipOut(const Path& path)
 {
-    CAPTURE(clipOut(path));
-    CGRendererClipOutToPath(contextForDraw().get(), path);
+    CAPTURE(captureClipOutPath(CGRendererCapturePath(path)));
+    // The clip's bounds, even-odd with the Path's own segments, which PathCG adds to the context's path one by one under the
+    // context's transform: a CGPath of them placed by the transform differs for a non-finite rect. The pending state is
+    // applied first, and the context is marked drawn, by contextForDraw().
+    CGContextRef context = contextForDraw().get();
+    CGContextBeginPath(context);
+    CGContextAddRect(context, CGContextGetClipBoundingBox(context));
+    if (!path.isEmpty())
+        addToCGContextPath(context, path);
+    CGContextEOClip(context);
 }
 
 void GraphicsContextCG::clipPath(const Path& path, WindRule clipRule)
 {
-    CAPTURE(clipPath(path, clipRule));
-    CGRendererClipToPath(contextForDraw().get(), path, clipRule);
+    CAPTURE(captureClipPath(CGRendererCapturePath(path), clipRule == WindRule::EvenOdd));
+    updatePlatformContextStateIfNeeded();
+    SWIFT_RENDERER(clipToPath(platformPathForClip(path).get(), clipRule == WindRule::EvenOdd));
 }
 
 void GraphicsContextCG::clipTransformedPath(const AffineTransform& pathTransform, const Path& path, WindRule clipRule)
 {
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    if (path.isEmpty()) {
-        CGContextClipToRect(context, CGRectZero);
+    updatePlatformContextStateIfNeeded();
+    RetainPtr platformPath = platformPathForClip(path);
+    if (!platformPath) {
+        SWIFT_RENDERER(clipToPath(nullptr, false));
         return;
     }
-    // The clip is stored in device space, so the CTM can be restored afterwards without affecting it.
-    auto ctm = CGContextGetCTM(context);
-    CGContextConcatCTM(context, pathTransform);
-    setCGContextPath(context, path);
-    if (clipRule == WindRule::EvenOdd)
-        CGContextEOClip(context);
-    else
-        CGContextClip(context);
-    CGContextSetCTM(context, ctm);
+    SWIFT_RENDERER(clipTransformedPath(pathTransform, platformPath.get(), clipRule == WindRule::EvenOdd));
 }
 
 void GraphicsContextCG::clipToNativeImage(const NativeImage& nativeImage, const FloatRect& destRect)
 {
-    CAPTURE(unsupported("clipToImageBuffer"_s));
-    // FIXME: This image needs to be grayscale to be used as an alpha mask here.
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    CGContextTranslateCTM(context, destRect.x(), destRect.maxY());
-    CGContextScaleCTM(context, 1, -1);
-    CGContextClipToRect(context, { { }, destRect.size() });
-    CGContextClipToMask(context, { { }, destRect.size() }, nativeImage.platformImage().get());
-    CGContextScaleCTM(context, 1, -1);
-    CGContextTranslateCTM(context, -destRect.x(), -destRect.maxY());
+    CAPTURE(captureUnsupported(CGRendererCaptureUnsupported::ClipToImageBuffer));
+    updatePlatformContextStateIfNeeded();
+    SWIFT_RENDERER(clipToMask(nativeImage.platformImage().get(), destRect));
 }
 
 IntRect GraphicsContextCG::clipBounds() const
@@ -1439,7 +1050,7 @@ IntRect GraphicsContextCG::clipBounds() const
 
 void GraphicsContextCG::beginTransparencyLayer(float opacity)
 {
-    CAPTURE(beginTransparencyLayer(opacity));
+    CAPTURE(captureBeginTransparencyLayer(opacity));
     ensureStateIsCurrent();
     GraphicsContext::beginTransparencyLayer(opacity);
     // CG composites the layer using the alpha, style and blend mode that are in effect when the
@@ -1453,7 +1064,7 @@ void GraphicsContextCG::beginTransparencyLayer(float opacity)
 
 void GraphicsContextCG::beginTransparencyLayer(CompositeOperator compositeOperator, BlendMode blendMode)
 {
-    CAPTURE(beginTransparencyLayer(compositeOperator, blendMode));
+    CAPTURE(captureBeginTransparencyLayerWithCompositeMode(compositeOperator, blendMode));
     UNUSED_PARAM(compositeOperator);
     UNUSED_PARAM(blendMode);
     ensureStateIsCurrent();
@@ -1466,7 +1077,7 @@ void GraphicsContextCG::beginTransparencyLayer(CompositeOperator compositeOperat
 
 void GraphicsContextCG::endTransparencyLayer()
 {
-    CAPTURE(endTransparencyLayer());
+    CAPTURE(captureEndTransparencyLayer());
     ensureStateIsCurrent();
     auto level = static_cast<SwiftRendererSavedLevel>(SWIFT_RENDERER(savedLevelKind()));
     if (level == SwiftRendererSavedLevel::ReceiverTransparencyLayer) {
@@ -1481,56 +1092,7 @@ void GraphicsContextCG::endTransparencyLayer()
     GraphicsContext::restore(GraphicsContextState::Purpose::TransparencyLayer);
 }
 
-static CGFloat scaledBlurRadius(CGFloat blurRadius, const CGAffineTransform& userToBaseCTM, bool shadowsIgnoreTransforms)
-{
-    if (!shadowsIgnoreTransforms)
-        blurRadius *= singularValue(userToBaseCTM, SingularValueSelection::Smallest);
-
-    // Extreme "blur" values can make text drawing crash or take crazy long times, so clamp
-    return std::min(blurRadius, narrowPrecisionToCGFloat(1000.0));
-}
-
-struct BaseSpaceDropShadow {
-    CGSize offset;
-    CGFloat blurRadius;
-};
-
-static BaseSpaceDropShadow baseSpaceDropShadow(const GraphicsDropShadow& shadow, const CGAffineTransform& userToBaseCTM, bool shadowsIgnoreTransforms)
-{
-    CGSize offset = shadow.offset;
-    if (!shadowsIgnoreTransforms)
-        offset = CGSizeApplyAffineTransform(offset, userToBaseCTM);
-    return { offset, scaledBlurRadius(shadow.radius, userToBaseCTM, shadowsIgnoreTransforms) };
-}
-
-
-
-FloatRect GraphicsContextCG::boundsIncludingDropShadow(const FloatRect& bounds)
-{
-    auto shadow = dropShadow();
-    ASSERT(shadow);
-    return boundsIncludingDropShadowOf(contextForDraw().get(), *shadow, shadowsIgnoreTransforms(), bounds);
-}
-
-static FloatRect boundsIncludingDropShadowOf(CGContextRef context, const GraphicsDropShadow& shadow, bool shadowsIgnoreTransforms, const FloatRect& bounds)
-{
-    AffineTransform userToBaseCTM = getUserToBaseCTM(context);
-    auto baseToUserCTM = userToBaseCTM.inverse();
-    if (!baseToUserCTM)
-        return bounds;
-
-    auto [offset, blurRadius] = baseSpaceDropShadow(shadow, userToBaseCTM, shadowsIgnoreTransforms);
-
-    // CG blurs shadows with a standard deviation of half the blur radius, and bounds the
-    // result at 2.8 standard deviations plus a pixel.
-    FloatRect baseSpaceBounds = userToBaseCTM.mapRect(bounds);
-    FloatRect shadowBounds = baseSpaceBounds;
-    shadowBounds.move(FloatSize(offset));
-    shadowBounds.inflate(1.4 * blurRadius + 1);
-    return baseToUserCTM->mapRect(unionRect(baseSpaceBounds, shadowBounds));
-}
-
-static CGRendererColorData colorData(const Color& color)
+CGRendererColorData colorData(const Color& color)
 {
     CGRendererColorData values { };
     auto data = color.data();
@@ -1554,7 +1116,7 @@ static CGRendererColorData colorData(const Color& color)
     return values;
 }
 
-static Color colorFromData(const CGRendererColorData& values)
+Color colorFromData(const CGRendererColorData& values)
 {
     if (!values.form || values.form > 2 || values.colorSpace > static_cast<uint8_t>(ColorSpaceName::XYZ_D65))
         return { };
@@ -1562,29 +1124,6 @@ static Color colorFromData(const CGRendererColorData& values)
     if (values.form == 2)
         data = OutOfLineColorDataForIPC { static_cast<ColorSpaceName>(values.colorSpace), values.c1, values.c2, values.c3, values.alpha };
     return Color { std::optional { ColorDataForIPC { values.isSemantic, values.usesFunctionSerialization, WTF::move(data) } } };
-}
-
-void GraphicsContextCG::clearCGDropShadow()
-{
-    CGContextSetStyle(contextForDraw(), nullptr);
-}
-
-void GraphicsContextCG::setSwiftRendererShadow(const GraphicsDropShadow& shadow, bool isStyle)
-{
-    CGRendererShadowValues values;
-    CGRendererColorData data;
-    RetainPtr color = adoptCF(CGRendererCopyShadow(*this, shadow, values, data));
-    if (!color) {
-        if (isStyle)
-            SWIFT_RENDERER(setDropShadowStyle(values));
-        else
-            SWIFT_RENDERER(setDropShadow(values));
-        return;
-    }
-    if (isStyle)
-        SWIFT_RENDERER(setDropShadowStyle(values, color.get(), data));
-    else
-        SWIFT_RENDERER(setDropShadow(values, color.get(), data));
 }
 
 void GraphicsContextCG::didUpdateStateForSwiftRenderer()
@@ -1604,207 +1143,17 @@ void GraphicsContextCG::didUpdateStateForSwiftRenderer()
             changes.add(GraphicsContextState::Change::Style);
     }
 
+    // A fill or stroke brush's color that isn't sRGBA8 inline is converted in the context's color space, whose first call
+    // (colorSpace()) marks the context drawn. The renderer works the spaces out from its own context when a change asks.
+    if ((changes.contains(GraphicsContextState::Change::FillBrush) && !m_state.fillBrush().color().tryGetAsPackedInline())
+        || (changes.contains(GraphicsContextState::Change::StrokeBrush) && !m_state.strokeBrush().color().tryGetAsPackedInline()))
+        colorSpace();
 
-    // The shadow and style below are converted with the new value, as C++'s state already has it.
-    if (changes.contains(GraphicsContextState::Change::ShadowsIgnoreTransforms))
-        SWIFT_RENDERER(setShadowsIgnoreTransforms(m_state.shadowsIgnoreTransforms()));
-
-    for (auto change : changes) {
-        switch (change) {
-        case GraphicsContextState::Change::FillBrush: {
-            auto& brush = m_state.fillBrush();
-            if (auto packedColor = brush.color().tryGetAsPackedInline())
-                SWIFT_RENDERER(setFillPackedColor(packedColor->value, swiftBrushKind(brush)));
-            else
-                SWIFT_RENDERER(setFillPlatformColor(cachedCGColorInDestinationStandardRange(brush.color(), colorSpace()).get(), colorData(brush.color()), swiftBrushKind(brush), brush.color().isVisible()));
-            if (brush.hasPatternOrGradient())
-                SWIFT_RENDERER(setFillSource(CGRendererBrushSource { brush }, swiftBrushKind(brush)));
-            break;
-        }
-
-        case GraphicsContextState::Change::FillRule:
-            SWIFT_RENDERER(setFillRule(static_cast<uint8_t>(m_state.fillRule())));
-            break;
-
-        case GraphicsContextState::Change::StrokeBrush: {
-            auto& brush = m_state.strokeBrush();
-            if (auto packedColor = brush.color().tryGetAsPackedInline())
-                SWIFT_RENDERER(setStrokePackedColor(packedColor->value, swiftBrushKind(brush)));
-            else
-                SWIFT_RENDERER(setStrokePlatformColor(cachedCGColorInDestinationStandardRange(brush.color(), colorSpace()).get(), colorData(brush.color()), swiftBrushKind(brush), brush.color().isVisible()));
-            if (brush.hasPatternOrGradient())
-                SWIFT_RENDERER(setStrokeSource(CGRendererBrushSource { brush }, swiftBrushKind(brush)));
-            break;
-        }
-
-        case GraphicsContextState::Change::StrokeThickness:
-            SWIFT_RENDERER(setStrokeThickness(m_state.strokeThickness()));
-            break;
-
-        case GraphicsContextState::Change::StrokeStyle:
-            SWIFT_RENDERER(setStrokeStyle(static_cast<uint8_t>(m_state.strokeStyle())));
-            break;
-
-        case GraphicsContextState::Change::CompositeMode:
-            SWIFT_RENDERER(setCompositeMode(m_state.compositeMode().operation, m_state.compositeMode().blendMode));
-            break;
-
-        case GraphicsContextState::Change::DropShadow:
-            if (auto& shadow = m_state.dropShadow())
-                setSwiftRendererShadow(*shadow, false);
-            else
-                SWIFT_RENDERER(clearDropShadow());
-            break;
-
-        case GraphicsContextState::Change::Style:
-            if (auto& style = m_state.style()) {
-                WTF::switchOn(*style,
-                    [&](const GraphicsDropShadow& shadow) {
-                        setSwiftRendererShadow(shadow, true);
-                    },
-                    [&](const GraphicsGaussianBlur& gaussianBlur) {
-#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
-                        ASSERT(gaussianBlur.radius.width() == gaussianBlur.radius.height());
-                        SWIFT_RENDERER(setGaussianBlurStyle(gaussianBlur.radius.width(), gaussianBlur.radius.height()));
-#else
-                        UNUSED_PARAM(gaussianBlur);
-#endif
-                    },
-                    [&](const GraphicsColorMatrix& colorMatrix) {
-#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
-                        CGRendererColorMatrix values;
-                        for (auto [destination, source] : zippedRange(values.values, colorMatrix.values))
-                            destination = source;
-                        SWIFT_RENDERER(setColorMatrixStyle(values));
-#else
-                        UNUSED_PARAM(colorMatrix);
-#endif
-                    });
-            } else
-                SWIFT_RENDERER(setNoStyle());
-            break;
-
-        case GraphicsContextState::Change::Alpha:
-            SWIFT_RENDERER(setAlpha(m_state.alpha()));
-            break;
-
-        case GraphicsContextState::Change::ImageInterpolationQuality:
-            SWIFT_RENDERER(setImageInterpolationQuality(m_state.imageInterpolationQuality()));
-            break;
-
-        case GraphicsContextState::Change::TextDrawingMode:
-            SWIFT_RENDERER(setTextDrawingMode(m_state.textDrawingMode().toRaw()));
-            break;
-
-        case GraphicsContextState::Change::ShouldAntialias:
-            SWIFT_RENDERER(setShouldAntialias(m_state.shouldAntialias()));
-            break;
-
-        case GraphicsContextState::Change::ShouldSmoothFonts:
-            SWIFT_RENDERER(setShouldSmoothFonts(m_state.shouldSmoothFonts()));
-            break;
-
-        case GraphicsContextState::Change::ShouldSubpixelQuantizeFonts:
-            SWIFT_RENDERER(setShouldSubpixelQuantizeFonts(m_state.shouldSubpixelQuantizeFonts()));
-            break;
-
-        case GraphicsContextState::Change::ShadowsIgnoreTransforms:
-            break;
-        }
-    }
-}
-
-void GraphicsContextCG::updateStateFromSwiftRenderer()
-{
-    CGRendererStateSnapshot snapshot { };
-    SWIFT_RENDERER(snapshotState(snapshot));
-    updateStateFromSwiftRenderer(snapshot, GraphicsContextState::ChangeFlags::all());
-}
-
-void GraphicsContextCG::updateStateFromSwiftRenderer(const CGRendererStateSnapshot& snapshot, GraphicsContextState::ChangeFlags properties)
-{
-    using Change = GraphicsContextState::Change;
-
-    auto color = [&](uint32_t packedColor, uint32_t platformColorSlot) {
-        if (!platformColorSlot)
-            return Color { asSRGBA(PackedColor::RGBA { packedColor }) };
-        CGRendererColorData platformColor { };
-        SWIFT_RENDERER(copyPlatformColor(platformColorSlot, platformColor));
-        return colorFromData(platformColor);
-    };
-    auto brush = [&](const CGRendererBrushSnapshot& values) {
-        SourceBrush sourceBrush { color(values.packedColor, values.platformColorSlot) };
-        if (values.sourceSlot) {
-            CGRendererBrushSource source;
-            SWIFT_RENDERER(copyBrushSource(values.sourceSlot, source));
-            source.applyTo(sourceBrush);
-        }
-        return sourceBrush;
-    };
-    auto dropShadow = [&](const CGRendererShadowSnapshot& shadow) {
-        auto& values = shadow.values;
-        return GraphicsDropShadow {
-            { values.width, values.height }, values.radius, values.isValid ? color(values.packedColor, shadow.platformColorSlot) : Color { },
-            values.legacyRadius ? ShadowRadiusMode::Legacy : ShadowRadiusMode::Default, values.opacity
-        };
-    };
-
-    auto style = [&]() -> std::optional<GraphicsStyle> {
-        switch (snapshot.style) {
-        case 1:
-            return dropShadow(snapshot.styleDropShadow);
-#if HAVE(CGSTYLE_COLORMATRIX_BLUR)
-        case 2:
-            return GraphicsGaussianBlur { { snapshot.gaussianBlurWidth, snapshot.gaussianBlurHeight } };
-        case 3: {
-            CGRendererColorMatrix matrix { };
-            SWIFT_RENDERER(copyColorMatrix(snapshot.colorMatrixSlot, matrix));
-            GraphicsColorMatrix colorMatrix;
-            for (auto [destination, source] : zippedRange(colorMatrix.values, matrix.values))
-                destination = source;
-            return colorMatrix;
-        }
-#endif
-        default:
-            return std::nullopt;
-        }
-    };
-
-    if (properties.contains(Change::FillBrush))
-        m_state.setFillBrush(brush(snapshot.fill));
-    if (properties.contains(Change::FillRule))
-        m_state.setFillRule(snapshot.fillRule ? WindRule::EvenOdd : WindRule::NonZero);
-    if (properties.contains(Change::StrokeBrush))
-        m_state.setStrokeBrush(brush(snapshot.stroke));
-    if (properties.contains(Change::StrokeThickness))
-        m_state.setStrokeThickness(snapshot.strokeThickness);
-    if (properties.contains(Change::StrokeStyle))
-        m_state.setStrokeStyle(static_cast<StrokeStyle>(snapshot.strokeStyle));
-    if (properties.contains(Change::CompositeMode))
-        m_state.setCompositeMode({ static_cast<CompositeOperator>(snapshot.compositeOperator), static_cast<BlendMode>(snapshot.blendMode) });
-    if (properties.contains(Change::DropShadow))
-        m_state.setDropShadow(snapshot.hasDropShadow ? std::optional { dropShadow(snapshot.dropShadow) } : std::nullopt);
-    if (properties.contains(Change::Style))
-        m_state.setStyle(style());
-    if (properties.contains(Change::Alpha))
-        m_state.setAlpha(snapshot.alpha);
-    if (properties.contains(Change::TextDrawingMode))
-        m_state.setTextDrawingMode(TextDrawingModeFlags::fromRaw(snapshot.textDrawingMode));
-    if (properties.contains(Change::ImageInterpolationQuality))
-        m_state.setImageInterpolationQuality(static_cast<InterpolationQuality>(snapshot.imageInterpolationQuality));
-    if (properties.contains(Change::ShouldAntialias))
-        m_state.setShouldAntialias(snapshot.shouldAntialias);
-    if (properties.contains(Change::ShouldSmoothFonts))
-        m_state.setShouldSmoothFonts(snapshot.shouldSmoothFonts);
-    if (properties.contains(Change::ShouldSubpixelQuantizeFonts))
-        m_state.setShouldSubpixelQuantizeFonts(snapshot.shouldSubpixelQuantizeFonts);
-    if (properties.contains(Change::ShadowsIgnoreTransforms))
-        m_state.setShadowsIgnoreTransforms(snapshot.shadowsIgnoreTransforms);
-    // The renderer and the CGContext have these already.
-    m_state.didApplyChanges();
-#if HAVE(SUPPORT_HDR_DISPLAY)
-    m_maxEDRHeadroom = snapshot.hasMaxEDRHeadroom ? std::optional { snapshot.maxEDRHeadroom } : std::nullopt;
-#endif
+    SWIFT_RENDERER(applyStateChanges(m_state, changes.toRaw()));
+    if (changes.contains(GraphicsContextState::Change::FillBrush))
+        SWIFT_RENDERER(setCxxBrush(m_state.fillBrush(), m_state.fillBrush().color(), true));
+    if (changes.contains(GraphicsContextState::Change::StrokeBrush))
+        SWIFT_RENDERER(setCxxBrush(m_state.strokeBrush(), m_state.strokeBrush().color(), false));
 }
 
 void GraphicsContextCG::updatePlatformContextStateIfNeeded() const
@@ -1815,87 +1164,67 @@ void GraphicsContextCG::updatePlatformContextStateIfNeeded() const
 
 void GraphicsContextCG::updatePlatformContextState()
 {
-    CAPTURE(stateUpdate(m_state));
+#if ASSERT_ENABLED
+    // Recorded as the state the update brings the renderer to, only where the update isn't inside a recorded call: the
+    // changes are the state's own, before didUpdateStateForSwiftRenderer() adds to them.
+    auto changes = m_state.changes();
+#endif
     didUpdateStateForSwiftRenderer();
+#if ASSERT_ENABLED
+    SWIFT_RENDERER(captureStateUpdate(changes.toRaw()));
+#endif
 }
 
 void GraphicsContextCG::setMiterLimit(float limit)
 {
-    CAPTURE(setMiterLimit(limit));
     SWIFT_RENDERER(setMiterLimit(limit));
 }
 
 void GraphicsContextCG::clearRect(const FloatRect& r)
 {
-    CAPTURE(clearRect(r));
+    CAPTURE(captureClearRect(r));
     updatePlatformContextStateIfNeeded();
     SWIFT_RENDERER(clearRect(r));
 }
 
 void GraphicsContextCG::strokeRect(const FloatRect& rect, float lineWidth)
 {
-    CAPTURE(strokeRect(rect, lineWidth));
+    CAPTURE(captureStrokeRect(rect, lineWidth));
     updatePlatformContextStateIfNeeded();
-    if (SWIFT_RENDERER(strokeRect(rect, lineWidth)))
-        return;
-
-    // The renderer declines only gradients.
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-    RefPtr strokeGradient = this->strokeGradient();
-    paintGradientInClip(*strokeGradient, strokeGradientSpaceTransform(), [&] {
-        return FloatRect { CGRendererStrokedRectBounds(context.get(), rect, lineWidth) };
-    }, [&](CGContextRef clipContext) {
-        CGRendererClipToStrokedRect(clipContext, rect, lineWidth);
-    });
+    SWIFT_RENDERER(strokeRect(rect, lineWidth));
 }
 
 void GraphicsContextCG::strokeArc(const PathArc& arc)
 {
-    CAPTURE(strokeArc(arc));
-#if HAVE(CGCONTEXT_STROKE_ARC)
-    if (!strokeGradient()) {
-        updatePlatformContextStateIfNeeded();
-        if (strokePattern())
-            applyStrokePattern();
-
-        const RetainPtr<CGContextRef>& context = contextForDraw();
-        CGContextStrokeArc(context, arc.center.x(), arc.center.y(), arc.radius, arc.startAngle, arc.endAngle, arc.direction == RotationDirection::Counterclockwise);
-        return;
-    }
-#endif
-    GraphicsContext::strokeArc(arc);
+    CAPTURE(captureStrokeArc(arc.center.x(), arc.center.y(), arc.radius, arc.startAngle, arc.endAngle, arc.direction == RotationDirection::Counterclockwise));
+    updatePlatformContextStateIfNeeded();
+    if (!SWIFT_RENDERER(strokeArc(arc.center.x(), arc.center.y(), arc.radius, arc.startAngle, arc.endAngle, arc.direction == RotationDirection::Counterclockwise)))
+        GraphicsContext::strokeArc(arc);
 }
 
 void GraphicsContextCG::strokeLine(const PathDataLine& line)
 {
-    CAPTURE(strokeLine(line));
+    CAPTURE(captureStrokeLine(line.start().x(), line.start().y(), line.end().x(), line.end().y()));
     updatePlatformContextStateIfNeeded();
-    if (SWIFT_RENDERER(strokesWithoutGradient())) {
-        SWIFT_RENDERER(strokeLineSegment(line.start().x(), line.start().y(), line.end().x(), line.end().y()));
-        return;
-    }
     // Gradient stroking requires building a stroked path and clipping to it: strokePath() via the base class.
-    GraphicsContext::strokeLine(line);
+    if (!SWIFT_RENDERER(strokeLine(line.start().x(), line.start().y(), line.end().x(), line.end().y())))
+        GraphicsContext::strokeLine(line);
 }
 
 void GraphicsContextCG::setLineCap(LineCap cap)
 {
-    CAPTURE(setLineCap(cap));
     SWIFT_RENDERER(setLineCap(cap));
 }
 
 void GraphicsContextCG::setLineDash(const DashArray& dashes, float dashOffset)
 {
-    CAPTURE(setLineDash(dashes, dashOffset));
-    SWIFT_RENDERER(clearLineDash());
-    for (auto dash : dashes)
-        SWIFT_RENDERER(appendLineDash(dash));
-    SWIFT_RENDERER(applyLineDash(dashOffset));
+    withSwiftRenderer([&](auto& renderer) {
+        CGRendererSetLineDash(renderer, CGRendererDashes { dashes.span() }, dashOffset);
+    });
 }
 
 void GraphicsContextCG::setLineJoin(LineJoin join)
 {
-    CAPTURE(setLineJoin(join));
     SWIFT_RENDERER(setLineJoin(join));
 }
 
@@ -1906,31 +1235,26 @@ void GraphicsContextCG::setLineJoin(LineJoin join)
 
 void GraphicsContextCG::scale(const FloatSize& size)
 {
-    CAPTURE(scale(size));
     SWIFT_RENDERER(scale(size.width(), size.height()));
 }
 
 void GraphicsContextCG::rotate(float angle)
 {
-    CAPTURE(rotate(angle));
     SWIFT_RENDERER(rotate(angle));
 }
 
 void GraphicsContextCG::translate(float x, float y)
 {
-    CAPTURE(translate(x, y));
     SWIFT_RENDERER(translate(x, y));
 }
 
 void GraphicsContextCG::concatCTM(const AffineTransform& transform)
 {
-    CAPTURE(concatCTM(transform));
     SWIFT_RENDERER(concatCTM(transform));
 }
 
 void GraphicsContextCG::setCTM(const AffineTransform& transform)
 {
-    CAPTURE(setCTM(transform));
     SWIFT_RENDERER(setCTM(transform));
 }
 
@@ -1942,34 +1266,25 @@ AffineTransform GraphicsContextCG::getCTM(IncludeDeviceScale includeScale) const
 
 FloatRect GraphicsContextCG::roundToDevicePixels(const FloatRect& rect) const
 {
-    if (SWIFT_RENDERER(isUserToDeviceTransformKnownToBeIdentity()))
-        return roundedIntRect(rect);
-    auto deviceMatrix = CGContextGetUserSpaceToDeviceSpaceTransform(contextForState());
-    if (CGAffineTransformIsIdentity(deviceMatrix)) {
-        SWIFT_RENDERER(setUserToDeviceTransformKnownToBeIdentity());
-        return roundedIntRect(rect);
-    }
-    return cgRoundToDevicePixelsNonIdentity(deviceMatrix, rect);
+    return SWIFT_RENDERER(roundToDevicePixels(rect));
 }
 
 void GraphicsContextCG::drawLinesForText(const FloatPoint& origin, float thickness, std::span<const FloatSegment> lineSegments, bool isPrinting, bool doubleLines, StrokeStyle strokeStyle)
 {
-    CAPTURE(drawLinesForText(origin, thickness, lineSegments, isPrinting, doubleLines, strokeStyle));
+    CAPTURE(captureDrawLinesForText(CGRendererSegments { lineSegments }, origin.x(), origin.y(), thickness, isPrinting, doubleLines, static_cast<uint8_t>(strokeStyle)));
     updatePlatformContextStateIfNeeded();
     auto [rects, color] = computeRectsAndStrokeColorForLinesForText(origin, thickness, lineSegments, isPrinting, doubleLines, strokeStyle);
     if (rects.isEmpty())
         return;
-    bool changeFillColor = fillColor() != color;
-    CGRendererRects rectsView { rects.span() };
-    if (auto packedColor = color.tryGetAsPackedInline())
-        SWIFT_RENDERER(fillRectsInPackedColor(rectsView, packedColor->value, changeFillColor));
-    else
-        SWIFT_RENDERER(fillRectsInPlatformColor(rectsView, cachedCGColorInDestinationStandardRange(color, colorSpace()).get(), changeFillColor));
+    if (!color.tryGetAsPackedInline())
+        giveSwiftRendererColorSpaces();
+    bool changesFillColor = fillColor() != color;
+    SWIFT_RENDERER(fillRects(CGRendererRects { rects.span() }, color, changesFillColor));
 }
 
 void GraphicsContextCG::drawFocusRing(const Path& path, float, const Color& color, float zoomFactor)
 {
-    CAPTURE(unsupported("drawFocusRing"_s));
+    CAPTURE(captureUnsupported(CGRendererCaptureUnsupported::DrawFocusRing));
     updatePlatformContextStateIfNeeded();
     if (path.isEmpty())
         return;
@@ -1978,14 +1293,14 @@ void GraphicsContextCG::drawFocusRing(const Path& path, float, const Color& colo
 
 void GraphicsContextCG::drawDotsForDocumentMarker(const FloatRect& rect, DocumentMarkerLineStyle style)
 {
-    CAPTURE(drawDotsForDocumentMarker(rect, style));
+    CAPTURE(captureDrawDotsForDocumentMarker(rect, static_cast<uint8_t>(style.mode), colorData(style.color)));
     updatePlatformContextStateIfNeeded();
     SWIFT_RENDERER(drawDotsForDocumentMarker(rect, style.mode, cachedCGColor(style.color).get()));
 }
 
 void GraphicsContextCG::drawSystemImage(SystemImage& systemImage, const FloatRect& destinationRect)
 {
-    CAPTURE(unsupported("drawSystemImage"_s));
+    CAPTURE(captureUnsupported(CGRendererCaptureUnsupported::DrawSystemImage));
     updatePlatformContextStateIfNeeded();
 #if ENABLE(APPLE_PAY)
     if (RefPtr logo = dynamicDowncast<ApplePayLogoSystemImage>(systemImage)) {
@@ -2014,12 +1329,7 @@ void GraphicsContextCG::drawSystemImage(SystemImage& systemImage, const FloatRec
 
 void GraphicsContextCG::setURLForRect(const URL& link, const FloatRect& destRect)
 {
-    CAPTURE(unsupported("setURLForRect"_s));
-    RetainPtr<CFURLRef> urlRef = link.createCFURL();
-    if (!urlRef)
-        return;
-
-    SWIFT_RENDERER(setURLForRect(urlRef.get(), destRect));
+    SWIFT_RENDERER(setURLForRect(link.createCFURL().get(), destRect));
 }
 
 bool GraphicsContextCG::isCALayerContext() const
@@ -2029,13 +1339,9 @@ bool GraphicsContextCG::isCALayerContext() const
 
 bool GraphicsContextCG::knownToHaveFloatBasedBacking() const
 {
-    const RetainPtr<CGContextRef>& context = contextForDraw();
-
-    if (CGContextGetType(context) == kCGContextTypeIOSurface)
-        return CGIOSurfaceContextGetBitmapInfo(context) & kCGBitmapFloatComponents;
-    if (CGContextGetType(context) == kCGContextTypeBitmap)
-        return CGBitmapContextGetBitmapInfo(context) & kCGBitmapFloatComponents;
-    return false;
+    // As contextForDraw() does, this applies the pending state; the renderer's entry marks the context drawn.
+    updatePlatformContextStateIfNeeded();
+    return SWIFT_RENDERER(knownToHaveFloatBasedBacking());
 }
 
 RenderingMode GraphicsContextCG::renderingMode() const
@@ -2045,7 +1351,7 @@ RenderingMode GraphicsContextCG::renderingMode() const
 
 void GraphicsContextCG::applyDeviceScaleFactor(float deviceScaleFactor)
 {
-    CAPTURE(applyDeviceScaleFactor(deviceScaleFactor));
+    CAPTURE(captureApplyDeviceScaleFactor(deviceScaleFactor));
     GraphicsContext::applyDeviceScaleFactor(deviceScaleFactor);
     // CoreGraphics expects the base CTM of a HiDPI context to have the scale factor applied to it. Failing to change the
     // base level CTM will cause certain CG features, such as focus rings, to draw with a scale factor of 1 rather than the
@@ -2055,7 +1361,7 @@ void GraphicsContextCG::applyDeviceScaleFactor(float deviceScaleFactor)
 
 void GraphicsContextCG::fillEllipse(const FloatRect& ellipse)
 {
-    CAPTURE(fillEllipse(ellipse));
+    CAPTURE(captureFillEllipse(ellipse));
     updatePlatformContextStateIfNeeded();
     if (SWIFT_RENDERER(fillEllipse(ellipse)))
         return;
@@ -2065,7 +1371,7 @@ void GraphicsContextCG::fillEllipse(const FloatRect& ellipse)
 
 void GraphicsContextCG::strokeEllipse(const FloatRect& ellipse)
 {
-    CAPTURE(strokeEllipse(ellipse));
+    CAPTURE(captureStrokeEllipse(ellipse));
     updatePlatformContextStateIfNeeded();
     if (SWIFT_RENDERER(strokeEllipse(ellipse)))
         return;
@@ -2075,7 +1381,7 @@ void GraphicsContextCG::strokeEllipse(const FloatRect& ellipse)
 
 void GraphicsContextCG::beginPage(const FloatRect& pageRect)
 {
-    CAPTURE(unsupported("beginPage"_s));
+    CAPTURE(captureUnsupported(CGRendererCaptureUnsupported::BeginPage));
     ensureStateIsCurrent();
     const RetainPtr<CGContextRef>& context = contextForDraw();
     if (!SWIFT_RENDERER(beginPDFPage(pageRect))) {
@@ -2091,7 +1397,6 @@ void GraphicsContextCG::beginPage(const FloatRect& pageRect)
 
 void GraphicsContextCG::endPage()
 {
-    CAPTURE(unsupported("endPage"_s));
     if (!SWIFT_RENDERER(endPDFPage()))
         ASSERT_NOT_REACHED();
 }
@@ -2103,13 +1408,11 @@ bool GraphicsContextCG::supportsInternalLinks() const
 
 void GraphicsContextCG::setDestinationForRect(const String& name, const FloatRect& destRect)
 {
-    CAPTURE(unsupported("setDestinationForRect"_s));
     SWIFT_RENDERER(setDestinationForRect(name.createCFString().get(), destRect));
 }
 
 void GraphicsContextCG::addDestinationAtPoint(const String& name, const FloatPoint& position)
 {
-    CAPTURE(unsupported("addDestinationAtPoint"_s));
     SWIFT_RENDERER(addDestinationAtPoint(name.createCFString().get(), position.x(), position.y()));
 }
 
@@ -2128,8 +1431,6 @@ bool GraphicsContextCG::consumeHasDrawn()
 #if HAVE(SUPPORT_HDR_DISPLAY)
 void GraphicsContextCG::setMaxEDRHeadroom(std::optional<float> headroom)
 {
-    CAPTURE(setMaxEDRHeadroom(headroom));
-    m_maxEDRHeadroom = headroom;
     SWIFT_RENDERER(setMaxEDRHeadroom(headroom.value_or(0), !!headroom));
 }
 #endif

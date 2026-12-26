@@ -3094,14 +3094,16 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/ShadowBlurSwiftBridge.h
     platform/graphics/ShareableBitmapSwiftBridge.h
 
+    platform/graphics/cg/CGRendererBoundaryTypes.h
+    platform/graphics/cg/CGRendererSPI.h
+    platform/graphics/cg/CGRendererSwiftBridge.h
+    platform/graphics/cg/CGSubimageCacheWithTimer.h
     platform/graphics/filters/FilterGraphicsBridge.h
     platform/graphics/filters/FilterSwiftBridge.h
     platform/graphics/GraphicsContextSwiftBridge.h
     platform/graphics/coreimage/FilterCoreImageSwiftBridge.h
     platform/graphics/filters/ParallelRowsDispatch.h
     platform/graphics/filters/skia/FilterSkiaBridge.h
-    platform/graphics/cg/CGRendererSPI.h
-    platform/graphics/cg/CGRendererSwiftBridge.h
 
     platform/graphics/filters/parameters/FEBlendParameters.h
     platform/graphics/filters/parameters/FEColorMatrixParameters.h

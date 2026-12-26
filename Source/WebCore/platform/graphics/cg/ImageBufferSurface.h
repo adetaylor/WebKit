@@ -86,7 +86,8 @@ struct ImageBufferSurfaceCountsForTesting {
 WEBCORE_EXPORT ImageBufferSurfaceCountsForTesting imageBufferSurfaceCountsForTesting();
 
 // A facade over ImageBufferSurfaceCore (ImageBufferSurface.swift), the surface of an ImageBufferCGBackend and its state,
-// which owns a reference to the core. An empty one has no core.
+// which owns a reference to the core. An empty one has no core. The core is not thread-safe, so Swift may not send the
+// facade to another thread.
 class SWIFT_PRIVATE_FILEID("WebCore/ImageBufferSurface.swift") ImageBufferSurface final {
 public:
     ImageBufferSurface() = default;
@@ -126,7 +127,6 @@ public:
     WEBCORE_EXPORT SetNonVolatileResult setNonVolatile();
     WEBCORE_EXPORT VolatilityState volatilityState() const;
     WEBCORE_EXPORT void setVolatilityState(VolatilityState);
-    WEBCORE_EXPORT void setSurfacePool(IOSurfacePool*);
     WEBCORE_EXPORT void moveSurfaceToPool();
     // A copy of the surface in a surface from the pool, its send right, and the context that drew it.
     WEBCORE_EXPORT RetainPtr<CGContextRef> createDisplayCopy(WTF::MachSendRight&);
@@ -135,20 +135,18 @@ public:
     static ImageBufferSurfaceCountsForTesting countsForTesting();
 
 private:
-    explicit ImageBufferSurface(uintptr_t swiftState)
+    friend class ImageBufferCGBackend;
+
+    // Unavailable in Swift, which could make one or write it through the file id: m_swiftState is 0 or a state that the
+    // functions below made, and that the destructor releases.
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit ImageBufferSurface(uintptr_t swiftState)
         : m_swiftState(swiftState)
     {
     }
 
     // The rest is implemented in ImageBufferSurface.swift. A swiftState is a +1 reference to an ImageBufferSurfaceCore,
-    // or 0, and an IOSurface state and a pool state are those of the facades. The functions that return a Core
-    // Foundation object return a +1 reference, which the caller adopts.
-#if HAVE(IOSURFACE)
-    // Unsafe in Swift: the next three take the swiftState of a live facade, and Swift cannot check that it is one.
-    SWIFT_UNSAFE static uintptr_t createIOSurfaceSwiftState(uintptr_t surfaceState, uintptr_t poolState, IOSurface::Format, UseLosslessCompression, PlatformDisplayID, bool useWebKitBehavior, bool shouldClear);
-    SWIFT_UNSAFE static uintptr_t createMappedIOSurfaceBitmapSwiftState(uintptr_t surfaceState, uintptr_t poolState);
-#endif
-    SWIFT_UNSAFE static uintptr_t createShareableBitmapSwiftState(uintptr_t bitmapState);
+    // or 0. The functions that return a Core Foundation object return a +1 reference, which the caller adopts.
+    static uintptr_t createShareableBitmapSwiftState(ShareableBitmap&);
     static uintptr_t createBitmapSwiftState(CGContextRef, CGDataProviderRef, CGColorSpaceRef, int width, int height, size_t bitsPerComponent, size_t bitsPerPixel, size_t bytesPerRow, uint32_t bitmapInfo);
     // Unsafe in Swift: each takes a swiftState that a create function above made and that destroySwiftState() has not
     // released.
@@ -167,15 +165,13 @@ private:
     SWIFT_UNSAFE static SetNonVolatileResult swiftSetNonVolatile(uintptr_t);
     SWIFT_UNSAFE static VolatilityState swiftVolatilityState(uintptr_t);
     SWIFT_UNSAFE static void swiftSetVolatilityState(uintptr_t, VolatilityState);
-    SWIFT_UNSAFE static void swiftSetSurfacePool(uintptr_t, uintptr_t poolState);
     SWIFT_UNSAFE static void swiftMoveSurfaceToPool(uintptr_t);
     SWIFT_UNSAFE static CGContextRef swiftCreateDisplayCopy(uintptr_t);
     SWIFT_UNSAFE static mach_port_t swiftTakeDisplayCopySendRight(uintptr_t);
 #endif
-    static uint64_t swiftCountForTesting(unsigned index);
 
-    uintptr_t m_swiftState { 0 };
-};
+    uintptr_t m_swiftState SWIFT_UNAVAILABLE_IN_SWIFT { 0 };
+} SWIFT_NONSENDABLE;
 
 } // namespace WebCore
 

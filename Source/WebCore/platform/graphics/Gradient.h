@@ -64,6 +64,7 @@ namespace WebCore {
 class AffineTransform;
 class FloatRect;
 class GraphicsContext;
+class LentGraphicsContext;
 
 using FloatSizeAndRect = std::pair<FloatSize, FloatRect>;
 
@@ -111,6 +112,12 @@ public:
     ColorInterpolationMethod colorInterpolationMethod() const { return m_colorInterpolationMethod; }
     GradientSpreadMethod spreadMethod() const { return m_spreadMethod; }
     const GradientColorStops& stops() const LIFETIME_BOUND { return m_stops; }
+    // The number of stops, and the offset and the color of the stop at index, as values: stops() imports into Swift as
+    // an UnsafePointer<GradientColorStops>, so safe Swift cannot reach the stops at all.
+    // FIXME: Remove these when Swift can borrow the stops and read a WTF::Vector's elements.
+    size_t stopCount() const { return m_stops.size(); }
+    float stopOffset(size_t index) const { return m_stops.stops().at(index).offset; }
+    Color stopColor(size_t index) const { return m_stops.stops().at(index).color; }
     bool isTransient() const { return m_isTransient; }
 
     bool isZeroSize() const;
@@ -124,10 +131,15 @@ public:
 
 #if USE(CG)
     WEBCORE_EXPORT void paint(GraphicsContext&) const;
-    WEBCORE_EXPORT void paint(CGContextRef, std::optional<ColorSpace> = { }) const;
+    // Implemented in Swift, for the platform context of the context that fill() and paint() name.
+    void fill(LentGraphicsContext, FloatRect) const;
+    void paint(LentGraphicsContext, CGContextRef) const;
+    using OptionalColorSpace = std::optional<ColorSpace>;
     // The CGGradient paint() draws with, for a context in this color space; paintColorSpace() gives the one for a context.
-    CGGradientRef platformGradient(std::optional<ColorSpace> = { }) const;
-    static std::optional<ColorSpace> paintColorSpace(const GraphicsContext&);
+    CGGradientRef platformGradient(OptionalColorSpace = { }) const;
+    static OptionalColorSpace paintColorSpace(LentGraphicsContext);
+    // FIXME: A member rather than a file's static function, so that Swift can implement it.
+    static OptionalColorSpace nonLinearColorSpace(ColorSpace);
 #endif
 
 #if USE(SKIA)

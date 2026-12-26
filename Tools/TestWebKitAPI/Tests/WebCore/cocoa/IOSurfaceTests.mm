@@ -48,6 +48,45 @@ TEST(IOSurfaceTest, IsInUse)
     EXPECT_FALSE(s1->isInUse());
 }
 
+// TOKCGIB defect (4): IOSurface::Locker::operator=(Locker&&) overwrites m_surface without unlocking the
+// surface the Locker held, so that surface stays locked. The C++ behaviour is kept as it is, and this test
+// asserts it. IOSurfaceUnlock succeeds on a locked surface and fails on an unlocked one, which does not
+// depend on the surface's seed.
+TEST(IOSurfaceTest, LockerMoveAssignmentLeavesHeldSurfaceLocked)
+{
+    auto s1 = WebCore::IOSurface::create(nullptr, { 5, 5 }, WebCore::ColorSpace::SRGB());
+    auto s2 = WebCore::IOSurface::create(nullptr, { 5, 5 }, WebCore::ColorSpace::SRGB());
+    auto control = WebCore::IOSurface::create(nullptr, { 5, 5 }, WebCore::ColorSpace::SRGB());
+    ASSERT_NE(s1, nullptr);
+    ASSERT_NE(s2, nullptr);
+    ASSERT_NE(control, nullptr);
+
+    // Control: a surface a Locker holds unlocks once, and a surface its Locker has released does not.
+    auto held = control->lock<WebCore::IOSurface::AccessMode::ReadWrite>();
+    ASSERT_TRUE(held);
+    EXPECT_EQ(kIOReturnSuccess, IOSurfaceUnlock(control->surface(), 0, nullptr));
+    EXPECT_NE(kIOReturnSuccess, IOSurfaceUnlock(control->surface(), 0, nullptr));
+    auto relock = control->lock<WebCore::IOSurface::AccessMode::ReadWrite>();
+    ASSERT_TRUE(relock);
+    relock = std::nullopt;
+    EXPECT_NE(kIOReturnSuccess, IOSurfaceUnlock(control->surface(), 0, nullptr));
+
+    auto first = s1->lock<WebCore::IOSurface::AccessMode::ReadWrite>();
+    auto second = s2->lock<WebCore::IOSurface::AccessMode::ReadWrite>();
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+
+    *first = WTF::move(*second);
+
+    // The assignment took over s2's lock and did not unlock s1: s1 unlocks once, which also releases it.
+    EXPECT_EQ(kIOReturnSuccess, IOSurfaceUnlock(s1->surface(), 0, nullptr));
+    EXPECT_NE(kIOReturnSuccess, IOSurfaceUnlock(s1->surface(), 0, nullptr));
+
+    // first now holds s2, so destroying it unlocks s2.
+    first = std::nullopt;
+    EXPECT_NE(kIOReturnSuccess, IOSurfaceUnlock(s2->surface(), 0, nullptr));
+}
+
 TEST(IOSurfaceTest, CreatePlatformContext)
 {
     auto s1 = WebCore::IOSurface::create(nullptr, { 5, 5 }, WebCore::ColorSpace::SRGB());

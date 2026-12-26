@@ -27,13 +27,14 @@
 
 namespace WebCore {
 
-class FEMorphology final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEMorphology.swift") FEMorphology final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEMorphology);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEMorphology);
 public:
     WEBCORE_EXPORT static Ref<FEMorphology> create(MorphologyOperatorType, float radiusX, float radiusY, ColorSpace = ColorSpace::SRGB());
 
-    bool operator==(const FEMorphology&) const;
+    bool operator==(const FEMorphology& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEMorphology&) const;
 
     MorphologyOperatorType morphologyOperator() const { return m_parameters.type; }
     NODELETE bool setMorphologyOperator(MorphologyOperatorType);
@@ -51,9 +52,10 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEMorphology>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEMorphologyParameters m_parameters;
 };

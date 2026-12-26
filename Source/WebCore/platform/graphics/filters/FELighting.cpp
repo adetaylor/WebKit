@@ -41,57 +41,14 @@ FELighting::FELighting(Type type, const Color& lightingColor, float surfaceScale
 {
 }
 
+FELighting::~FELighting() = default;
+
 bool FELighting::operator==(const FELighting& other) const
 {
     return FilterEffect::operator==(other)
         && m_lightingColor == other.m_lightingColor
         && m_parameters == other.m_parameters
         && arePointingToEqualData(m_lightSource, other.m_lightSource);
-}
-
-bool FELighting::setSurfaceScale(float surfaceScale)
-{
-    if (m_parameters.surfaceScale == surfaceScale)
-        return false;
-
-    m_parameters.surfaceScale = surfaceScale;
-    return true;
-}
-
-bool FELighting::setLightingColor(const Color& lightingColor)
-{
-    if (m_lightingColor == lightingColor)
-        return false;
-
-    m_lightingColor = lightingColor;
-    return true;
-}
-
-bool FELighting::setKernelUnitLengthX(float kernelUnitLengthX)
-{
-    if (m_parameters.kernelUnitLengthX == kernelUnitLengthX)
-        return false;
-
-    m_parameters.kernelUnitLengthX = kernelUnitLengthX;
-    return true;
-}
-
-bool FELighting::setKernelUnitLengthY(float kernelUnitLengthY)
-{
-    if (m_parameters.kernelUnitLengthY == kernelUnitLengthY)
-        return false;
-
-    m_parameters.kernelUnitLengthY = kernelUnitLengthY;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FELighting::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
 }
 
 } // namespace WebCore

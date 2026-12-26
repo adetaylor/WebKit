@@ -56,6 +56,7 @@
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
+#include <WebCore/CGRendererBoundaryTypes.h>
 #include <WebCore/CGRendererSwiftBridge.h>
 #include <algorithm>
 #include <iterator>
@@ -66,30 +67,88 @@ CF_ASSUME_NONNULL_BEGIN
 
 CF_IMPLICIT_BRIDGING_ENABLED
 
-// The platform's focus ring style in the color, its radius scaled, accumulating so that it doesn't overpaint a focus ring
-// already drawn (GraphicsContextCG::drawFocusRing()).
-WEBCORE_EXPORT CGStyleRef _Nullable CGRendererCreateFocusRingStyle(CGColorRef _Nullable, CGFloat radiusScale);
+#if PLATFORM(IOS_FAMILY)
+// The platform's focus ring style on iOS, where UIKit is soft linked (GraphicsContextCocoa.mm).
+WEBCORE_EXPORT CGFocusRingStyle CGRendererPlatformFocusRingStyle();
+#endif
 
-// An opaque color of a pattern, whose components Swift would pass as a pointer.
+// An opaque color of a pattern, whose components Swift would pass as a pointer: none unless the color space is a pattern
+// color space with no base color space (a colored pattern), since CGColorCreateWithPattern() reads one more component
+// than the base color space has and this is one.
 inline CGColorRef _Nullable CGRendererCreatePatternColor(CGColorSpaceRef patternSpace, CGPatternRef pattern)
 {
+    if (CGColorSpaceGetModel(patternSpace) != kCGColorSpaceModelPattern || CGColorSpaceGetBaseColorSpace(patternSpace))
+        return nullptr;
     CGFloat alpha = 1;
     return CGColorCreateWithPattern(patternSpace, pattern, &alpha);
 }
 
+// A color of components in a color space, which Swift would pass as a pointer: none unless the color space has three
+// components, since CGColorCreate() reads one more than the color space has and these are four.
+// FIXME: Call CGColor(colorSpace:components:) from Swift once it takes the components safely.
+inline CF_RETURNS_RETAINED CGColorRef _Nullable CGRendererCreateColor(CGColorSpaceRef _Nullable colorSpace, float c1, float c2, float c3, float c4)
+{
+    if (!colorSpace || CGColorSpaceGetNumberOfComponents(colorSpace) != 3)
+        return nullptr;
+    CGFloat components[] { c1, c2, c3, c4 };
+    return CGColorCreate(colorSpace, components);
+}
+
+struct CGRendererTransformedColor {
+    CGFloat c1;
+    CGFloat c2;
+    CGFloat c3;
+    bool succeeded;
+};
+
+// The first three components of a color converted to XYZ_D50, by a transform made once and used by every thread (ColorCG.cpp).
+CGRendererTransformedColor CGRendererTransformColorToXYZD50(CGColorRef);
+
+// The components of a color in a color space converted to another color space, by a transform kept for each thread (ColorCG.cpp).
+CGRendererFloatColorComponents CGRendererTransformColorComponents(CGColorSpaceRef _Nullable source, CGColorSpaceRef destination, CGRendererFloatColorComponents);
+
 CF_IMPLICIT_BRIDGING_DISABLED
 
-// A pattern brush's opaque pattern, whose components Swift would pass as a pointer.
+// A pattern brush's opaque pattern, whose components Swift would pass as a pointer. CGContextSetFillPattern() reads one more
+// component than the context's current fill color space has, and passes one, so these set the colored pattern color space
+// (a pattern color space with no base color space) first rather than trust the one the context has.
+inline CGColorSpaceRef _Nullable CGRendererColoredPatternSpace()
+{
+    static CGColorSpaceRef space = CGColorSpaceCreatePattern(nullptr);
+    return space;
+}
+
 inline void CGRendererSetFillPattern(CGContextRef context, CGPatternRef pattern)
 {
+    auto space = CGRendererColoredPatternSpace();
+    if (!space)
+        return;
     CGFloat alpha = 1;
+    CGContextSetFillColorSpace(context, space);
     CGContextSetFillPattern(context, pattern, &alpha);
 }
 
 inline void CGRendererSetStrokePattern(CGContextRef context, CGPatternRef pattern)
 {
+    auto space = CGRendererColoredPatternSpace();
+    if (!space)
+        return;
     CGFloat alpha = 1;
+    CGContextSetStrokeColorSpace(context, space);
     CGContextSetStrokePattern(context, pattern, &alpha);
+}
+
+// CGContextEOClip() and CGContextClip(), which Swift has only as clip(using:): its CGPathFillRule argument is an enum whose
+// size Swift reads at run time, a type metadata access and a dynamic stack allocation on each call.
+// FIXME: Call clip(using:) from Swift once Swift knows CGPathFillRule's size at compile time.
+inline void CGRendererClipEvenOdd(CGContextRef context)
+{
+    CGContextEOClip(context);
+}
+
+inline void CGRendererClipWinding(CGContextRef context)
+{
+    CGContextClip(context);
 }
 
 // CTFontDrawGlyphs() of a run's glyphs in its font at the positions Swift computed, which reach C as pointers.
@@ -145,6 +204,13 @@ inline void CGRendererAddTwoRects(CGContextRef context, CGRect first, CGRect sec
     CGContextAddRects(context, rects, std::size(rects));
 }
 
+// PathCG's CGPathCreateCopyByTransformingPath(), which Swift would spell with a pointer to the transform. CG stores a curve with
+// a non-finite control point differently from CGMutablePath.addPath(_:transform:), so the copy cannot be made that way.
+inline CF_RETURNS_RETAINED CGPathRef _Nullable CGRendererCreatePathByTransforming(CGPathRef path, CGAffineTransform transform)
+{
+    return CGPathCreateCopyByTransformingPath(path, &transform);
+}
+
 // PathCG's additions of rects and rounded rects to a CGPath, without a transform: Swift's overlay passes the identity, which
 // changes what CG stores for -0, infinities and NaN.
 inline void CGRendererAddRect(CGMutablePathRef path, CGRect rect)
@@ -156,6 +222,18 @@ inline void CGRendererAddRoundedRect(CGMutablePathRef path, CGRect rect, CGFloat
 {
     CGPathAddRoundedRect(path, nullptr, rect, cornerWidth, cornerHeight);
 }
+
+// The same for PathCG's other additions to a CGPath, which have no transform either.
+inline void CGRendererMoveTo(CGMutablePathRef path, CGPoint point) { CGPathMoveToPoint(path, nullptr, point.x, point.y); }
+inline void CGRendererAddLine(CGMutablePathRef path, CGPoint point) { CGPathAddLineToPoint(path, nullptr, point.x, point.y); }
+inline void CGRendererAddQuadCurve(CGMutablePathRef path, CGPoint control, CGPoint end) { CGPathAddQuadCurveToPoint(path, nullptr, control.x, control.y, end.x, end.y); }
+inline void CGRendererAddCurve(CGMutablePathRef path, CGPoint control1, CGPoint control2, CGPoint end) { CGPathAddCurveToPoint(path, nullptr, control1.x, control1.y, control2.x, control2.y, end.x, end.y); }
+inline void CGRendererAddArcToPoint(CGMutablePathRef path, CGPoint control1, CGPoint control2, CGFloat radius) { CGPathAddArcToPoint(path, nullptr, control1.x, control1.y, control2.x, control2.y, radius); }
+inline void CGRendererAddArc(CGMutablePathRef path, CGPoint center, CGFloat radius, CGFloat startAngle, CGFloat endAngle, bool clockwise) { CGPathAddArc(path, nullptr, center.x, center.y, radius, startAngle, endAngle, clockwise); }
+inline void CGRendererAddEllipseInRect(CGMutablePathRef path, CGRect rect) { CGPathAddEllipseInRect(path, nullptr, rect); }
+#if HAVE(CG_PATH_CONTINUOUS_ROUNDED_RECT)
+inline void CGRendererAddContinuousRoundedRect(CGMutablePathRef path, CGRect rect, CGFloat cornerWidth, CGFloat cornerHeight) { CGPathAddContinuousRoundedRect(path, nullptr, rect, cornerWidth, cornerHeight); }
+#endif
 
 #if HAVE(CG_PATH_UNEVEN_CORNERS_ROUNDEDRECT)
 inline void CGRendererAddUnevenCornersRoundedRect(CGMutablePathRef path, CGRect rect, CGSize bottomLeft, CGSize bottomRight, CGSize topRight, CGSize topLeft)

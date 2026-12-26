@@ -41,61 +41,6 @@ FEComposite::FEComposite(const CompositeOperationType& type, float k1, float k2,
 {
 }
 
-bool FEComposite::operator==(const FEComposite& other) const
-{
-    return FilterEffect::operator==(other)
-        && m_parameters == other.m_parameters;
-}
-
-bool FEComposite::setOperation(CompositeOperationType type)
-{
-    if (m_parameters.operation == type)
-        return false;
-    m_parameters.operation = type;
-    return true;
-}
-
-bool FEComposite::setK1(float k1)
-{
-    if (m_parameters.k1 == k1)
-        return false;
-    m_parameters.k1 = k1;
-    return true;
-}
-
-bool FEComposite::setK2(float k2)
-{
-    if (m_parameters.k2 == k2)
-        return false;
-    m_parameters.k2 = k2;
-    return true;
-}
-
-bool FEComposite::setK3(float k3)
-{
-    if (m_parameters.k3 == k3)
-        return false;
-    m_parameters.k3 = k3;
-    return true;
-}
-
-bool FEComposite::setK4(float k4)
-{
-    if (m_parameters.k4 == k4)
-        return false;
-    m_parameters.k4 = k4;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FEComposite::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 static TextStream& operator<<(TextStream& ts, const CompositeOperationType& type)
 {
     switch (type) {

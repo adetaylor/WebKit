@@ -32,10 +32,15 @@
 
 WTF_DECLARE_CF_TYPE_TRAIT(CGColorSpace);
 
+CF_ASSUME_NONNULL_BEGIN
+
 namespace WebCore {
 
 template<ColorSpaceName> struct CGColorSpaceMapping;
 
+// The singletons are created once and never released, and returned unretained: as the functions of an audited region
+// (none is a Create or Copy), which Swift imports as unretained (+0).
+CF_IMPLICIT_BRIDGING_ENABLED
 WEBCORE_EXPORT CGColorSpaceRef sRGBColorSpaceSingleton();
 template<> struct CGColorSpaceMapping<ColorSpaceName::SRGB> {
     static CGColorSpaceRef colorSpaceSingleton()
@@ -156,6 +161,8 @@ template<> struct CGColorSpaceMapping<ColorSpaceName::XYZ_D50> {
     }
 };
 
+CF_IMPLICIT_BRIDGING_DISABLED
+
 // FIXME: Add support for these once/if CoreGraphics adds support for them.
 template<> struct CGColorSpaceMapping<ColorSpaceName::HSL> { };
 template<> struct CGColorSpaceMapping<ColorSpaceName::HWB> { };
@@ -166,27 +173,31 @@ template<> struct CGColorSpaceMapping<ColorSpaceName::OKLCH> { };
 template<> struct CGColorSpaceMapping<ColorSpaceName::XYZ_D65> { };
 
 
-WEBCORE_EXPORT std::optional<ColorSpaceName> colorSpaceForCGColorSpace(CGColorSpaceRef);
-
+using CGColorSpaceOptionalColorSpaceName = std::optional<ColorSpaceName>;
+WEBCORE_EXPORT CGColorSpaceOptionalColorSpaceName colorSpaceForCGColorSpace(CGColorSpaceRef _Nullable);
 
 template<ColorSpaceName, typename = void> inline constexpr bool HasCGColorSpaceMapping = false;
 template<ColorSpaceName space> inline constexpr bool HasCGColorSpaceMapping<space, std::void_t<decltype(CGColorSpaceMapping<space>::colorSpaceSingleton())>> = true;
 static_assert(HasCGColorSpaceMapping<ColorSpaceName::SRGB>, "An SRGB color space mapping must be supported on all platforms.");
 
-template<ColorSpaceName space, bool = HasCGColorSpaceMapping<space>> struct CGColorSpaceMappingOrNullGetter { static CGColorSpaceRef colorSpaceSingleton() { return nullptr; } };
-template<ColorSpaceName space> struct CGColorSpaceMappingOrNullGetter<space, true> { static CGColorSpaceRef colorSpaceSingleton() { return CGColorSpaceMapping<space>::colorSpaceSingleton(); } };
+template<ColorSpaceName space, bool = HasCGColorSpaceMapping<space>> struct CGColorSpaceMappingOrNullGetter {
+    static CGColorSpaceRef _Nullable colorSpaceSingleton() { return nullptr; }
+};
+template<ColorSpaceName space> struct CGColorSpaceMappingOrNullGetter<space, true> {
+    static CGColorSpaceRef _Nullable colorSpaceSingleton() { return CGColorSpaceMapping<space>::colorSpaceSingleton(); }
+};
 
 template<ColorSpaceName space> CGColorSpaceRef cachedCGColorSpaceSingleton()
 {
     return CGColorSpaceMapping<space>::colorSpaceSingleton();
 }
 
-template<ColorSpaceName space> CGColorSpaceRef cachedNullableCGColorSpaceSingleton()
+template<ColorSpaceName space> CGColorSpaceRef _Nullable cachedNullableCGColorSpaceSingleton()
 {
     return CGColorSpaceMappingOrNullGetter<space>::colorSpaceSingleton();
 }
 
-inline CGColorSpaceRef cachedNullableCGColorSpaceSingleton(ColorSpaceName colorSpace)
+inline CGColorSpaceRef _Nullable cachedNullableCGColorSpaceSingleton(ColorSpaceName colorSpace)
 {
     switch (colorSpace) {
     case ColorSpaceName::A98RGB:
@@ -240,3 +251,5 @@ inline CGColorSpaceRef cachedNullableCGColorSpaceSingleton(ColorSpaceName colorS
 }
 
 }
+
+CF_ASSUME_NONNULL_END

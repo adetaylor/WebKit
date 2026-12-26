@@ -27,15 +27,14 @@
 
 namespace WebCore {
 
-enum class FilterRenderingOption : uint8_t;
-
-class FEGaussianBlur final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEGaussianBlur.swift") FEGaussianBlur final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEGaussianBlur);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEGaussianBlur);
 public:
     WEBCORE_EXPORT static Ref<FEGaussianBlur> create(float x, float y, EdgeModeType, ColorSpace = ColorSpace::SRGB());
 
-    bool operator==(const FEGaussianBlur&) const;
+    bool operator==(const FEGaussianBlur& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEGaussianBlur&) const;
 
     float stdDeviationX() const { return m_parameters.stdDeviationX; }
     NODELETE bool setStdDeviationX(float);
@@ -46,12 +45,10 @@ public:
     EdgeModeType edgeMode() const { return m_parameters.edgeMode; }
     NODELETE bool setEdgeMode(EdgeModeType);
 
-    NODELETE FloatSize effectiveStdDeviation(OptionSet<FilterRenderingOption> = { }) const;
-
     static IntSize calculateUnscaledKernelSize(FloatSize stdDeviation);
     static IntSize calculateOutsetSize(FloatSize stdDeviation);
 
-    WEBCORE_EXPORT static IntOutsets calculateOutsets(const FloatSize& stdDeviation);
+    WEBCORE_EXPORT static IntOutsets calculateOutsets(FloatSize stdDeviation);
 
     const FEGaussianBlurParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -60,11 +57,11 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEGaussianBlur>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     std::optional<GraphicsStyle> createGraphicsStyle(GraphicsContext&, const Filter&) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEGaussianBlurParameters m_parameters;
 };

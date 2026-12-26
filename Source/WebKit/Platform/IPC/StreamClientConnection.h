@@ -206,7 +206,7 @@ private:
     SWIFT_UNSAFE bool m_hasMessageReceiveQueue { false };
 
     friend class WebKit::IPCTestingAPI::JSIPCStreamClientConnection;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 template<typename T, typename U, typename V>
 Error StreamClientConnection::send(T&& message, ObjectIdentifierGeneric<U, V> destinationID)

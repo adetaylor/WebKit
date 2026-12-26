@@ -43,9 +43,9 @@ namespace WebCore {
 class PixelBuffer : public ThreadSafeRefCounted<PixelBuffer> {
     WTF_MAKE_NONCOPYABLE(PixelBuffer);
 public:
-    static constexpr uint32_t bytesPerPixelComponent(PixelFormat);
-    static constexpr uint32_t componentsPerPixel(PixelFormat);
-    static constexpr uint32_t bytesPerPixel(PixelFormat);
+    NODELETE WEBCORE_EXPORT static uint32_t bytesPerPixelComponent(PixelFormat);
+    NODELETE WEBCORE_EXPORT static uint32_t componentsPerPixel(PixelFormat);
+    NODELETE WEBCORE_EXPORT static uint32_t bytesPerPixel(PixelFormat);
 
     NODELETE static CheckedUint32 computePixelCount(const IntSize&);
     NODELETE static CheckedUint32 computePixelComponentCount(PixelFormat, const IntSize&);
@@ -126,31 +126,5 @@ private:
     const IntSize m_size;
     const std::span<const uint8_t> m_bytes;
 } SWIFT_VIEW SWIFT_SAFE;
-
-constexpr uint32_t PixelBuffer::bytesPerPixelComponent(PixelFormat pixelFormat)
-{
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    if (pixelFormat == PixelFormat::RGBA16F)
-        return 2;
-#endif
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    if (pixelFormat == PixelFormat::RGBA16)
-        return 2;
-#endif
-#if !ENABLE(PIXEL_FORMAT_RGBA16F) && !ENABLE(PIXEL_FORMAT_RGBA16)
-    UNUSED_PARAM(pixelFormat);
-#endif
-    return 1;
-}
-
-constexpr uint32_t PixelBuffer::componentsPerPixel(PixelFormat)
-{
-    return 4;
-}
-
-constexpr uint32_t PixelBuffer::bytesPerPixel(PixelFormat pixelFormat)
-{
-    return bytesPerPixelComponent(pixelFormat) * componentsPerPixel(pixelFormat);
-}
 
 } // namespace WebCore

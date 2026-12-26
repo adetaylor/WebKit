@@ -26,7 +26,6 @@
 #include "FEComponentTransfer.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -57,168 +56,10 @@ FEComponentTransfer::FEComponentTransfer(ComponentTransferFunctions&& functions)
 {
 }
 
-bool FEComponentTransfer::operator==(const FEComponentTransfer& other) const
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEComponentTransfer::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
-}
-
-ComponentTransferFunction& FEComponentTransfer::function(ComponentTransferChannel channel)
-{
-    switch (channel) {
-    case ComponentTransferChannel::Red:
-        return m_parameters.red;
-    case ComponentTransferChannel::Green:
-        return m_parameters.green;
-    case ComponentTransferChannel::Blue:
-        return m_parameters.blue;
-    case ComponentTransferChannel::Alpha:
-        return m_parameters.alpha;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-OptionSet<FilterRenderingMode> FEComponentTransfer::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(SKIA)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-bool FEComponentTransfer::setType(ComponentTransferChannel channel, ComponentTransferType type)
-{
-    if (function(channel).type == type)
-        return false;
-
-    function(channel).type = type;
-    return true;
-}
-
-bool FEComponentTransfer::setSlope(ComponentTransferChannel channel, float value)
-{
-    if (function(channel).slope == value)
-        return false;
-
-    function(channel).slope = value;
-    return true;
-}
-
-bool FEComponentTransfer::setIntercept(ComponentTransferChannel channel, float value)
-{
-    if (function(channel).intercept == value)
-        return false;
-
-    function(channel).intercept = value;
-    return true;
-}
-
-bool FEComponentTransfer::setAmplitude(ComponentTransferChannel channel, float value)
-{
-    if (function(channel).amplitude == value)
-        return false;
-
-    function(channel).amplitude = value;
-    return true;
-}
-
-bool FEComponentTransfer::setExponent(ComponentTransferChannel channel, float value)
-{
-    if (function(channel).exponent == value)
-        return false;
-
-    function(channel).exponent = value;
-    return true;
-}
-
-bool FEComponentTransfer::setOffset(ComponentTransferChannel channel, float value)
-{
-    if (function(channel).offset == value)
-        return false;
-
-    function(channel).offset = value;
-    return true;
-}
-
-bool FEComponentTransfer::setTableValues(ComponentTransferChannel channel, Vector<float> values)
-{
-    if (function(channel).tableValues == values)
-        return false;
-
-    function(channel).tableValues = WTF::move(values);
-    return true;
-}
-
-static TextStream& operator<<(TextStream& ts, ComponentTransferType type)
-{
-    switch (type) {
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_UNKNOWN:
-        ts << "UNKNOWN"_s;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_IDENTITY:
-        ts << "IDENTITY"_s;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_TABLE:
-        ts << "TABLE"_s;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_DISCRETE:
-        ts << "DISCRETE"_s;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_LINEAR:
-        ts << "LINEAR"_s;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_GAMMA:
-        ts << "GAMMA"_s;
-        break;
-    }
-    return ts;
-}
-
-static TextStream& operator<<(TextStream& ts, const ComponentTransferFunction& function)
-{
-    ts << "type=\""_s << function.type;
-
-    switch (function.type) {
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_UNKNOWN:
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_IDENTITY:
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_TABLE:
-        ts << ' ' << function.tableValues;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_DISCRETE:
-        ts << ' ' << function.tableValues;
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_LINEAR:
-        ts << "\" slope=\""_s << function.slope << "\" intercept=\""_s << function.intercept << '"';
-        break;
-    case ComponentTransferType::FECOMPONENTTRANSFER_TYPE_GAMMA:
-        ts << "\" amplitude=\""_s << function.amplitude << "\" exponent=\""_s << function.exponent << "\" offset=\""_s << function.offset << '"';
-        break;
-    }
-
-    return ts;
-}
-
-TextStream& FEComponentTransfer::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feComponentTransfer"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-    ts << '\n';
-
-    {
-        TextStream::IndentScope indentScope(ts, 2);
-        ts << indent << "{red: "_s << m_parameters.red << "}\n"_s;
-        ts << indent << "{green: "_s << m_parameters.green << "}\n"_s;
-        ts << indent << "{blue: "_s << m_parameters.blue << "}\n"_s;
-        ts << indent << "{alpha: "_s << m_parameters.alpha << '}';
-    }
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 } // namespace WebCore

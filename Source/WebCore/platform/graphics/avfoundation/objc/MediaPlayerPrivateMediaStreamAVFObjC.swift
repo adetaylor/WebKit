@@ -447,7 +447,7 @@ extension WebCore.MediaPlayerPrivateMediaStreamAVFObjC {
         let videoTransform = videoTransformationMatrix(videoFrame)
         let transformedDestRect = (videoTransform.inverse().value ?? WebCore.AffineTransform()).mapRect(destRect)
         context.concatCTM(videoTransform)
-        context.drawNativeImage(image, transformedDestRect, imageRect, .SourceOver)
+        context.drawNativeImage(image, transformedDestRect, imageRect, WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     }
 }
 

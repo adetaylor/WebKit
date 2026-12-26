@@ -268,4 +268,117 @@ private final class FlushSignal {
     }
 }
 
+#if !ENABLE_RE_DYNAMIC_CONTENT_SCALING
+
+extension WebKit.RemoteImageBufferGraphicsContext {
+    /// Starts the receiver of the drawing, if the context lends a renderer.
+    @cxx
+    @implementation
+    func startListeningForIPC() {
+        // The image buffer's Swift receiver records the drawing of one whose drawing is recorded (installRecordedDrawing()).
+        if !isSwiftRendererLender() {
+            precondition(drawingTarget().renderingMode() == WebCore.RenderingMode.DisplayList)
+            return
+        }
+        let forwarder = RemoteCGRenderer.createMessageReceiver(backend: renderingBackend(), target: drawingTarget())
+        forwarder.ptr().setStateLender(self)
+        startReceivingMessages(forwarder.ptr())
+    }
+
+    /// Caches a copy of the buffer's image, or a placeholder if there is none, as the native image with the identifier: false
+    /// if one already has it.
+    @cxx
+    @implementation
+    func copyNativeImage(_ imageIdentifier: UInt64) -> Bool {
+        // The buffer may have failed to allocate, or the copy may fail.
+        guard let image = imageBuffer().copyNativeImage().get() ?? WebKit.RemoteRenderingBackend.createPlaceholderNativeImage().get() else {
+            return false
+        }
+        return renderingBackend().putNativeImageInCache(image, WebCore.RenderingResourceIdentifier(imageIdentifier), false)
+    }
+
+    /// Copies the pixels of the rect into the shared memory that the rendering backend keeps for them, as the buffer's
+    /// getPixelBuffer() gives them in the format, or zeroes the memory if it gives none.
+    @cxx
+    @implementation
+    func getPixelBuffer(
+        _ outputFormat: CxxDecodedArguments.RemoteImageBuffer.GetPixelBufferOutputFormat,
+        _ x: Int32,
+        _ y: Int32,
+        _ width: Int32,
+        _ height: Int32
+    ) -> WebKit.RemoteImageBufferPixelsResult {
+        guard let memory = renderingBackend().sharedMemoryForGetPixelBuffer().get() else {
+            return .NoSharedMemory
+        }
+        guard let destinationFormat = Optional(fromCxx: outputFormat.take()) else {
+            preconditionFailure("The output format was already taken")
+        }
+        guard WebCore.ImageBuffer.supportedPixelBufferFormats(destinationFormat.pixelFormat) else {
+            return .UnsupportedFormat
+        }
+        let srcRect = WebCore.IntRect(WebCore.IntPoint(x, y), WebCore.IntSize(width, height))
+        let allocator = WebCore.ImageBufferAllocator.defaultAllocator()
+        guard let pixelBuffer = imageBuffer().getPixelBuffer(destinationFormat, srcRect, allocator).get() else {
+            WebKit.RemoteImageBufferGraphicsContext.zeroPixelBufferBytes(memory)
+            return .Copied
+        }
+        guard WebKit.RemoteImageBufferGraphicsContext.copyPixelBufferBytes(memory, pixelBuffer) else {
+            return .SharedMemoryTooSmall
+        }
+        return .Copied
+    }
+
+    /// Waits until the display is done with the buffer displayed last, or until a timeout.
+    @cxx
+    @implementation
+    func waitForDisplayBuffer() {
+        let fence = takeDisplayBufferFence()
+        _ = fence.get()?.waitFor(WebCore.delegatedContentsFinishedTimeout)
+    }
+
+    /// Prepares the buffer for display, and encodes the send right of the surface to display, or none.
+    ///
+    /// The display may still be drawing it: waitForDisplayBuffer() waits until it is done, or until a timeout.
+    @cxx
+    @implementation
+    func encodeDisplayBuffer(_ encoder: IPC.SwiftReplyEncoder) {
+        var displayDelegate = displayDelegate().get()
+        if displayDelegate == nil {
+            displayDelegate = imageBuffer().layerContentsDisplayDelegate().get()
+            setDisplayDelegate(WebCore.RefPtrGraphicsLayerContentsDisplayDelegate(displayDelegate))
+        } else {
+            imageBuffer().prepareForDisplay()
+        }
+        guard let displayDelegate, let contents = Optional(fromCxx: displayDelegate.delegatedContents()) else {
+            setDisplayBufferFence(WebKit.RefPtrPlatformCALayerDelegatedContentsFence())
+            IPCTypes.MachSendRight.encode(IPCTypes.MachSendRight(), to: encoder)
+            return
+        }
+        setDisplayBufferFence(contents.finishedFence)
+        // Safety: contents owns the send right for the whole call, and init(copying:) takes its own send reference.
+        IPCTypes.MachSendRight.encode(IPCTypes.MachSendRight(copying: unsafe contents.surface.sendRight()), to: encoder)
+    }
+
+    /// Maps the memory of the handle as the shared memory that the rendering backend keeps for pixels: false if it can't be
+    /// mapped, in which case the backend keeps none.
+    @cxx
+    @implementation
+    func setPixelBufferSharedMemory(_ handle: CxxDecodedArguments.RemoteImageBuffer.GetPixelBufferWithNewMemoryHandle) -> Bool {
+        let backend = renderingBackend()
+        backend.setSharedMemoryForGetPixelBuffer(WebCore.RefPtrSharedMemory())
+        guard let memoryHandle = Optional(fromCxx: handle.take()) else {
+            preconditionFailure("The memory handle was already taken")
+        }
+        let sharedMemory = WebCore.SharedMemory.map(consuming: memoryHandle, .ReadWrite, .No)
+        guard sharedMemory.get() != nil else {
+            return false
+        }
+        backend.setSharedMemoryForGetPixelBuffer(sharedMemory)
+        return true
+    }
+}
+
+#endif
+
 #endif // ENABLE_GPU_PROCESS && ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT

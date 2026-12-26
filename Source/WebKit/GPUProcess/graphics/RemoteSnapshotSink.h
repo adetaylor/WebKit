@@ -67,6 +67,12 @@ class RemoteSnapshotDisplayLists;
 using RefRemoteSnapshotDisplayLists = Ref<RemoteSnapshotDisplayLists>;
 #endif
 
+// A name for Swift (RemoteSnapshotPrintDataBuilder.swift), which imports no template instance it does not find a name for.
+using RefPathImpl = Ref<WebCore::PathImpl>;
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+using OptionalRemoteSnapshotPrintData = std::optional<RemoteSnapshotPrintData>;
+#endif
+
 // A snapshot's identifier, as the Swift registry of snapshots (RemoteSnapshot.swift) knows it.
 struct RemoteSnapshotKey {
     uint64_t high { 0 };
@@ -103,6 +109,12 @@ public:
     RemoteSnapshotKey snapshotKey() const { return m_snapshotKey; }
     bool hasRootFrame() const { return !!m_rootFrameIdentifier; }
     uint64_t rootFrameKey() const { return m_rootFrameIdentifier ? m_rootFrameIdentifier->toUInt64() : 0; }
+    // The root frame of a snapshot that succeeded, which has one: createPrintData()'s ASSERT(m_succeeded).
+    uint64_t rootFrameKeyOfSucceededSnapshot() const
+    {
+        ASSERT(m_succeeded);
+        return m_rootFrameIdentifier->toUInt64();
+    }
     // Called once, by Swift; a second completion of either kind crashes. Swift has given the sink its frames if it
     // succeeded; the size is the snapshot's. Off the CG renderer, the last argument is the display lists the frames were
     // recorded into.
@@ -131,13 +143,15 @@ public:
 #if PLATFORM(COCOA)
     std::optional<RefPtr<WebCore::SharedBuffer>> drawToPDF() const;
 #endif
-#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
-    // The frames' recordings, for the print process to draw, unless it can't have one of them.
-    std::optional<RemoteSnapshotPrintData> createPrintData() const;
-#elif PLATFORM(COCOA)
+#if !ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT) && PLATFORM(COCOA)
     std::optional<DisplayListData> createDisplayListData() const;
 #endif
 #endif // __swift__
+#if ENABLE(GPU_PROCESS_CG_RENDERER_SWIFT)
+    // Implemented in Swift (RemoteSnapshotPrintDataBuilder.swift). The frames' recordings, for the print process to draw,
+    // unless it can't have one of them.
+    std::optional<RemoteSnapshotPrintData> createPrintData() const;
+#endif
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
@@ -181,6 +195,7 @@ public:
     // A recording, with its messages encoded, and the resources they name, which go with the recording added last.
     void addRecording(RemoteCGRendererRecordedMessageEncoder&);
     void addFont(uint64_t key, SharedFont&);
+    // Implemented in Swift (RemoteSnapshotPrintDataBuilder.swift), as are the members down to addAbandonedFrame().
     void addGradient(uint64_t key, WebCore::Gradient&);
     void addPath(uint64_t key, WebCore::PathImpl&);
     void addFreeformGradient(uint64_t key, WebCore::FreeformGradient&);
@@ -194,7 +209,7 @@ public:
     void addPDFDocument(uint64_t key, WebCore::SharedBuffer&);
     void addFrame(uint64_t key, uint64_t index);
     void addAbandonedFrame(uint64_t key);
-    RemoteSnapshotPrintData takeData() __attribute__((availability(swift, unavailable)));
+    RemoteSnapshotPrintData takeData();
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
@@ -203,12 +218,16 @@ public:
     SWIFT_UNSAFE void deref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::deref(); }
 #endif
 
-private:
-    explicit RemoteSnapshotPrintDataBuilder(uint64_t rootFrameKey);
+    // The data the Swift members add to: never null, as the constructor makes each.
+    RemoteSnapshotPrintData& data() const { return *m_data; }
+    DisplayListDataImages& images() const { return *m_images; }
 
+private:
     const std::unique_ptr<RemoteSnapshotPrintData> m_data;
     const std::unique_ptr<DisplayListDataFonts> m_fonts;
     const std::unique_ptr<DisplayListDataImages> m_images;
+
+    explicit RemoteSnapshotPrintDataBuilder(uint64_t rootFrameKey);
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 #endif
 

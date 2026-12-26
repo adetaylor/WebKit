@@ -28,6 +28,7 @@
 #if ENABLE(GPU_PROCESS)
 #include "PrepareBackingStoreBuffersData.h"
 
+#include <limits>
 #include <wtf/text/TextStream.h>
 
 #if PLATFORM(COCOA)
@@ -40,31 +41,15 @@ using namespace WebCore;
 
 PaintRectList computePaintingRects(const Region& dirtyRegion, float resolutionScale)
 {
-    // If we have less than webLayerMaxRectsToPaint rects to paint and they cover less
-    // than webLayerWastedSpaceThreshold of the total dirty area, we'll repaint each rect separately.
-    // Otherwise, repaint the entire bounding box of the dirty region.
-    const auto dirtyRects = [&] {
-        auto dirtyRects = dirtyRegion.rects();
 #if PLATFORM(COCOA)
-        IntRect dirtyBounds = dirtyRegion.bounds();
-        if (dirtyRects.size() > PlatformCALayer::webLayerMaxRectsToPaint || dirtyRegion.totalArea() > PlatformCALayer::webLayerWastedSpaceThreshold * dirtyBounds.width() * dirtyBounds.height()) {
-            dirtyRects.clear();
-            dirtyRects.append(dirtyBounds);
-        }
+    constexpr unsigned maxRectsToPaint = PlatformCALayer::webLayerMaxRectsToPaint;
+    constexpr float wastedSpaceThreshold = PlatformCALayer::webLayerWastedSpaceThreshold;
+#else
+    // Other platforms never fall back to painting the bounds: no count or area reaches these.
+    constexpr unsigned maxRectsToPaint = std::numeric_limits<unsigned>::max();
+    constexpr float wastedSpaceThreshold = std::numeric_limits<float>::infinity();
 #endif
-        return dirtyRects;
-    }();
-
-    // FIXME: find a consistent way to scale and snap dirty and CG clip rects.
-    PaintRectList paintingRects;
-    for (const auto& rect : dirtyRects) {
-        FloatRect scaledRect(rect);
-        scaledRect.scale(resolutionScale);
-        scaledRect = enclosingIntRect(scaledRect);
-        scaledRect.scale(1 / resolutionScale);
-        paintingRects.append(scaledRect);
-    }
-    return paintingRects;
+    return computePaintingRectsForDirtyRects(dirtyRegion.rects(), dirtyRegion.bounds(), dirtyRegion.totalArea(), resolutionScale, maxRectsToPaint, wastedSpaceThreshold);
 }
 
 TextStream& operator<<(TextStream& ts, const ImageBufferSetPrepareBufferForDisplayInputData& inputData)

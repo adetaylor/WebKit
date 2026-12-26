@@ -26,12 +26,14 @@
 #include "config.h"
 #include "GradientRendererCG.h"
 
+#include "CGRendererSwiftBridge.h"
 #include "ColorConversion.h"
 #include "ColorHash.h"
 #include "ColorSpace.h"
 #include "ColorSpaceCG.h"
 #include "GradientColorStops.h"
 #include "SampledGradientBuilder.h"
+#include "WebCore-Swift.h"
 #include <pal/spi/cg/CoreGraphicsSPI.h>
 #include <wtf/HashMap.h>
 #include <wtf/ThreadSpecific.h>
@@ -62,6 +64,14 @@ RetainPtr<CGGradientRef> TinyLRUCachePolicy<SampledGradientCacheKey, RetainPtr<C
 
 } // namespace WTF
 
+CGGradientRef CGRendererCopyGradientOfComponents(CGColorSpaceRef colorSpace, const CGRendererGradientComponents& gradient, WebCore::AlphaPremultiplication alphaPremultiplication)
+{
+    // CGGradientCreateWithColorComponentsAndOptions() reads one more component than the color space has at each location.
+    if (!colorSpace || CGColorSpaceGetNumberOfComponents(colorSpace) != 3 || gradient.components().size() != 4 * gradient.locations().size())
+        return nullptr;
+    return CGGradientCreateWithColorComponentsAndOptions(colorSpace, gradient.components().data(), gradient.locations().data(), gradient.locations().size(), adoptCF(CGRendererCopyGradientOptions(alphaPremultiplication)).get());
+}
+
 namespace WebCore {
 
 // MARK: - Constructor.
@@ -72,40 +82,7 @@ GradientRendererCG::GradientRendererCG(ColorInterpolationMethod colorInterpolati
 {
 }
 
-// MARK: - Gradient options.
-
-static CFDictionaryRef gradientInterpolatesPremultipliedOptionsDictionarySingleton()
-{
-    static CFTypeRef keys[] = { kCGGradientInterpolatesPremultiplied };
-    static CFTypeRef values[] = { kCFBooleanTrue };
-    static NeverDestroyed<RetainPtr<CFDictionaryRef>> options = adoptCF(CFDictionaryCreate(kCFAllocatorDefault, keys, values, std::size(keys), &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
-    return options.get().get();
-}
-
-static CFDictionaryRef gradientOptionsDictionarySingleton(ColorInterpolationMethod colorInterpolationMethod)
-{
-    switch (colorInterpolationMethod.alphaPremultiplication) {
-    case AlphaPremultiplication::Unpremultiplied:
-        return nullptr;
-    case AlphaPremultiplication::Premultiplied:
-        return gradientInterpolatesPremultipliedOptionsDictionarySingleton();
-    }
-
-    ASSERT_NOT_REACHED();
-    return nullptr;
-}
-
 // MARK: - Direct CGGradient strategy (sRGB only).
-
-static bool anyComponentIsNone(const GradientColorStops& stops)
-{
-    for (auto& stop : stops) {
-        if (stop.color.anyComponentIsNone())
-            return true;
-    }
-
-    return false;
-}
 
 GradientRendererCG::Gradient GradientRendererCG::makeGradient(ColorInterpolationMethod colorInterpolationMethod, const GradientColorStops& stops) const
 {
@@ -113,7 +90,7 @@ GradientRendererCG::Gradient GradientRendererCG::makeGradient(ColorInterpolation
     bool needsSampling = WTF::switchOn(colorInterpolationMethod.colorSpace,
         [&] (const ColorInterpolationMethod::SRGB&) {
             // FIXME: As an optimization we can precompute 'none' replacements and create a transformed stop list rather than falling back on gradient sampling.
-            return anyComponentIsNone(stops);
+            return CGRendererAnyGradientStopColorIsNone(stops);
         },
         [&] (const auto&) {
             return true;
@@ -123,79 +100,7 @@ GradientRendererCG::Gradient GradientRendererCG::makeGradient(ColorInterpolation
     if (needsSampling)
         return makeGradientBySampling(colorInterpolationMethod, stops);
 
-    auto hasOnlyBoundedSRGBColorStops = [] (const auto& stops) {
-        for (const auto& stop : stops) {
-            if (stop.color.colorSpace() != ColorSpaceName::SRGB)
-                return false;
-        }
-        return true;
-    };
-
-    auto numberOfStops = stops.size();
-
-    static constexpr auto reservedStops = 3;
-    Vector<CGFloat, reservedStops> locations(ReserveCapacityTag { }, numberOfStops);
-
-    Vector<CGFloat, 4 * reservedStops> colorComponents(ReserveCapacityTag { }, numberOfStops * 4);
-
-    RetainPtr cgColorSpace = [&] () -> CGColorSpaceRef {
-        if (m_colorSpace) {
-            for (const auto& stop : stops) {
-                auto components = stop.color.toResolvedColorComponentsInColorSpace(*m_colorSpace);
-                colorComponents.appendList({ components[0], components[1], components[2], components[3] });
-                locations.append(stop.offset);
-            }
-            return m_colorSpace->platformColorSpace();
-        }
-
-        // FIXME: Now that we only ever use CGGradientCreateWithColorComponents, we should investigate
-        // if there is any real benefit to using sRGB when all the stops are bounded vs just using
-        // extended sRGB for all gradients.
-        if (hasOnlyBoundedSRGBColorStops(stops)) {
-            for (const auto& stop : stops) {
-                auto [r, g, b, a] = stop.color.toColorTypeLossy<SRGBA<float>>().resolved();
-                colorComponents.appendList({ r, g, b, a });
-
-                locations.append(stop.offset);
-            }
-
-            return cachedCGColorSpaceSingleton<ColorSpaceFor<SRGBA<float>>>();
-        }
-
-        using OutputSpaceColorType = std::conditional_t<HasCGColorSpaceMapping<ColorSpaceName::ExtendedSRGB>, ExtendedSRGBA<float>, SRGBA<float>>;
-        for (const auto& stop : stops) {
-            auto [r, g, b, a] = stop.color.toColorTypeLossy<OutputSpaceColorType>().resolved();
-            colorComponents.appendList({ r, g, b, a });
-
-            locations.append(stop.offset);
-        }
-        return cachedCGColorSpaceSingleton<ColorSpaceFor<OutputSpaceColorType>>();
-    }();
-
-    // CoreGraphics has a bug where if the last two stops are at 1, it fails to extend the last stop's color. This can be visible in radial gradients.
-    auto apply139572277Workaround = [&]() {
-        if (numberOfStops < 2)
-            return;
-
-        if (locations[numberOfStops - 2] == 1.0 && locations[numberOfStops - 1] == 1.0) {
-            // Replicate the last color stop.
-            locations.append(1.0);
-
-            auto lastColorComponentIndex = 4 * (numberOfStops - 1);
-
-            colorComponents.reserveCapacity((numberOfStops + 1) * 4);
-            colorComponents.append(colorComponents[lastColorComponentIndex]);
-            colorComponents.append(colorComponents[lastColorComponentIndex + 1]);
-            colorComponents.append(colorComponents[lastColorComponentIndex + 2]);
-            colorComponents.append(colorComponents[lastColorComponentIndex + 3]);
-
-            ++numberOfStops;
-        }
-    };
-
-    apply139572277Workaround();
-
-    return Gradient { adoptCF(CGGradientCreateWithColorComponentsAndOptions(cgColorSpace.get(), colorComponents.span().data(), locations.span().data(), numberOfStops, gradientOptionsDictionarySingleton(colorInterpolationMethod))) };
+    return Gradient { adoptCF(CGRendererCopyDirectGradient(colorInterpolationMethod.alphaPremultiplication, stops, m_colorSpace.value_or(ColorSpace::SRGB()), m_colorSpace.has_value())) };
 }
 
 // MARK: - Gradient-by-sampling strategy.
@@ -210,41 +115,9 @@ GradientRendererCG::Gradient GradientRendererCG::makeGradientBySampling(ColorInt
 
 RetainPtr<CGGradientRef> GradientRendererCG::createGradientBySampling(ColorInterpolationMethod colorInterpolationMethod, const GradientColorStops::StopVector& stops, const std::optional<ColorSpace>& destinationColorSpace)
 {
-    using OutputSpaceColorType = std::conditional_t<HasCGColorSpaceMapping<ColorSpaceName::ExtendedSRGB>, ExtendedSRGBA<float>, SRGBA<float>>;
-
-    auto sampled = sampleGradientStops<OutputSpaceColorType>(colorInterpolationMethod, stops);
-
-    Vector<CGFloat> locations(sampled.locations.size());
-    Vector<CGFloat> components(sampled.colorComponents.size());
-    for (size_t i = 0; i < sampled.locations.size(); ++i)
-        locations[i] = sampled.locations[i];
-
-    RetainPtr<CGColorSpaceRef> cgColorSpace;
-    if (destinationColorSpace) {
-        constexpr auto inputColorSpace = ColorSpaceFor<OutputSpaceColorType>;
-        auto numberOfStops = sampled.locations.size();
-        for (size_t i = 0; i < numberOfStops; ++i) {
-            ColorComponents<float, 4> input {
-                sampled.colorComponents[i * 4],
-                sampled.colorComponents[i * 4 + 1],
-                sampled.colorComponents[i * 4 + 2],
-                sampled.colorComponents[i * 4 + 3]
-            };
-            auto converted = convertAndResolveColorComponents(inputColorSpace, input, *destinationColorSpace);
-            components[i * 4] = converted[0];
-            components[i * 4 + 1] = converted[1];
-            components[i * 4 + 2] = converted[2];
-            components[i * 4 + 3] = converted[3];
-        }
-        cgColorSpace = destinationColorSpace->platformColorSpace();
-    } else {
-        for (size_t i = 0; i < sampled.colorComponents.size(); ++i)
-            components[i] = sampled.colorComponents[i];
-        cgColorSpace = cachedCGColorSpaceSingleton<ColorSpaceFor<OutputSpaceColorType>>();
-    }
-
-    return adoptCF(CGGradientCreateWithColorComponentsAndOptions(cgColorSpace,
-        components.span().data(), locations.span().data(), locations.size(), gradientOptionsDictionarySingleton(colorInterpolationMethod)));
+    static_assert(HasCGColorSpaceMapping<ColorSpaceName::ExtendedSRGB>, "Sampled gradients are converted from extended sRGB.");
+    auto sampled = sampleGradientStops<ExtendedSRGBA<float>>(colorInterpolationMethod, stops);
+    return adoptCF(CGRendererCopySampledGradient(CGRendererSampledGradientStops { WTF::move(sampled.locations), WTF::move(sampled.colorComponents) }, colorInterpolationMethod.alphaPremultiplication, destinationColorSpace.value_or(ColorSpace::SRGB()), destinationColorSpace.has_value()));
 }
 
 // MARK: - Drawing functions.

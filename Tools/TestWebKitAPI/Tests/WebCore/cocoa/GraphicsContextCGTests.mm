@@ -33,6 +33,7 @@
 #import <WebCore/ColorSpace.h>
 #import <WebCore/FloatRoundedRect.h>
 #import <WebCore/GraphicsContextCG.h>
+#import <WebCore/GraphicsContextSwiftBridge.h>
 #import <WebCore/IOSurface.h>
 #import <WebCore/NativeImage.h>
 #import <WebCore/Path.h>
@@ -475,6 +476,161 @@ TEST(GraphicsContextTests, FillsWithBlurredShadowWithoutShadowBlurDrawCGShadows)
     for (size_t i = 3; i < actualPixels.size(); i += 4)
         visiblePixels += !!actualPixels[i];
     EXPECT_GT(visiblePixels, 900u);
+}
+
+// A renderer call that reaches back into its own context: Swift's call made through a GraphicsContextView or a
+// LentGraphicsContext of it, as callInRendererCallForTesting() does from C++. The renderer's call has the state borrowed, so
+// a draw nested in it overlaps its access to the renderer, and a setter would free a brush or colour the call borrows.
+static RetainPtr<CGContextRef> makeBusyGuardContext()
+{
+    return adoptCF(CGBitmapContextCreate(nullptr, 4, 4, 8, 16, ColorSpace::SRGB().platformColorSpace(), kCGImageAlphaPremultipliedLast));
+}
+
+TEST(GraphicsContextBusyGuardDeathTest, NestedDrawTraps)
+{
+    RetainPtr cgContext = makeBusyGuardContext();
+    GraphicsContextCG ctx(cgContext.get());
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        ctx.fillRect(FloatRect { 0, 0, 1, 1 });
+    }), "");
+}
+
+TEST(GraphicsContextBusyGuardDeathTest, NestedViewSettersTrap)
+{
+    RetainPtr cgContext = makeBusyGuardContext();
+    GraphicsContextCG ctx(cgContext.get());
+    GraphicsContextView view { ctx };
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.setFillColor(Color::red);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.setFillRule(WindRule::EvenOdd);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.setAlpha(0.5f);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.setCompositeOperation(CompositeOperator::Copy, BlendMode::Normal);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.setImageInterpolationQuality(InterpolationQuality::High);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        view.clearDropShadow();
+    }), "");
+}
+
+TEST(GraphicsContextBusyGuardDeathTest, NestedLentSettersTrap)
+{
+    RetainPtr cgContext = makeBusyGuardContext();
+    GraphicsContextCG ctx(cgContext.get());
+    LentGraphicsContext lent { ctx };
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setAlpha(0.5f);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setCompositeOperation(CompositeOperator::Copy, BlendMode::Normal);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setShouldSubpixelQuantizeFonts(true);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setFillRule(WindRule::EvenOdd);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setFillColor(Color::red);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setStrokeColor(Color::red);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setStrokeConicGradient(FloatPoint { }, 0, GradientColorStops { });
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setFillLinearGradient(FloatPoint { }, FloatPoint { 1, 1 }, GradientColorStops { });
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setStrokeThickness(2);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setStrokeStyle(StrokeStyle::DashedStroke);
+    }), "");
+    ASSERT_DEATH_IF_SUPPORTED(ctx.callInRendererCallForTesting([&] {
+        lent.setDropShadow(FloatSize { 1, 1 }, 2, Color::red);
+    }), "");
+}
+
+// The control: what the guard must not stop. The same setters outside a renderer call, in one of another context, and in
+// the context after a call has ended all run.
+TEST(GraphicsContextBusyGuardTests, SettersOutsideTheCallRun)
+{
+    RetainPtr cgContext = makeBusyGuardContext();
+    GraphicsContextCG ctx(cgContext.get());
+    GraphicsContextView view { ctx };
+    LentGraphicsContext lent { ctx };
+    view.setFillColor(Color::red);
+    view.setFillRule(WindRule::EvenOdd);
+    view.setAlpha(0.5f);
+    view.setCompositeOperation(CompositeOperator::Copy, BlendMode::Normal);
+    view.setImageInterpolationQuality(InterpolationQuality::High);
+    lent.setAlpha(0.25f);
+    lent.setCompositeOperation(CompositeOperator::SourceOver, BlendMode::Normal);
+    lent.setShouldSubpixelQuantizeFonts(true);
+    lent.setFillRule(WindRule::EvenOdd);
+    lent.setStrokeColor(Color::blue);
+    lent.setStrokeConicGradient(FloatPoint { }, 0, GradientColorStops { });
+    lent.setFillLinearGradient(FloatPoint { }, FloatPoint { 1, 1 }, GradientColorStops { });
+    lent.setStrokeThickness(2);
+    lent.setStrokeStyle(StrokeStyle::DashedStroke);
+    lent.setDropShadow(FloatSize { 1, 1 }, 2, Color::red);
+    lent.setFillColor(Color::red);
+    EXPECT_EQ(ctx.fillColor(), Color::red);
+    EXPECT_EQ(ctx.fillRule(), WindRule::EvenOdd);
+    EXPECT_EQ(ctx.alpha(), 0.25f);
+
+    RetainPtr otherCGContext = makeBusyGuardContext();
+    GraphicsContextCG other(otherCGContext.get());
+    GraphicsContextView otherView { other };
+    ctx.callInRendererCallForTesting([&] {
+        otherView.setFillColor(Color::blue);
+        other.fillRect(FloatRect { 0, 0, 1, 1 });
+    });
+    EXPECT_EQ(other.fillColor(), Color::blue);
+
+    // The call left the context idle: a call after it, and a setter, run.
+    ctx.callInRendererCallForTesting([] { });
+    view.setFillColor(Color::green);
+    ctx.fillRect(FloatRect { 0, 0, 1, 1 });
+    EXPECT_EQ(ctx.fillColor(), Color::green);
+}
+
+// A scaled image buffer is enlarged by the scale to whole pixels, and its context maps the size, or the rect, onto it: the
+// same buffer and transform as an image buffer of the enlarged size scaled, or translated and scaled, by hand.
+TEST(GraphicsContextScaledImageBufferTests, MapsTheSizeOrRectOntoTheBuffer)
+{
+    RetainPtr cgContext = makeBusyGuardContext();
+    GraphicsContextCG ctx(cgContext.get());
+
+    RefPtr sizeBuffer = ctx.createScaledImageBuffer(FloatSize { 10.25, 5 }, FloatSize { 2, 3 });
+    ASSERT_TRUE(sizeBuffer);
+    EXPECT_EQ(sizeBuffer->logicalSize(), (FloatSize { 21, 15 }));
+    RefPtr expectedSizeBuffer = ctx.createImageBuffer(FloatSize { 21, 15 });
+    ASSERT_TRUE(expectedSizeBuffer);
+    expectedSizeBuffer->context().scale(FloatSize { 21, 15 } / FloatSize { 10.25, 5 });
+    EXPECT_EQ(sizeBuffer->context().getCTM(), expectedSizeBuffer->context().getCTM());
+
+    // The rect scales to (2.5, 5, 6, 8), whose enclosing rect is (2, 5, 7, 8).
+    RefPtr rectBuffer = ctx.createScaledImageBuffer(FloatRect { 1.25, 2.5, 3, 4 }, FloatSize { 2, 2 });
+    ASSERT_TRUE(rectBuffer);
+    EXPECT_EQ(rectBuffer->logicalSize(), (FloatSize { 7, 8 }));
+    RefPtr expectedRectBuffer = ctx.createImageBuffer(FloatSize { 7, 8 });
+    ASSERT_TRUE(expectedRectBuffer);
+    expectedRectBuffer->context().translate(-2, -5);
+    expectedRectBuffer->context().scale(FloatSize { 2, 2 });
+    EXPECT_EQ(rectBuffer->context().getCTM(), expectedRectBuffer->context().getCTM());
+
+    EXPECT_FALSE(ctx.createScaledImageBuffer(FloatSize { 0, 5 }, FloatSize { 2, 2 }));
+    EXPECT_FALSE(ctx.createScaledImageBuffer(FloatRect { 1, 1, 0, 4 }, FloatSize { 2, 2 }));
 }
 
 } // namespace TestWebKitAPI

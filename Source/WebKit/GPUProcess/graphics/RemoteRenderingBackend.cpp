@@ -255,16 +255,6 @@ IOSurfaceRef RemoteRenderingBackend::surfaceForCopy(ImageBuffer& imageBuffer, bo
 }
 #endif
 
-#if USE(CG)
-RefPtr<NativeImage> RemoteRenderingBackend::createTransientNativeImage(CGImageRef image)
-{
-    RefPtr nativeImage = NativeImage::create(RetainPtr { image });
-    if (nativeImage)
-        CGImageSetCachingFlags(nativeImage->platformImage().get(), kCGImageCachingTransient);
-    return nativeImage;
-}
-#endif
-
 void RemoteRenderingBackend::cacheFont(FontInternalAttributes fontAttributes, FontPlatformDataAttributes platformData, OptionalRenderingResourceIdentifier fontCustomPlatformDataIdentifier)
 {
     Ref attributes = FontAttributesBox::create(WTF::move(fontAttributes), WTF::move(platformData));

@@ -233,7 +233,12 @@ final class RemoteImageBufferSet {
                 copyRegion.subtract(dirtyRegion)
                 copyRect = WebCore.intersection(WebCore.FloatRect(copyRegion.bounds()), layerBounds)
                 if !copyRect.isEmpty() {
-                    context.drawImageBuffer(backBuffer, copyRect, copyRect, .Copy, .Normal)
+                    context.drawImageBuffer(
+                        backBuffer,
+                        copyRect,
+                        copyRect,
+                        WebCore.GraphicsContextSwiftBridge.rasterOptions(.Copy, .Normal)
+                    )
                 }
             }
         }
@@ -248,7 +253,11 @@ final class RemoteImageBufferSet {
             for index in rects.indices where copyRect.intersects(rects[index]) {
                 frontBufferIsCleared = false
             }
-            context.clipToRects(rects)
+            var clipPath = WebCore.Path()
+            for index in rects.indices {
+                clipPath.addRect(rects[index])
+            }
+            context.clipPath(clipPath, .EvenOdd)
         }
 
         if requiresClearedPixels && !frontBufferIsCleared {

@@ -73,13 +73,13 @@ public:
     virtual void add(PathContinuousRoundedRect) = 0;
     virtual void add(PathCloseSubpath) = 0;
 
-    void addLinesForRect(const FloatRect&);
+    void addLinesForRect(FloatRect);
     static Vector<PathSegment, 10> beziersForRoundedRect(const FloatRoundedRect&);
 
     virtual void applySegments(NOESCAPE const PathSegmentApplier&) const;
     virtual bool applyElements(NOESCAPE const PathElementApplier&) const = 0;
 
-    virtual bool transform(const AffineTransform&) = 0;
+    virtual bool transform(AffineTransform) = 0;
 
     virtual std::optional<PathSegment> singleSegment() const { return std::nullopt; }
 

@@ -521,12 +521,12 @@ public import WebCore_Private.Core.CGRendererSwiftBridge
 
     // A color of an effect, in its operating color space (FilterEffectView's colors).
     public static func colorComponents(_ color: WebCore.Color, in colorSpace: WebCore.ColorSpace) -> WebCore.FilterColorComponents {
-        WebCore.filterEffectColorComponents(color, colorSpace)
+        WebCore.filterColorComponents(color, colorSpace)
     }
 
     // A color of an effect with its opacity, in its operating color space (FEFlood's and FEDropShadow's).
     public static func colorComponents(_ color: WebCore.Color, opacity: Float, in colorSpace: WebCore.ColorSpace) -> WebCore.FilterColorComponents {
-        WebCore.filterEffectColorComponents(color.colorWithAlphaMultipliedBy(opacity), colorSpace)
+        WebCore.filterColorComponents(color.colorWithAlphaMultipliedBy(opacity), colorSpace)
     }
 
     // sRGB, the operating color space of an effect that has none of its own (FEImage).

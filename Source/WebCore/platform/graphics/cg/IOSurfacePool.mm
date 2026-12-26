@@ -74,15 +74,5 @@ void IOSurfacePool::addSurface(std::unique_ptr<IOSurface>&& surface)
     IOSurface::addPoolSurface(m_swiftState, facade->releaseSwiftState());
 }
 
-void IOSurfacePool::setPoolSize(size_t poolSizeInBytes)
-{
-    IOSurface::setPoolSize(m_swiftState, poolSizeInBytes);
-}
-
-void IOSurfacePool::discardAllSurfaces()
-{
-    IOSurface::discardAllPoolSurfaces(m_swiftState);
-}
-
 }
 #endif // HAVE(IOSURFACE)

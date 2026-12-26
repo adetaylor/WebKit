@@ -39,7 +39,7 @@ class ProcessIdentity;
 namespace WebKit {
 
 // ImageBufferBackend for small LayerBacking stores.
-class ImageBufferShareableMappedIOSurfaceBitmapBackend final : public WebCore::ImageBufferCGBackend, public ImageBufferBackendHandleSharing {
+class SWIFT_PRIVATE_FILEID("WebKit/ImageBufferBackends.swift") ImageBufferShareableMappedIOSurfaceBitmapBackend final : public WebCore::ImageBufferCGBackend, public ImageBufferBackendHandleSharing {
     WTF_MAKE_TZONE_ALLOCATED(ImageBufferShareableMappedIOSurfaceBitmapBackend);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ImageBufferShareableMappedIOSurfaceBitmapBackend);
     WTF_MAKE_NONCOPYABLE(ImageBufferShareableMappedIOSurfaceBitmapBackend);
@@ -64,9 +64,9 @@ private:
     unsigned bytesPerRow() const final;
     RefPtr<WebCore::NativeImage> copyNativeImage() final;
     RefPtr<WebCore::NativeImage> createNativeImageReference() final;
-    RefPtr<WebCore::NativeImage> sinkIntoNativeImage() final;
+    SWIFT_UNSAFE RefPtr<WebCore::NativeImage> sinkIntoNativeImage() final;
     bool isInUse() const final;
-    void releaseGraphicsContext() final;
+    SWIFT_UNSAFE void releaseGraphicsContext() final;
     bool hasGraphicsContext() const final { return !!m_context; }
     bool setVolatile() final;
     WebCore::SetNonVolatileResult setNonVolatile() final;
@@ -77,8 +77,9 @@ private:
     void putPixelBuffer(const WebCore::PixelBufferSourceView&, const WebCore::IntRect&, const WebCore::IntPoint&, WebCore::AlphaPremultiplication) final;
     void flushContext() final;
 
-    std::unique_ptr<WebCore::IOSurface> m_surface;
-    std::optional<WebCore::IOSurface::Locker<WebCore::IOSurface::AccessMode::ReadWrite>> m_lock;
+    // Unavailable in Swift, which would write them through the file id: the lock keeps the surface's memory mapped.
+    SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<WebCore::IOSurface> m_surface;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::optional<WebCore::IOSurface::Locker<WebCore::IOSurface::AccessMode::ReadWrite>> m_lock;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebKit

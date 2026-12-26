@@ -71,16 +71,6 @@ static_assert(static_cast<int>(ShadowBlurType::NoShadow) == ShadowBlur::NoShadow
 static_assert(static_cast<int>(ShadowBlurType::SolidShadow) == ShadowBlur::SolidShadow);
 static_assert(static_cast<int>(ShadowBlurType::BlurShadow) == ShadowBlur::BlurShadow);
 
-static ShadowBlurSize shadowBlurSize(const FloatSize& size)
-{
-    return { size.width(), size.height() };
-}
-
-static ShadowBlurRect shadowBlurRect(const FloatRect& rect)
-{
-    return { rect.x(), rect.y(), rect.width(), rect.height() };
-}
-
 static ShadowBlurCornerRadii shadowBlurCornerRadii(const CornerRadii& radii)
 {
     return { shadowBlurSize(radii.topLeft()), shadowBlurSize(radii.topRight()), shadowBlurSize(radii.bottomLeft()), shadowBlurSize(radii.bottomRight()) };

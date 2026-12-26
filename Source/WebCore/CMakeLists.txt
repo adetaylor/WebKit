@@ -3483,6 +3483,13 @@ set(_webcore_swift_interop_sources_all_ports
 
     loader/TextResourceDecoder.cpp
 
+    platform/graphics/GraphicsContext.cpp
+    platform/graphics/Path.cpp
+    platform/graphics/PathStream.cpp
+    platform/graphics/PixelBuffer.cpp
+
+    platform/graphics/displaylists/DisplayListItems.cpp
+    platform/graphics/displaylists/DisplayListRecorder.cpp
     page/scrolling/ScrollingTree.cpp
     page/scrolling/ScrollingTreeLatchingController.cpp
     page/scrolling/ScrollingTreeScrollingNode.cpp
@@ -3803,7 +3810,12 @@ if (APPLE)
         platform/graphics/avfoundation/objc/AVOutputDeviceMenuControllerTargetPicker.mm
         platform/graphics/avfoundation/objc/AVRoutePickerViewTargetPicker.mm
 
+        platform/graphics/cg/ColorCG.cpp
+        platform/graphics/cg/GradientRendererCG.cpp
         platform/graphics/cg/GraphicsContextCG.cpp
+        platform/graphics/cg/ImageBufferCGBitmapBackend.cpp
+        platform/graphics/cg/ImageUtilitiesCG.cpp
+        platform/graphics/cg/NativeImageCG.cpp
         platform/graphics/cg/ShareableBitmapCG.mm
 
         platform/graphics/cocoa/MeshGradientRendererMetal.mm
@@ -3820,11 +3832,12 @@ if (APPLE)
         platform/graphics/filters/FilterResults.cpp
 
         platform/graphics/filters/parameters/FEImageBridge.cpp
-        platform/graphics/filters/parameters/SourceGraphicBridge.cpp
 
         rendering/CSSFilterRenderer.cpp
+        rendering/CSSFilterRendererView.cpp
 
         svg/graphics/filters/SVGFilterRenderer.cpp
+        svg/graphics/filters/SVGFilterRendererView.cpp
 
         Modules/encryptedmedia/InitDataRegistry.cpp
 
@@ -4169,6 +4182,15 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitorClient.swift
         ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitorManager.swift
         ${WEBCORE_DIR}/platform/graphics/MediaPlaybackTargetPicker.swift
+        ${WEBCORE_DIR}/platform/graphics/PixelBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsContext.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsTypes.swift
+        ${WEBCORE_DIR}/platform/graphics/ImageBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/SerializedImageBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/ImageBufferBackend.swift
+        ${WEBCORE_DIR}/platform/graphics/NativeImage.swift
+        ${WEBCORE_DIR}/platform/graphics/PathImpl.swift
+        ${WEBCORE_DIR}/platform/graphics/PathStream.swift
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
         ${WEBCORE_DIR}/platform/graphics/CheckedMath.swift
         ${WEBCORE_DIR}/platform/graphics/LogArguments.swift
@@ -4176,12 +4198,24 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/PixelConversionSIMD.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionScalar.swift
         ${WEBCORE_DIR}/platform/graphics/PixelTransfer.swift
+        ${WEBCORE_DIR}/platform/graphics/PlatformDynamicRangeLimit.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurDrawing.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurGeometry.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurKernel.swift
         ${WEBCORE_DIR}/platform/graphics/ShareableBitmapLayout.swift
         ${WEBCORE_DIR}/platform/graphics/SwiftMediaPlayerClientAdapter.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/CGConversions.swift
         ${WEBCORE_DIR}/platform/graphics/cg/CGRenderer.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/CGRendererClip.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/CGRendererHelpers.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/CGRendererPath.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/CGSubimageCache.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/ColorCG.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/GraphicsContextCGCapture.swift
+        ${WEBCORE_DIR}/platform/graphics/Gradient.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/GradientCG.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/PatternCG.swift
+        ${WEBCORE_DIR}/platform/graphics/displaylists/DisplayListRecorder.swift
         ${WEBCORE_DIR}/platform/mediastream/CaptureSourceDecisions.swift
         ${WEBCORE_DIR}/platform/mediastream/MediaConstraintsEngine.swift
         ${WEBCORE_DIR}/platform/graphics/mac/controls/MacControlPainter.swift
@@ -4196,9 +4230,12 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/mock/MockVideoSettings.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/ScreenCaptureKitCapturer.swift
         ${WEBCORE_DIR}/platform/mediastream/cocoa/ScreenCaptureKitSharingSessionManager.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/ImageBufferCGBackend.swift
         ${WEBCORE_DIR}/platform/graphics/cg/ImageBufferSurface.swift
+        ${WEBCORE_DIR}/platform/graphics/cg/ImageUtilitiesCG.swift
         ${WEBCORE_DIR}/platform/graphics/cg/ShareableBitmapCG.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/IOSurface.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/ShareableGainMap.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/VImageBridge.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/VImageBridge+BoxConvolve.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/VImageBridge+ColorMatrix.swift
@@ -4225,13 +4262,30 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/coreimage/FilterImageCoreImage.swift
         ${WEBCORE_DIR}/platform/graphics/coretext/FontCascadeCharacters.swift
         ${WEBCORE_DIR}/platform/graphics/coretext/FontCoreText.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEBlend.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEColorMatrix.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEComponentTransfer.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEComposite.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEConvolveMatrix.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEDisplacementMap.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEDropShadow.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEFlood.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEGaussianBlur.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FELighting.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEMorphology.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEOffset.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FETurbulence.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterApply.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterDescriptions.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterEffect.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterEngine.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterGeometryMath.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterImageImpl.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterMath.swift
         ${WEBCORE_DIR}/platform/graphics/filters/LightingModel.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/LightSources.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterRenderingModes.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterWrites.swift
         ${WEBCORE_DIR}/platform/graphics/filters/ParallelRows.swift
         ${WEBCORE_DIR}/platform/graphics/filters/software/FEBlendSoftwareApplier.swift
         ${WEBCORE_DIR}/platform/graphics/filters/software/FEColorMatrixSoftwareApplier.swift
@@ -5565,13 +5619,30 @@ else ()
         ${WEBCORE_DIR}/platform/graphics/Arm64Truncating.swift
         ${WEBCORE_DIR}/platform/graphics/AV1Utilities.swift
         ${WEBCORE_DIR}/platform/graphics/CheckedMath.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEBlend.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEColorMatrix.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEComponentTransfer.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEComposite.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEConvolveMatrix.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEDisplacementMap.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEDropShadow.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEFlood.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEGaussianBlur.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FELighting.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEMorphology.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FEOffset.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FETurbulence.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterApply.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterDescriptions.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterEffect.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterEngine.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterGeometryMath.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterImageImpl.swift
         ${WEBCORE_DIR}/platform/graphics/filters/FilterMath.swift
         ${WEBCORE_DIR}/platform/graphics/filters/LightingModel.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/LightSources.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterRenderingModes.swift
+        ${WEBCORE_DIR}/platform/graphics/filters/FilterWrites.swift
         ${WEBCORE_DIR}/platform/graphics/filters/ParallelRows.swift
         ${WEBCORE_DIR}/platform/graphics/filters/software/FEBlendSoftwareApplier.swift
         ${WEBCORE_DIR}/platform/graphics/filters/software/FEColorMatrixSoftwareApplier.swift
@@ -5607,10 +5678,20 @@ else ()
         ${WEBCORE_DIR}/platform/graphics/PathSegmentData.swift
         ${WEBCORE_DIR}/platform/graphics/PathTraversalState.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
+        ${WEBCORE_DIR}/platform/graphics/PixelBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsContext.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsTypes.swift
+        ${WEBCORE_DIR}/platform/graphics/ImageBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/SerializedImageBuffer.swift
+        ${WEBCORE_DIR}/platform/graphics/ImageBufferBackend.swift
+        ${WEBCORE_DIR}/platform/graphics/NativeImage.swift
+        ${WEBCORE_DIR}/platform/graphics/PathImpl.swift
+        ${WEBCORE_DIR}/platform/graphics/PathStream.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionScalar.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionSIMD.swift
         ${WEBCORE_DIR}/platform/graphics/PixelTransfer.swift
+        ${WEBCORE_DIR}/platform/graphics/PlatformDynamicRangeLimit.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurDrawing.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurGeometry.swift
         ${WEBCORE_DIR}/platform/graphics/ShadowBlurKernel.swift

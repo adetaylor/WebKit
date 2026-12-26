@@ -33,7 +33,19 @@
 #if USE(CG)
 #include <CoreFoundation/CoreFoundation.h>
 #include <span>
+#include <wtf/CompletionHandler.h>
+#include <wtf/FileHandle.h>
 #include <wtf/WorkQueue.h>
+
+// The SDK declares the result non-null; the check in the C++ this replaces kept a null result from being used, so Swift sees an Optional.
+// The parameter is non-null to Swift too (the SDK's cg_nullable is empty there), so no Swift client passes a null color space;
+// C++ sees the SDK's own nullable parameter, which a non-null redeclaration would conflict with (-Wnullability).
+// Outside the namespace, so it redeclares the SDK's C function and does not declare a new C++ one.
+#if defined(__swift__)
+CF_RETURNS_RETAINED CGColorSpaceRef _Nullable CGColorSpaceCreateCopyWithStandardRange(CGColorSpaceRef _Nonnull);
+#else
+CF_RETURNS_RETAINED CGColorSpaceRef _Nullable CGColorSpaceCreateCopyWithStandardRange(CGColorSpaceRef _Nullable);
+#endif
 #endif
 
 namespace WebCore {
@@ -55,6 +67,18 @@ WEBCORE_EXPORT String encodeDataURL(RefPtr<NativeImage>, String mimeType, std::o
 WEBCORE_EXPORT String encodeDataURL(RefPtr<ImageBuffer>, String mimeType, std::optional<double> quality = std::nullopt);
 
 #if USE(CG)
+// A name for Swift, which cannot spell a class template's specialization in a signature it implements.
+using ImageTranscodingPathVector = Vector<String>;
+using OptionalImageEncodingQuality = std::optional<double>;
+
+// Call-only helpers of the Swift transcoding functions (ImageUtilitiesCG.swift). makeString is a variadic template and
+// openTemporaryFile takes StringViews, neither of which Swift can call.
+// FIXME: Remove with the C++ FileSystem and MIMETypeRegistry entries, once they take a String Swift can pass.
+std::pair<String, FileSystem::FileHandle> openTemporaryFileWithDotSuffix(const String& prefix, const String& extension);
+// MIMETypeRegistry::mimeTypeForPath takes a StringView.
+// FIXME: Remove with MIMETypeRegistry::mimeTypeForPath's StringView.
+String mimeTypeForImagePath(const String& path);
+
 WEBCORE_EXPORT WorkQueue& sharedImageTranscodingQueueSingleton();
 
 // Given a list of files' 'paths' and 'allowedMIMETypes', the function returns a list
@@ -80,13 +104,23 @@ enum class ImageDecodingError : uint8_t {
 WEBCORE_EXPORT String descriptionString(ImageDecodingError);
 WEBCORE_EXPORT std::expected<std::pair<String, Vector<IntSize>>, ImageDecodingError> utiAndAvailableSizesFromImageData(std::span<const uint8_t>);
 WEBCORE_EXPORT std::expected<Vector<std::pair<String, float>>, ImageDecodingError> imageMetadataFromImageData(std::span<const uint8_t>);
+using VectorRefShareableBitmap = Vector<Ref<ShareableBitmap>>;
+using RefPtrSharedBuffer = RefPtr<SharedBuffer>;
 WEBCORE_EXPORT RefPtr<SharedBuffer> createIconDataFromBitmaps(Vector<Ref<ShareableBitmap>>);
 
-Vector<uint8_t> encodeData(CGImageRef, String mimeType, std::optional<double> quality = std::nullopt);
-WEBCORE_EXPORT String encodeDataURL(CGImageRef, String mimeType, std::optional<double> quality = std::nullopt);
-NODELETE WEBCORE_EXPORT uint8_t verifyImageBufferIsBigEnough(std::span<const uint8_t> buffer);
-RetainPtr<CFStringRef> utiFromImageBufferMIMEType(String mimeType);
-NODELETE CFStringRef jpegUTI();
+// NativeImageCocoa's tiffRepresentation(): the TIFF data of the images' platform images, null without images.
+using VectorRefConstNativeImage = Vector<Ref<const NativeImage>>;
+CF_RETURNS_RETAINED CFDataRef _Nullable tiffDataOfNativeImages(VectorRefConstNativeImage);
+
+Vector<uint8_t> encodeData(CGImageRef _Nullable imageToEncode, String mimeType, std::optional<double> quality = std::nullopt);
+WEBCORE_EXPORT String encodeDataURL(CGImageRef _Nullable imageToEncode, String mimeType, std::optional<double> quality = std::nullopt);
+// verifyImageBufferIsBigEnough() is Swift's (ImageUtilitiesCG.swift), which names the span through this alias.
+using ConstByteSpan = std::span<const uint8_t>;
+using RetainPtrCFString = RetainPtr<CFStringRef>;
+RetainPtrCFString utiFromImageBufferMIMEType(String mimeType);
+NODELETE CF_RETURNS_RETAINED CFStringRef _Nonnull jpegUTI();
+CF_RETURNS_RETAINED CFDictionaryRef _Nullable imagePropertiesForDestinationUTIAndQuality(CFStringRef _Nonnull destinationUTI, OptionalImageEncodingQuality);
+CF_RETURNS_RETAINED CGImageRef _Nonnull createStandardRangeImageForPNGEncoding(CGImageRef _Nonnull);
 #endif
 
 // For the implementations, not to be called directly.

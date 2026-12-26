@@ -42,25 +42,6 @@ using namespace WebCore;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferShareableBitmapBackend);
 
-IntSize ImageBufferShareableBitmapBackend::calculateSafeBackendSize(WebCore::ImageBufferParameters parameters)
-{
-    IntSize backendSize = parameters.backendSize();
-    if (backendSize.isEmpty())
-        return { };
-
-    CheckedUint32 numBytes = ShareableBitmapConfiguration::calculateSizeInBytes(backendSize, parameters.bufferFormat.pixelFormat, parameters.colorSpace);
-    if (numBytes.hasOverflowed())
-        return { };
-
-    return backendSize;
-}
-
-unsigned ImageBufferShareableBitmapBackend::calculateBytesPerRow(IntSize backendSize, PixelFormat pixelFormat, ColorSpace colorSpace)
-{
-    ASSERT(!backendSize.isEmpty());
-    return ShareableBitmapConfiguration::calculateBytesPerRow(backendSize, pixelFormat, colorSpace);
-}
-
 std::unique_ptr<ImageBufferShareableBitmapBackend> ImageBufferShareableBitmapBackend::create(const WebCore::ImageBufferParameters& parameters, const ImageBufferCreationContext& creationContext)
 {
 #if ENABLE(PIXEL_FORMAT_RGBA16F)
@@ -162,11 +143,6 @@ void ImageBufferShareableBitmapBackend::releaseGraphicsContext()
     m_context = nullptr;
 }
 
-bool ImageBufferShareableBitmapBackend::canMapBackingStore() const
-{
-    return true;
-}
-
 std::optional<ImageBufferBackendHandle> ImageBufferShareableBitmapBackend::createBackendHandle(SharedMemory::Protection protection) const
 {
     if (auto handle = m_bitmap->createHandle(protection))
@@ -180,35 +156,12 @@ void ImageBufferShareableBitmapBackend::transferToNewContext(const ImageBufferCr
         m_bitmap->setOwnershipOfMemory(creationContext.resourceOwner);
 }
 
-unsigned ImageBufferShareableBitmapBackend::bytesPerRow() const
-{
-    return m_bitmap->bytesPerRow();
-}
-
 #if USE(CAIRO)
 RefPtr<cairo_surface_t> ImageBufferShareableBitmapBackend::createCairoSurface()
 {
     return m_bitmap->createPersistentCairoSurface();
 }
 #endif
-
-RefPtr<NativeImage> ImageBufferShareableBitmapBackend::copyNativeImage()
-{
-#if USE(CG)
-    if (m_core)
-        return NativeImage::create(m_core.createImage());
-#endif
-    return NativeImage::create(m_bitmap->createPlatformImage(CopyBackingStore));
-}
-
-RefPtr<NativeImage> ImageBufferShareableBitmapBackend::createNativeImageReference()
-{
-#if USE(CG)
-    if (m_core)
-        return NativeImage::create(m_core.createImageReference());
-#endif
-    return NativeImage::create(m_bitmap->createPlatformImage(DontCopyBackingStore));
-}
 
 void ImageBufferShareableBitmapBackend::getPixelBuffer(const IntRect& srcRect, PixelBuffer& destination)
 {

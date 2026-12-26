@@ -26,7 +26,6 @@
 #include "FEConvolveMatrix.h"
 
 #include "Filter.h"
-#include <wtf/text/TextStream.h>
 
 #if ENABLE(WEBCORE_SWIFT)
 #include "WebCore-Swift.h"
@@ -53,115 +52,10 @@ bool FEConvolveMatrix::operator==(const FEConvolveMatrix& other) const
     return FilterEffect::operator==(other) && m_parameters == other.m_parameters;
 }
 
-void FEConvolveMatrix::setKernelSize(const IntSize& kernelSize)
+// Out of line so that this file holds the class's key function and its vtable is emitted here, not by the Swift implementations.
+WTF::TextStream& FEConvolveMatrix::externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const
 {
-    ASSERT(kernelSize.width() > 0);
-    ASSERT(kernelSize.height() > 0);
-    m_parameters.kernelSize = kernelSize;
-}
-
-void FEConvolveMatrix::setKernel(const Vector<float>& kernel)
-{
-    m_parameters.kernel = kernel;
-}
-
-bool FEConvolveMatrix::setDivisor(float divisor)
-{
-    ASSERT(divisor);
-    if (m_parameters.divisor == divisor)
-        return false;
-    m_parameters.divisor = divisor;
-    return true;
-}
-
-bool FEConvolveMatrix::setBias(float bias)
-{
-    if (m_parameters.bias == bias)
-        return false;
-    m_parameters.bias = bias;
-    return true;
-}
-
-bool FEConvolveMatrix::setTargetOffset(const IntPoint& targetOffset)
-{
-    ASSERT(IntRect(IntPoint::zero(), m_parameters.kernelSize).contains(targetOffset));
-    if (m_parameters.targetOffset == targetOffset)
-        return false;
-    m_parameters.targetOffset = targetOffset;
-    return true;
-}
-
-bool FEConvolveMatrix::setEdgeMode(EdgeModeType edgeMode)
-{
-    if (m_parameters.edgeMode == edgeMode)
-        return false;
-    m_parameters.edgeMode = edgeMode;
-    return true;
-}
-
-bool FEConvolveMatrix::setKernelUnitLength(const FloatPoint& kernelUnitLength)
-{
-    ASSERT(kernelUnitLength.x() > 0);
-    ASSERT(kernelUnitLength.y() > 0);
-    if (m_parameters.kernelUnitLength == kernelUnitLength)
-        return false;
-    m_parameters.kernelUnitLength = kernelUnitLength;
-    return true;
-}
-
-bool FEConvolveMatrix::setPreserveAlpha(bool preserveAlpha)
-{
-    if (m_parameters.preserveAlpha == preserveAlpha)
-        return false;
-    m_parameters.preserveAlpha = preserveAlpha;
-    return true;
-}
-
-OptionSet<FilterRenderingMode> FEConvolveMatrix::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    if (feConvolveMatrixSupportsCoreImage(m_parameters.edgeMode))
-        modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
-static TextStream& operator<<(TextStream& ts, const EdgeModeType& type)
-{
-    switch (type) {
-    case EdgeModeType::Unknown:
-        ts << "UNKNOWN"_s;
-        break;
-    case EdgeModeType::Duplicate:
-        ts << "DUPLICATE"_s;
-        break;
-    case EdgeModeType::Wrap:
-        ts << "WRAP"_s;
-        break;
-    case EdgeModeType::None:
-        ts << "NONE"_s;
-        break;
-    }
-    return ts;
-}
-
-TextStream& FEConvolveMatrix::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feConvolveMatrix"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-
-    ts << " order=\"" << m_parameters.kernelSize << '"';
-    ts << " kernelMatrix=\"" << m_parameters.kernel << '"';
-    ts << " divisor=\"" << m_parameters.divisor << '"';
-    ts << " bias=\"" << m_parameters.bias << '"';
-    ts << " target=\"" << m_parameters.targetOffset << '"';
-    ts << " edgeMode=\"" << m_parameters.edgeMode << '"';
-    ts << " kernelUnitLength=\"" << m_parameters.kernelUnitLength << '"';
-    ts << " preserveAlpha=\"" << m_parameters.preserveAlpha << '"';
-
-    ts << "]\n"_s;
-    return ts;
+    return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation);
 }
 
 }; // namespace WebCore

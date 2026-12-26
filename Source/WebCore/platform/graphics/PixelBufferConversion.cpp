@@ -46,19 +46,10 @@ namespace WebCore {
 // The conversions themselves are in PixelConversion.swift. Swift assumes that the bytes it reads don't
 // overlap the bytes it writes, so these forwarders route overlapping views.
 
-static bool spansOverlap(std::span<const uint8_t> a, std::span<const uint8_t> b)
-{
-    if (a.empty() || b.empty())
-        return false;
-    auto aStart = reinterpret_cast<uintptr_t>(a.data());
-    auto bStart = reinterpret_cast<uintptr_t>(b.data());
-    return aStart < bStart + b.size() && bStart < aStart + a.size();
-}
-
 void convertImagePixels(const ConstPixelBufferConversionView& source, const PixelBufferConversionView& destination, const IntSize& destinationSize)
 {
     MutablePixelBytes destinationBytes { destination.rows };
-    if (!spansOverlap(source.rows, destination.rows)) {
+    if (!pixelBytesOverlap(source.rows, destination.rows)) {
         PixelBytes sourceBytes { source.rows };
         pixelConversionConvert(source.format, source.bytesPerRow, sourceBytes, destination.format, destination.bytesPerRow, destinationBytes, destinationSize.width(), destinationSize.height());
         return;
@@ -79,7 +70,7 @@ void convertImagePixels(const ConstPixelBufferConversionView& source, const Pixe
 void copyRowsInternal(unsigned sourceBytesPerRow, std::span<const uint8_t> source, unsigned destinationBytesPerRow, std::span<uint8_t> destination, unsigned rows, unsigned copyBytesPerRow)
 {
     MutablePixelBytes destinationBytes { destination };
-    if (spansOverlap(source, destination)) {
+    if (pixelBytesOverlap(source, destination)) {
         Vector<uint8_t> sourceCopy(source);
         PixelBytes sourceBytes { sourceCopy.span() };
         pixelConversionCopyRows(sourceBytesPerRow, sourceBytes, destinationBytesPerRow, destinationBytes, rows, copyBytesPerRow);

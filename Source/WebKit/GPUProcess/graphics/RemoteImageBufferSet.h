@@ -66,9 +66,15 @@ struct ImageBufferSetExternalReadResult {
     bool isBusy { false };
 };
 
+using MappedBufferIdentifierList = Vector<uint64_t>;
+
+// The IOSurface that another process reads of a front buffer, or null where the buffer has no backend that shares an
+// IOSurface by a Mach send right. For frontBufferSurfaceForExternalRead(), which is Swift.
+RetainPtr<IOSurfaceRef> surfaceOfFrontBufferForExternalRead(WebCore::ImageBuffer&);
+
 // The front buffer of a set that is not preparing it for display, as RemoteImageBufferSet::frontBufferSurfaceForExternalRead()
-// gives it.
-ImageBufferSetExternalReadResult frontBufferSurfaceForExternalRead(WebCore::ImageBuffer& frontBuffer, const Vector<uint64_t>& alreadyMappedBuffers);
+// gives it. Implemented in Swift.
+ImageBufferSetExternalReadResult frontBufferSurfaceForExternalRead(WebCore::ImageBuffer& frontBuffer, MappedBufferIdentifierList alreadyMappedBuffers);
 #endif
 
 } // namespace WebKit

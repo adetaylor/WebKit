@@ -34,6 +34,12 @@
 
 namespace WebCore {
 
+GraphicsContext& GraphicsContextView::forStateChange() const
+{
+    m_context.releaseAssertNotInSwiftRendererCall();
+    return m_context;
+}
+
 void GraphicsContextView::save() const
 {
     m_context.save();
@@ -54,6 +60,11 @@ void GraphicsContextView::concatCTM(const AffineTransform& transform) const
     m_context.concatCTM(transform);
 }
 
+void GraphicsContextView::scale(const FloatSize& size) const
+{
+    m_context.scale(size);
+}
+
 void GraphicsContextView::clip(const FloatRect& rect) const
 {
     m_context.clip(rect);
@@ -64,52 +75,44 @@ void GraphicsContextView::resetClip() const
     m_context.resetClip();
 }
 
-void GraphicsContextView::clipToRects(std::span<const FloatRect> rects NOESCAPE) const
-{
-    Path path;
-    for (auto& rect : rects)
-        path.addRect(rect);
-    m_context.clipPath(path);
-}
-
-bool GraphicsContextView::clipToImageBuffer(ImageBuffer& imageBuffer, const FloatRect& rect) const
-{
-    // The image buffer is not drawn to after this.
-    RefPtr nativeImage = imageBuffer.createNativeImageReference();
-    if (!nativeImage)
-        return false;
-    m_context.clipToNativeImage(*nativeImage, rect);
-    return true;
-}
-
 void GraphicsContextView::setAlpha(float alpha) const
 {
-    m_context.setAlpha(alpha);
+    forStateChange().setAlpha(alpha);
 }
 
 void GraphicsContextView::setFillColor(const Color& color) const
 {
-    m_context.setFillColor(color);
+    forStateChange().setFillColor(color);
+}
+
+void GraphicsContextView::setStrokeColor(const Color& color) const
+{
+    forStateChange().setStrokeColor(color);
+}
+
+void GraphicsContextView::setStrokeThickness(float thickness) const
+{
+    forStateChange().setStrokeThickness(thickness);
 }
 
 void GraphicsContextView::setFillRule(WindRule fillRule) const
 {
-    m_context.setFillRule(fillRule);
+    forStateChange().setFillRule(fillRule);
 }
 
 void GraphicsContextView::setFillPattern(ImageBuffer& imageBuffer, const AffineTransform& patternSpaceTransform) const
 {
-    m_context.setFillPattern(Pattern::create({ Ref { imageBuffer } }, { true, true, patternSpaceTransform }));
+    forStateChange().setFillPattern(Pattern::create({ Ref { imageBuffer } }, { true, true, patternSpaceTransform }));
 }
 
 void GraphicsContextView::setCompositeOperation(CompositeOperator compositeOperator, BlendMode blendMode) const
 {
-    m_context.setCompositeOperation(compositeOperator, blendMode);
+    forStateChange().setCompositeOperation(compositeOperator, blendMode);
 }
 
 void GraphicsContextView::clearDropShadow() const
 {
-    m_context.clearDropShadow();
+    forStateChange().clearDropShadow();
 }
 
 void GraphicsContextView::fillRect(const FloatRect& rect) const
@@ -120,6 +123,11 @@ void GraphicsContextView::fillRect(const FloatRect& rect) const
 void GraphicsContextView::fillRect(const FloatRect& rect, const Color& color) const
 {
     m_context.fillRect(rect, color);
+}
+
+void GraphicsContextView::fillRect(const FloatRect& rect, const Color& color, CompositeOperator op, BlendMode blendMode) const
+{
+    m_context.fillRect(rect, color, op, blendMode);
 }
 
 void GraphicsContextView::fillPath(const Path& path) const
@@ -137,29 +145,109 @@ void GraphicsContextView::unwindStateStack() const
     m_context.unwindStateStack();
 }
 
-void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, const FloatPoint& destination, CompositeOperator compositeOperator) const
-{
-    m_context.drawImageBuffer(imageBuffer, destination, { compositeOperator });
-}
-
-void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, const FloatRect& destination, CompositeOperator compositeOperator) const
-{
-    m_context.drawImageBuffer(imageBuffer, destination, { compositeOperator });
-}
-
-void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, const FloatRect& destination, const FloatRect& source, CompositeOperator compositeOperator, BlendMode blendMode) const
-{
-    m_context.drawImageBuffer(imageBuffer, destination, source, { compositeOperator, blendMode });
-}
-
 void GraphicsContextView::setImageInterpolationQuality(InterpolationQuality quality) const
 {
-    m_context.setImageInterpolationQuality(quality);
+    forStateChange().setImageInterpolationQuality(quality);
 }
 
-void GraphicsContextView::drawNativeImage(NativeImage& image, const FloatRect& destination, const FloatRect& source, CompositeOperator compositeOperator) const
+void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, FloatPoint destination, RasterDrawingOptions options) const
 {
-    m_context.drawNativeImage(image, destination, source, { compositeOperator });
+    m_context.drawImageBuffer(imageBuffer, destination, options);
+}
+
+void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, const FloatRect& destination, RasterDrawingOptions options) const
+{
+    m_context.drawImageBuffer(imageBuffer, destination, options);
+}
+
+void GraphicsContextView::drawImageBuffer(ImageBuffer& imageBuffer, const FloatRect& destination, const FloatRect& source, RasterDrawingOptions options) const
+{
+    m_context.drawImageBuffer(imageBuffer, destination, source, options);
+}
+
+void GraphicsContextView::drawNativeImage(NativeImage& image, const FloatRect& destination, const FloatRect& source, RasterDrawingOptions options) const
+{
+    m_context.drawNativeImage(image, destination, source, options);
+}
+
+void GraphicsContextView::drawPattern(NativeImage& image, const FloatRect& destination, const FloatRect& tile, const AffineTransform& patternTransform, FloatPoint phase, FloatSize spacing, RasterDrawingOptions options) const
+{
+    m_context.drawPattern(image, destination, tile, patternTransform, phase, spacing, options);
+}
+
+void GraphicsContextView::drawPattern(ImageBuffer& image, const FloatRect& destination, const FloatRect& tile, const AffineTransform& patternTransform, FloatPoint phase, FloatSize spacing, RasterDrawingOptions options) const
+{
+    m_context.drawPattern(image, destination, tile, patternTransform, phase, spacing, options);
+}
+
+void GraphicsContextView::clipPath(const Path& path, WindRule windRule) const
+{
+    m_context.clipPath(path, windRule);
+}
+
+void GraphicsContextView::clipOut(const FloatRect& rect) const
+{
+    m_context.clipOut(rect);
+}
+
+void GraphicsContextView::clipOut(const Path& path) const
+{
+    m_context.clipOut(path);
+}
+
+void GraphicsContextView::clipToNativeImage(NativeImage& image, const FloatRect& rect) const
+{
+    m_context.clipToNativeImage(image, rect);
+}
+
+void GraphicsContextView::strokePath(const Path& path) const
+{
+    m_context.strokePath(path);
+}
+
+void GraphicsContextView::drawEllipse(const FloatRect& rect) const
+{
+    m_context.drawEllipse(rect);
+}
+
+void GraphicsContextView::fillRoundedRectImpl(const FloatRoundedRect& rect, const Color& color) const
+{
+    m_context.fillRoundedRectImpl(rect, color);
+}
+
+CompositeMode GraphicsContextView::compositeMode() const
+{
+    return m_context.compositeMode();
+}
+
+void GraphicsContextView::setCompositeMode(CompositeMode compositeMode) const
+{
+    forStateChange().setCompositeMode(compositeMode);
+}
+
+WindRule GraphicsContextView::fillRule() const
+{
+    return m_context.fillRule();
+}
+
+Color GraphicsContextView::fillColor() const
+{
+    return m_context.fillColor();
+}
+
+bool GraphicsContextView::shadowsIgnoreTransforms() const
+{
+    return m_context.shadowsIgnoreTransforms();
+}
+
+RefPtr<ImageBuffer> GraphicsContextView::createImageBuffer(const FloatSize& size, float resolutionScale, const ColorSpace& colorSpace, PixelFormat pixelFormat) const
+{
+    return m_context.createImageBuffer(size, resolutionScale, colorSpace, std::nullopt, std::nullopt, { pixelFormat });
+}
+
+GraphicsContextView LentGraphicsContext::view() const
+{
+    return GraphicsContextView { **this };
 }
 
 GraphicsContextView ImageBufferDrawing::context() const

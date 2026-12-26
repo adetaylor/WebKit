@@ -28,15 +28,13 @@
 
 #if USE(CG)
 
-#include "CGSubimageCacheWithTimer.h"
 #include "CVUtilities.h"
 #include "GeometryUtilities.h"
 #include "GraphicsContextCG.h"
 #include "ImageBuffer.h"
-#include "ImageRotationSessionVT.h"
 #include "ImageUtilities.h"
 #include "PixelBuffer.h"
-#include <Accelerate/Accelerate.h>
+#include "WebCore-Swift.h"
 #include <array>
 #include <limits>
 #include <pal/spi/cg/CoreGraphicsSPI.h>
@@ -60,11 +58,6 @@ RefPtr<NativeImage> NativeImage::create(PlatformImagePtr image, std::optional<Ga
     if (CGImageGetWidth(image.get()) > std::numeric_limits<int>::max() || CGImageGetHeight(image.get()) > std::numeric_limits<int>::max())
         return nullptr;
     return adoptRef(*new NativeImage(WTF::move(image), WTF::move(gainMap)));
-}
-
-RefPtr<NativeImage> NativeImage::create(PlatformImagePtr image)
-{
-    return create(WTF::move(image), std::nullopt);
 }
 
 RefPtr<NativeImage> NativeImage::createTransient(PlatformImagePtr image)
@@ -192,62 +185,9 @@ RefPtr<NativeImage> NativeImage::create(RetainPtr<CVPixelBufferRef> pixelBuffer,
     return NativeImage::create(WTF::move(image));
 }
 
-NODELETE static CGImageAlphaInfo alphaInfoForAlphaLast(bool isPremultiplied)
+RefPtr<NativeImage> nativeImageOfPixelBufferBytes(Ref<PixelBuffer> pixelBuffer, CGBitmapInfo bitmapInfo)
 {
-    return isPremultiplied ? kCGImageAlphaPremultipliedLast : kCGImageAlphaLast;
-}
-
-NODELETE static CGImageAlphaInfo alphaInfoForAlphaFirst(bool isPremultiplied)
-{
-    return isPremultiplied ? kCGImageAlphaPremultipliedFirst : kCGImageAlphaFirst;
-}
-
-RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer> pixelBuffer)
-{
-    if (pixelBuffer->size().isEmpty())
-        return nullptr;
     auto format = pixelBuffer->format();
-    bool isPremultiplied = format.alphaFormat == AlphaPremultiplication::Premultiplied;
-    // RGBA == kCGBitmapByteOrder32Big | kCGImageAlpha*Last
-    // BGRA == kCGBitmapByteOrder32Little | kCGImageAlpha*First
-    // At 16 bits per component the byte order names the order within each component rather than the
-    // channel order, which the alpha info alone gives; little matches the native uint16 stored here.
-    CGBitmapInfo bitmapInfo;
-    switch (format.pixelFormat) {
-    case PixelFormat::RGBX8:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Big) | static_cast<CGBitmapInfo>(kCGImageAlphaNoneSkipLast);
-        break;
-    case PixelFormat::RGBA8:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Big) | static_cast<CGBitmapInfo>(alphaInfoForAlphaLast(isPremultiplied));
-        break;
-    case PixelFormat::BGRX8:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Little) | static_cast<CGBitmapInfo>(kCGImageAlphaNoneSkipFirst);
-        break;
-    case PixelFormat::BGRA8:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Little) | static_cast<CGBitmapInfo>(alphaInfoForAlphaFirst(isPremultiplied));
-        break;
-#if ENABLE(PIXEL_FORMAT_RGBA16F)
-    case PixelFormat::RGBA16F:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder16Host) | static_cast<CGBitmapInfo>(kCGBitmapFloatComponents) | static_cast<CGBitmapInfo>(alphaInfoForAlphaLast(isPremultiplied));
-        break;
-#endif
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    case PixelFormat::RGBA16:
-        bitmapInfo = static_cast<CGBitmapInfo>(kCGBitmapByteOrder16Little) | static_cast<CGBitmapInfo>(alphaInfoForAlphaLast(isPremultiplied));
-        break;
-#endif
-#if ENABLE(PIXEL_FORMAT_RGB10)
-    case PixelFormat::RGB10:
-        ASSERT(!PixelBuffer::supportedPixelFormat(format.pixelFormat));
-        return nullptr;
-#endif
-#if ENABLE(PIXEL_FORMAT_RGB10A8)
-    case PixelFormat::RGB10A8:
-        ASSERT(!PixelBuffer::supportedPixelFormat(format.pixelFormat));
-        return nullptr;
-#endif
-    }
-
     auto imageSize = pixelBuffer->size();
     RetainPtr colorSpace = format.colorSpace.platformColorSpace();
     auto data = pixelBuffer->bytes();
@@ -267,27 +207,15 @@ RefPtr<NativeImage> NativeImage::create(Ref<PixelBuffer> pixelBuffer)
     return NativeImage::create(adoptCF(CGImageCreate(imageSize.width(), imageSize.height(), bitsPerComponent, bytesPerPixel * 8, bytesPerPixel * imageSize.width(), colorSpace.get(), bitmapInfo, dataProvider.get(), 0, false, kCGRenderingIntentDefault)));
 }
 
-IntSize NativeImage::size() const
+CGImageRef nativeImageCopyStoredPlatformImage(const NativeImage& image)
 {
-    Locker locker { m_lock };
-    return IntSize(CGImageGetWidth(m_platformImage.get()), CGImageGetHeight(m_platformImage.get()));
+    Locker locker { image.m_lock };
+    return RetainPtr { image.m_platformImage }.leakRef();
 }
 
-bool NativeImage::hasAlpha() const
+CGImageRef nativeImageCopyPlatformImage(const NativeImage& image)
 {
-    Locker locker { m_lock };
-    CGImageAlphaInfo info = CGImageGetAlphaInfo(m_platformImage.get());
-    return (info >= kCGImageAlphaPremultipliedLast) && (info <= kCGImageAlphaFirst);
-}
-
-size_t NativeImage::sizeInBytes() const
-{
-    Locker locker { m_lock };
-    CheckedSize height = CGImageGetHeight(m_platformImage);
-    CheckedSize sizeInBytes = height * CGImageGetBytesPerRow(m_platformImage);
-    if (m_gainMap)
-        sizeInBytes += CVPixelBufferGetDataSize(m_gainMap->gainMapPixelBuffer);
-    return sizeInBytes;
+    return image.platformImage().leakRef();
 }
 
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
@@ -336,198 +264,6 @@ ImagePaintTimeTransformation NativeImage::paintTimeTransformation(std::optional<
     return paintTimeTransformation;
 }
 #endif
-
-ColorSpace NativeImage::colorSpace() const
-{
-    Locker locker { m_lock };
-    return ColorSpace(CGImageGetColorSpace(m_platformImage.get()));
-}
-
-NativeImage::UnpremultipliedPixels NativeImage::unpremultipliedPixels() const
-{
-    Locker locker { m_lock };
-    RetainPtr image = m_platformImage;
-    if (!image)
-        return { };
-
-    bool alphaIsFirst = false;
-    switch (CGImageGetAlphaInfo(image.get())) {
-    case kCGImageAlphaLast:
-        break;
-    case kCGImageAlphaFirst:
-        alphaIsFirst = true;
-        break;
-    default:
-        return { };
-    }
-
-    // An indexed image holds color table indices rather than colors.
-    if (CGColorSpaceGetModel(RetainPtr { CGImageGetColorSpace(image.get()) }.get()) != kCGColorSpaceModelRGB)
-        return { };
-
-    size_t width = CGImageGetWidth(image.get());
-    size_t height = CGImageGetHeight(image.get());
-    if (!width || !height)
-        return { };
-
-    size_t bitsPerComponent = CGImageGetBitsPerComponent(image.get());
-    if (bitsPerComponent != 8 && bitsPerComponent != 16)
-        return { };
-    // Half float components share the 16 bit depth but not the unorm encoding.
-    if (CGImageGetBitmapInfo(image.get()) & kCGBitmapFloatComponents)
-        return { };
-    // Four channels, per the alpha infos accepted above.
-    if (CGImageGetBitsPerPixel(image.get()) != bitsPerComponent * 4)
-        return { };
-
-    // Only orders which leave the channels where the alpha info names them are handled.
-    auto byteOrder = CGImageGetBitmapInfo(image.get()) & kCGBitmapByteOrderMask;
-    bool littleEndianComponents = false;
-    if (bitsPerComponent == 16) {
-        switch (byteOrder) {
-        case kCGBitmapByteOrder16Little:
-            littleEndianComponents = true;
-            break;
-        case kCGBitmapByteOrder16Big:
-        case kCGBitmapByteOrderDefault: // CoreGraphics reports this for big endian 16-bit decodes.
-            break;
-        default:
-            return { };
-        }
-    } else if (byteOrder != kCGBitmapByteOrder32Big && byteOrder != kCGBitmapByteOrderDefault)
-        return { };
-
-    size_t sourceBytesPerPixel = bitsPerComponent / 2; // Four channels of bitsPerComponent bits each.
-    auto sourceBytesPerRow = CGImageGetBytesPerRow(image.get());
-    auto checkedSourceRowBytes = CheckedSize { sourceBytesPerPixel } * width;
-    if (checkedSourceRowBytes.hasOverflowed() || checkedSourceRowBytes.value() > sourceBytesPerRow)
-        return { };
-
-    auto checkedSourceLength = CheckedSize { sourceBytesPerRow } * height;
-    if (checkedSourceLength.hasOverflowed())
-        return { };
-
-    // 16-bit decodes keep their depth where there is a pixel format that can hold it, since narrowing
-    // is exactly the precision loss a data texture packed at 16 bits cannot afford.
-    bool keepSixteenBits = false;
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    keepSixteenBits = bitsPerComponent == 16;
-#endif
-    size_t destinationBytesPerPixel = keepSixteenBits ? 8 : 4;
-    auto checkedSize = CheckedSize { width } * height * destinationBytesPerPixel;
-    if (checkedSize.hasOverflowed())
-        return { };
-
-    RetainPtr sourceData = adoptCF(CGDataProviderCopyData(RetainPtr { CGImageGetDataProvider(image.get()) }.get()));
-    if (!sourceData)
-        return { };
-    auto sourceBytes = span(sourceData.get());
-    if (sourceBytes.size() < checkedSourceLength.value())
-        return { };
-
-    Vector<uint8_t> pixels;
-    if (!pixels.tryGrow(checkedSize.value()))
-        return { };
-    // permuteMap[i] is the source channel landing at destination position i; the result is always RGBA.
-    static constexpr std::array<uint8_t, 4> alphaLastMap { 0, 1, 2, 3 };
-    static constexpr std::array<uint8_t, 4> alphaFirstMap { 1, 2, 3, 0 };
-    const auto& permuteMap = alphaIsFirst ? alphaFirstMap : alphaLastMap;
-
-    vImage_Buffer source { const_cast<uint8_t*>(sourceBytes.data()), height, width, sourceBytesPerRow };
-    vImage_Buffer destination { pixels.mutableSpan().data(), height, width, width * destinationBytesPerPixel };
-
-    if (bitsPerComponent == 8) {
-        if (vImagePermuteChannels_ARGB8888(&source, &destination, permuteMap.data(), kvImageNoFlags) != kvImageNoError)
-            return { };
-        return { WTF::move(pixels), PixelFormat::RGBA8 };
-    }
-
-    // vImage reads 16-bit components in host order, so a big endian decode is swapped first. The swap
-    // reads straight from the decode, so it also does the copy and drops any row padding.
-    Vector<uint8_t> hostOrderSource;
-    if (!littleEndianComponents) {
-        auto checkedHostOrderSize = CheckedSize { width } * height * sourceBytesPerPixel;
-        if (checkedHostOrderSize.hasOverflowed())
-            return { };
-        if (!hostOrderSource.tryGrow(checkedHostOrderSize.value()))
-            return { };
-        auto swapped = hostOrderSource.mutableSpan();
-        size_t swappedBytesPerRow = width * sourceBytesPerPixel;
-        // Planar16U counts 16-bit components, so a row is all four channels of every pixel in it.
-        vImage_Buffer bigEndianPlanar { const_cast<uint8_t*>(sourceBytes.data()), height, width * 4, sourceBytesPerRow };
-        vImage_Buffer hostOrderPlanar { swapped.data(), height, width * 4, swappedBytesPerRow };
-        vImageByteSwap_Planar16U(&bigEndianPlanar, &hostOrderPlanar, kvImageNoFlags);
-        source = { swapped.data(), height, width, swappedBytesPerRow };
-    }
-
-#if ENABLE(PIXEL_FORMAT_RGBA16)
-    if (keepSixteenBits) {
-        if (vImagePermuteChannels_ARGB16U(&source, &destination, permuteMap.data(), kvImageNoFlags) != kvImageNoError)
-            return { };
-        return { WTF::move(pixels), PixelFormat::RGBA16 };
-    }
-#endif
-
-    // Narrows with (value * 255 + 32767) / 65535, and permutes, in one pass.
-    Pixel_8888 unusedBackgroundColor { };
-    if (vImageConvert_ARGB16UToARGB8888(&source, &destination, permuteMap.data(), 0, unusedBackgroundColor, kvImageNoFlags) != kvImageNoError)
-        return { };
-
-    return { WTF::move(pixels), PixelFormat::RGBA8 };
-}
-
-void NativeImage::computeHeadroom() const
-{
-    constexpr float whiteLevel = 203.0; // Default reference white 203 nits
-    constexpr float peakLevel = 1000.0; // Default to 1000 nits
-    constexpr auto gainMapImageHeadroom = Headroom(peakLevel / whiteLevel);
-
-#if HAVE(SUPPORT_HDR_DISPLAY)
-    float headroom = CGImageGetContentHeadroom(m_platformImage.get());
-    m_baseImageHeadroom = Headroom(std::max<float>(headroom, Headroom::None));
-#else
-    m_baseImageHeadroom = Headroom::None;
-#endif
-
-    if (hasHDRGainMap()) {
-        m_headroom = gainMapImageHeadroom;
-        ASSERT(m_baseImageHeadroom == Headroom::None);
-    } else
-        m_headroom = m_baseImageHeadroom;
-}
-
-std::optional<Color> NativeImage::singlePixelSolidColor() const
-{
-    if (size() != IntSize(1, 1))
-        return std::nullopt;
-
-    std::array<uint8_t, 4> pixel; // RGBA
-    auto bitmapContext = adoptCF(CGBitmapContextCreate(pixel.data(), 1, 1, 8, pixel.size(), sRGBColorSpaceSingleton(), static_cast<uint32_t>(kCGImageAlphaPremultipliedLast) | static_cast<uint32_t>(kCGBitmapByteOrder32Big)));
-
-    if (!bitmapContext)
-        return std::nullopt;
-
-    CGContextSetBlendMode(bitmapContext.get(), kCGBlendModeCopy);
-    CGContextDrawImage(bitmapContext.get(), CGRectMake(0, 0, 1, 1), platformImage().get());
-
-    if (!pixel[3])
-        return Color::transparentBlack;
-
-    return makeFromComponentsClampingExceptAlpha<SRGBA<uint8_t>>(pixel[0] * 255 / pixel[3], pixel[1] * 255 / pixel[3], pixel[2] * 255 / pixel[3], pixel[3]);
-}
-
-RefPtr<NativeImage> NativeImage::rotatedImage(ImageOrientation orientation)
-{
-    ImageRotationSessionVT rotationSession(ImageRotationSessionVT::ShouldUseIOSurface::No);
-    return rotationSession.applyRotation(*this, orientation, ImageRotationSessionVT::IsCGImageCompatible::Yes);
-}
-
-void NativeImage::clearSubimages()
-{
-#if CACHE_SUBIMAGES
-    CGSubimageCacheWithTimer::clearImage(platformImage().get());
-#endif
-}
 
 } // namespace WebCore
 

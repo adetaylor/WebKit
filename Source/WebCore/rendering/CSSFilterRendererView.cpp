@@ -29,6 +29,10 @@
 #include "CSSFilterRenderer.h"
 #include "SVGFilterRenderer.h"
 
+#if ENABLE(WEBCORE_SWIFT)
+#include "WebCore-Swift.h"
+#endif
+
 namespace WebCore {
 
 CSSFilterRendererView::CSSFilterRendererView(const CSSFilterRenderer& renderer)
@@ -58,11 +62,7 @@ unsigned CSSFilterRendererView::functionCount() const
 
 CSSFilterFunctionKind CSSFilterRendererView::functionKind(unsigned index) const
 {
-    if (is<FilterEffect>(m_renderer->functions()[index]))
-        return CSSFilterFunctionKind::Effect;
-    if (is<SVGFilterRenderer>(m_renderer->functions()[index]))
-        return CSSFilterFunctionKind::SVGFilter;
-    return CSSFilterFunctionKind::Other;
+    return cssFilterFunctionKind(m_renderer->functions()[index].ptr());
 }
 
 FilterEffectView CSSFilterRendererView::effect(unsigned index) const

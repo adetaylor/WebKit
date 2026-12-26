@@ -65,7 +65,11 @@ func feTileApplySoftware(
     let tileDrawing = WebCore.ImageBufferDrawing(tileImage)
     let tileContext = tileDrawing.context()
     tileContext.translate(WebCore.FloatSize(-tileLocation.x(), -tileLocation.y()))
-    tileContext.drawImageBuffer(inputImage, WebCore.FloatPoint(input.absoluteImageRect.location()), .SourceOver)
+    tileContext.drawImageBuffer(
+        inputImage,
+        WebCore.FloatPoint(input.absoluteImageRect.location()),
+        WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver)
+    )
 
     // AffineTransform().translate(tileRect.location() - maxResultRect.location()): the identity's translation is 0 plus
     // the offset.

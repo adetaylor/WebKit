@@ -44,4 +44,7 @@ using ImageBufferBackendHandle = Variant<
 #endif
 >;
 
+// The template instantiation the Swift members are spelled with.
+using OptionalImageBufferBackendHandle = std::optional<ImageBufferBackendHandle>;
+
 } // namespace WebKit

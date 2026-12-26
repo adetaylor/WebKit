@@ -29,8 +29,8 @@
 
 #if USE(CG)
 
+#include "CGRendererSwiftBridge.h"
 #include <CoreGraphics/CGAffineTransform.h>
-#include "FloatConversion.h"
 
 namespace WebCore {
 
@@ -46,12 +46,7 @@ TransformationMatrix::TransformationMatrix(const CGAffineTransform& t)
 
 TransformationMatrix::operator CGAffineTransform() const
 {
-    return CGAffineTransformMake(narrowPrecisionToCGFloat(a()),
-                                 narrowPrecisionToCGFloat(b()),
-                                 narrowPrecisionToCGFloat(c()),
-                                 narrowPrecisionToCGFloat(d()),
-                                 narrowPrecisionToCGFloat(e()),
-                                 narrowPrecisionToCGFloat(f()));
+    return CGRendererAffineTransformOf(toAffineTransform());
 }
 
 AffineTransform::AffineTransform(const CGAffineTransform& t)
@@ -61,12 +56,7 @@ AffineTransform::AffineTransform(const CGAffineTransform& t)
 
 AffineTransform::operator CGAffineTransform() const
 {
-    return CGAffineTransformMake(narrowPrecisionToCGFloat(a()),
-                                 narrowPrecisionToCGFloat(b()),
-                                 narrowPrecisionToCGFloat(c()),
-                                 narrowPrecisionToCGFloat(d()),
-                                 narrowPrecisionToCGFloat(e()),
-                                 narrowPrecisionToCGFloat(f()));
+    return CGRendererAffineTransformOf(*this);
 }
 
 }

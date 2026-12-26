@@ -36,18 +36,6 @@ SourceGraphic::SourceGraphic(ColorSpace colorSpace)
 {
 }
 
-OptionSet<FilterRenderingMode> SourceGraphic::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE) || USE(SKIA)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-#if USE(GRAPHICS_CONTEXT_FILTERS)
-    modes.add(FilterRenderingMode::GraphicsContext);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 TextStream& SourceGraphic::externalRepresentation(TextStream& ts, FilterRepresentation) const
 {
     ts << indent << "[SourceGraphic]\n"_s;

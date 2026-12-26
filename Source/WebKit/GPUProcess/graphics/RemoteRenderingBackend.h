@@ -248,7 +248,14 @@ public:
     static void adjustImageBufferCreationContext(RemoteSharedResourceCache&, WebCore::ImageBufferCreationContext&);
     static void clearSurfacePool(WebCore::ImageBufferCreationContext&);
     static bool hasOnlyReference(const RefPtrImageBuffer& imageBuffer) { return imageBuffer && imageBuffer->hasOneRef(); }
-    static RefPtrNativeImage sinkIntoNativeImage(RefPtrImageBuffer& imageBuffer) { return WebCore::ImageBuffer::sinkIntoNativeImage(WTF::move(imageBuffer)); }
+    // Sinks the buffer, only if the caller holds its only reference: a buffer another reference reaches would be used after its
+    // backend is gone. None otherwise, with the buffer left where it is.
+    static RefPtrNativeImage sinkIntoNativeImage(RefPtrImageBuffer& imageBuffer)
+    {
+        if (!hasOnlyReference(imageBuffer))
+            return nullptr;
+        return WebCore::ImageBuffer::sinkIntoNativeImage(WTF::move(imageBuffer));
+    }
     // Releases the buffer's context, so that no state of this backend leaks through it.
     static bool addSerializedImageBuffer(RemoteSharedResourceCache&, RemoteSerializedImageBufferIdentifier, RefPtrImageBuffer&);
     static OptionalImageBufferTransferIdentifier depositTransferredImageBuffer(WebCore::ProcessIdentifier owner, RefPtrImageBuffer&);
@@ -273,7 +280,9 @@ public:
 #endif
 #if USE(CG)
     // An image that CG doesn't cache.
-    static RefPtrNativeImage createTransientNativeImage(CGImageRef);
+    static RefPtrNativeImage createTransientNativeImage(CGImageRef WTF_NULLABLE transientImage);
+    // The retained platform image of a CGImageRef, which Swift cannot build.
+    static WebCore::PlatformImagePtr retainPlatformImage(CGImageRef WTF_NONNULL image) { return RetainPtr { image }; }
 #endif
     static RefSharedFont createFont(const FontAttributesBox&, WebCore::FontCustomPlatformData* WTF_NULLABLE, uint64_t& renderingResourceIdentifier);
 

@@ -57,13 +57,15 @@ class RemoteImageBufferProxy;
 class RemoteNativeImageProxy;
 class RemoteRenderingBackendProxy;
 
-class RemoteResourceCacheProxy final : private WebCore::RenderingResourceObserver,  public CanMakeCheckedPtr<RemoteResourceCacheProxy> {
+// The alias through which Swift takes a Ref of FontBase.
+using RefFontBase = Ref<WebCore::FontBase>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteResourceCacheProxy.swift") RemoteResourceCacheProxy final : private WebCore::RenderingResourceObserver,  public CanMakeCheckedPtr<RemoteResourceCacheProxy> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteResourceCacheProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteResourceCacheProxy);
 
 public:
     using WeakValueType = RemoteResourceCacheProxy;
-    static UniqueRef<RemoteResourceCacheProxy> create(RemoteRenderingBackendProxy&);
     ~RemoteResourceCacheProxy();
 
     Ref<RemoteNativeImageProxy> createNativeImage(WebCore::IntSize, WebCore::PlatformColorSpace, bool hasAlpha);
@@ -76,6 +78,7 @@ public:
     RemoteNativeImageReadReference recordSharedNativeImageUse(RemoteNativeImageProxy&);
     RemotePathImplIdentifier recordPathImplUse(const WebCore::PathImpl&);
     void recordFontUse(WebCore::FontBase&);
+    void recordFontUse(RefFontBase);
     RemoteGradientIdentifier recordGradientUse(const WebCore::Gradient&);
     RemoteFreeformGradientIdentifier recordFreeformGradientUse(WebCore::FreeformGradient&);
     RemoteMeshGradientIdentifier recordMeshGradientUse(WebCore::MeshGradient&);
@@ -101,6 +104,9 @@ public:
     unsigned nativeImageCountForTesting() const { return m_nativeImages.size(); }
 
 private:
+    friend class RemoteRenderingBackendProxy;
+
+    static UniqueRef<RemoteResourceCacheProxy> create(RemoteRenderingBackendProxy&);
     RemoteResourceCacheProxy(RemoteRenderingBackendProxy&);
 
     // WebCore::RenderingResourceObserver overrides.
@@ -113,6 +119,11 @@ private:
     void willDestroyDisplayList(const WebCore::DisplayList::DisplayList&) override;
 
     void finalizeRenderingUpdateForFonts();
+    // What finalizeRenderingUpdateForFonts(), which is Swift, calls: each releases, in the order of its table, the
+    // entries that none of the last few rendering updates used. They are C++ because Swift would iterate a copy of the
+    // table.
+    void releaseUnusedFonts();
+    void releaseUnusedFontCustomPlatformDatas();
     NODELETE void prepareForNextRenderingUpdate();
     void releaseFonts();
     void releaseFontCustomPlatformDatas();

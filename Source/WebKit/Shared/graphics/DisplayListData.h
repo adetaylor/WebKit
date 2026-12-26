@@ -132,6 +132,11 @@ using DisplayListDataItem = Variant
 >;
 
 class SharedFont;
+using VectorFontCustomPlatformSerializedData = Vector<WebCore::FontCustomPlatformSerializedData>;
+using VectorDisplayListDataFont = Vector<DisplayListDataFont>;
+using RefSharedFont = Ref<SharedFont>;
+using VectorRefSharedFont = Vector<RefSharedFont>;
+using OptionalVectorRefSharedFont = std::optional<VectorRefSharedFont>;
 
 // The fonts that serialized glyphs draw with, by index, with the data of their custom fonts.
 class DisplayListDataFonts {
@@ -148,7 +153,7 @@ private:
 };
 
 // The fonts again, in the process that draws them.
-std::optional<Vector<Ref<SharedFont>>> createSharedFonts(const Vector<WebCore::FontCustomPlatformSerializedData>&, const Vector<DisplayListDataFont>&, bool shouldUseLockdownFontParser);
+OptionalVectorRefSharedFont createSharedFonts(VectorFontCustomPlatformSerializedData, VectorDisplayListDataFont, bool shouldUseLockdownFontParser);
 
 // The native images and image buffers that serialized items draw, by their identifiers, with their pixels copied into shared
 // memory once for each identifier: false where an image's pixels can't be copied.

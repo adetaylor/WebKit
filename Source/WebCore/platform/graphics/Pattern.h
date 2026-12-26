@@ -64,6 +64,10 @@ struct PatternParameters {
     AffineTransform patternSpaceTransform;
 };
 
+using RefPtrImageBuffer = RefPtr<ImageBuffer>;
+class Pattern;
+using RefConstPattern = Ref<const Pattern>;
+
 class Pattern final : public ThreadSafeRefCounted<Pattern> {
 public:
     using Parameters = PatternParameters;
@@ -71,9 +75,10 @@ public:
     WEBCORE_EXPORT ~Pattern();
 
     NODELETE WEBCORE_EXPORT const SourceImage& tileImage() const;
+    SourceImage tileImageCopy() const { return m_tileImage; }
 
     WEBCORE_EXPORT RefPtr<NativeImage> tileNativeImage() const;
-    WEBCORE_EXPORT RefPtr<ImageBuffer> tileImageBuffer() const;
+    WEBCORE_EXPORT RefPtrImageBuffer tileImageBuffer() const;
 
     const Parameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -85,7 +90,7 @@ public:
 #endif
 
     // A new pattern with the same tile and repeat flags, and another pattern space transform.
-    Ref<const Pattern> withPatternSpaceTransform(const AffineTransform&) const;
+    RefConstPattern withPatternSpaceTransform(AffineTransform) const;
 
     const AffineTransform& patternSpaceTransform() const LIFETIME_BOUND { return m_parameters.patternSpaceTransform; };
     bool repeatX() const { return m_parameters.repeatX; }

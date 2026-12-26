@@ -30,15 +30,17 @@
 namespace WebCore {
 
 using ComponentTransferFunctions = EnumeratedArray<ComponentTransferChannel, ComponentTransferFunction, ComponentTransferChannel::Alpha>;
+using ComponentTransferTableValues = Vector<float>;
 
-class FEComponentTransfer final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEComponentTransfer.swift") FEComponentTransfer final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEComponentTransfer);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEComponentTransfer);
 public:
     WEBCORE_EXPORT static Ref<FEComponentTransfer> create(const ComponentTransferFunction& redFunc, const ComponentTransferFunction& greenFunc, const ComponentTransferFunction& blueFunc, const ComponentTransferFunction& alphaFunc, ColorSpace = ColorSpace::SRGB());
     NODELETE static Ref<FEComponentTransfer> create(ComponentTransferFunctions&&);
 
-    bool operator==(const FEComponentTransfer&) const;
+    bool operator==(const FEComponentTransfer& other) const { return FilterEffect::operator==(other) && hasEqualParameters(other); }
+    NODELETE bool hasEqualParameters(const FEComponentTransfer&) const;
 
     ComponentTransferFunction redFunction() const { return m_parameters.red; }
     ComponentTransferFunction greenFunction() const { return m_parameters.green; }
@@ -51,7 +53,7 @@ public:
     NODELETE bool setAmplitude(ComponentTransferChannel, float);
     NODELETE bool setExponent(ComponentTransferChannel, float);
     NODELETE bool setOffset(ComponentTransferChannel, float);
-    bool setTableValues(ComponentTransferChannel, Vector<float>);
+    bool setTableValues(ComponentTransferChannel, ComponentTransferTableValues);
 
     const FEComponentTransferParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -61,11 +63,9 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEComponentTransfer>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
-
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
-
-    ComponentTransferFunction& function(ComponentTransferChannel);
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEComponentTransferParameters m_parameters;
 };

@@ -27,7 +27,7 @@
 
 namespace WebCore {
 
-class FEDropShadow final : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FEDropShadow.swift") FEDropShadow final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEDropShadow);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEDropShadow);
 public:
@@ -48,12 +48,12 @@ public:
     NODELETE bool setDy(float);
 
     const Color& shadowColor() const LIFETIME_BOUND { return m_parameters.shadowColor; }
-    bool setShadowColor(const Color&);
+    bool setShadowColor(Color);
 
     float shadowOpacity() const { return m_parameters.shadowOpacity; }
     NODELETE bool setShadowOpacity(float);
 
-    static IntOutsets calculateOutsets(const FloatSize& offset, const FloatSize& stdDeviation);
+    static IntOutsets calculateOutsets(FloatSize offset, FloatSize stdDeviation);
 
 #if USE(CAIRO)
     void setOperatingColorSpace(const ColorSpace&) override { }
@@ -66,11 +66,11 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEDropShadow>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     std::optional<GraphicsStyle> createGraphicsStyle(GraphicsContext&, const Filter&) const override;
 
     WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEDropShadowParameters m_parameters;
 };

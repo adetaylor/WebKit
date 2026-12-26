@@ -45,11 +45,6 @@ Pattern::Pattern(SourceImage&& tileImage, const Parameters& parameters)
 
 Pattern::~Pattern() = default;
 
-Ref<const Pattern> Pattern::withPatternSpaceTransform(const AffineTransform& patternSpaceTransform) const
-{
-    return create(SourceImage { m_tileImage }, { repeatX(), repeatY(), patternSpaceTransform });
-}
-
 const SourceImage& Pattern::tileImage() const
 {
     return m_tileImage;

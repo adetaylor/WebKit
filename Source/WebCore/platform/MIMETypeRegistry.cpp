@@ -895,7 +895,7 @@ bool MIMETypeRegistry::isJPEGMIMEType(const String& mimeType)
     auto destinationUTI = utiFromImageBufferMIMEType(mimeType);
     if (!destinationUTI)
         return false;
-    return CFEqual(destinationUTI.get(), jpegUTI());
+    return CFEqual(destinationUTI.get(), adoptCF(jpegUTI()).get());
 #else
     return mimeType == "image/jpeg"_s || mimeType == "image/jpg"_s;
 #endif

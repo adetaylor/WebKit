@@ -42,19 +42,6 @@
 namespace WebKit {
 using namespace WebCore;
 
-void RemoteImageBufferGraphicsContext::startListeningForIPC()
-{
-    // The image buffer's Swift receiver records the drawing of one whose drawing is recorded (installRecordedDrawing()).
-    if (!m_isSwiftRendererLender) {
-        RELEASE_ASSERT(m_imageBuffer->renderingMode() == RenderingMode::DisplayList);
-        return;
-    }
-    Ref target = m_discardedDrawingTarget ? *m_discardedDrawingTarget : m_imageBuffer.get();
-    Ref forwarder = RemoteCGRenderer::createMessageReceiver(m_renderingBackend.ptr(), target.ptr());
-    forwarder->setStateLender(*this);
-    m_renderingBackend->streamConnection().startReceivingMessages(forwarder, IPC::ReceiverName::RemoteCGRenderer, m_identifier.toUInt64());
-}
-
 // The one placeholder of the WebCore display list that the context records keeps the drawing, which it draws into the
 // context that the display list is drawn into, if that context can lend its renderer, and releases when it goes.
 void RemoteImageBufferGraphicsContext::installRecordedDrawing(uintptr_t drawing)
@@ -73,49 +60,14 @@ void RemoteImageBufferGraphicsContext::installRecordedDrawing(uintptr_t drawing)
     });
 }
 
-// Swift can only read the shared memory's and the pixel buffer's bytes as unsafe spans (both are ref-counted).
-RemoteImageBufferPixelsResult RemoteImageBufferGraphicsContext::getPixelBuffer(IPC::CxxDecodedArgument<PixelBufferFormat>& outputFormat, int x, int y, int width, int height)
+bool RemoteImageBufferGraphicsContext::copyPixelBufferBytes(SharedMemory& memory, const PixelBuffer& pixelBuffer)
 {
-    RefPtr memory = m_renderingBackend->sharedMemoryForGetPixelBuffer();
-    if (!memory)
-        return RemoteImageBufferPixelsResult::NoSharedMemory;
-    auto destinationFormat = outputFormat.take();
-    RELEASE_ASSERT(destinationFormat);
-    if (!ImageBuffer::supportedPixelBufferFormats(destinationFormat->pixelFormat))
-        return RemoteImageBufferPixelsResult::UnsupportedFormat;
-    if (RefPtr pixelBuffer = m_imageBuffer->getPixelBuffer(*destinationFormat, { { x, y }, { width, height } })) {
-        if (pixelBuffer->bytes().size() > memory->size())
-            return RemoteImageBufferPixelsResult::SharedMemoryTooSmall;
-        memcpySpan(memory->mutableSpan(), pixelBuffer->bytes());
-    } else
-        zeroSpan(memory->mutableSpan());
-    return RemoteImageBufferPixelsResult::Copied;
-}
-
-// Swift can't take a SharedMemory handle out of its holder: the handle is move-only.
-bool RemoteImageBufferGraphicsContext::setPixelBufferSharedMemory(IPC::CxxDecodedArgument<SharedMemory::Handle>& handle)
-{
-    m_renderingBackend->setSharedMemoryForGetPixelBuffer(nullptr);
-    auto memoryHandle = handle.take();
-    RELEASE_ASSERT(memoryHandle);
-    RefPtr sharedMemory = SharedMemory::map(WTF::move(*memoryHandle), SharedMemory::Protection::ReadWrite);
-    if (!sharedMemory)
+    if (pixelBuffer.bytes().size() > memory.size())
         return false;
-    m_renderingBackend->setSharedMemoryForGetPixelBuffer(WTF::move(sharedMemory));
+    memcpySpan(memory.mutableSpan(), pixelBuffer.bytes());
     return true;
 }
-
-// Swift can't pass the image to addCachedNativeImage(), which takes it as an rvalue reference.
-bool RemoteImageBufferGraphicsContext::copyNativeImage(uint64_t imageIdentifier)
-{
-    RefPtr image = m_imageBuffer->copyNativeImage();
-    // The buffer may have failed to allocate, or the copy may fail.
-    if (!image)
-        image = RemoteRenderingBackend::createPlaceholderNativeImage();
-    if (!image)
-        return false;
-    return m_renderingBackend->addCachedNativeImage(image.releaseNonNull(), RenderingResourceIdentifier { imageIdentifier });
-}
+void RemoteImageBufferGraphicsContext::zeroPixelBufferBytes(SharedMemory& memory) { zeroSpan(memory.mutableSpan()); }
 
 // The handle is a C++ variant, which only its C++ argument coder encodes.
 void RemoteImageBufferGraphicsContext::encodeBackendHandle(IPC::SwiftReplyEncoder& encoder)
@@ -124,31 +76,6 @@ void RemoteImageBufferGraphicsContext::encodeBackendHandle(IPC::SwiftReplyEncode
     if (auto* sharing = m_imageBuffer->toBackendSharing())
         handle = downcast<ImageBufferBackendHandleSharing>(*sharing).createBackendHandle();
     encoder.encodeWithArgumentCoder(WTF::move(handle));
-}
-
-// The delegated contents hold a move-only send right, which only C++ can take apart and encode.
-void RemoteImageBufferGraphicsContext::encodeDisplayBuffer(IPC::SwiftReplyEncoder& encoder)
-{
-    RefPtr displayDelegate = m_displayDelegate;
-    if (!displayDelegate) {
-        displayDelegate = m_imageBuffer->layerContentsDisplayDelegate();
-        m_displayDelegate = displayDelegate;
-    } else
-        m_imageBuffer->prepareForDisplay();
-    auto contents = displayDelegate ? displayDelegate->delegatedContents() : std::nullopt;
-    if (!contents) {
-        m_displayBufferFence = nullptr;
-        encoder.encodeWithArgumentCoder(MachSendRight { });
-        return;
-    }
-    m_displayBufferFence = WTF::move(contents->finishedFence);
-    encoder.encodeWithArgumentCoder(WTF::move(contents->surface));
-}
-
-void RemoteImageBufferGraphicsContext::waitForDisplayBuffer()
-{
-    if (RefPtr fence = std::exchange(m_displayBufferFence, nullptr))
-        fence->waitFor(WebCore::delegatedContentsFinishedTimeout);
 }
 
 } // namespace WebKit

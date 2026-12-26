@@ -40,6 +40,10 @@
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
+#if PLATFORM(COCOA)
+#include <CoreVideo/CVPixelBuffer.h>
+#endif
+
 #if ENABLE(AX_CUSTOM_COLOR_MODE) && USE(CG)
 #include <WebCore/IntRectHash.h>
 #include <wtf/HashMap.h>
@@ -64,9 +68,16 @@ class FragmentedSharedBuffer;
 class GraphicsContext;
 class IntSize;
 class NativeImageBackend;
+class NativeImage;
+using RefPtrNativeImage = RefPtr<NativeImage>;
 class PixelBuffer;
+using RefPixelBuffer = Ref<PixelBuffer>;
 class ShareableBitmap;
 struct ImageOrientation;
+
+using OptionalRefNativeImage = std::optional<Ref<NativeImage>>;
+using OptionalColor = std::optional<Color>;
+using OptionalGainMap = std::optional<GainMap>;
 
 class SWIFT_PRIVATE_FILEID("WebCore/NativeImage.swift") NativeImage : public ThreadSafeRefCounted<NativeImage>, public CanMakeThreadSafeCheckedPtr<NativeImage> {
     WTF_MAKE_TZONE_ALLOCATED(NativeImage);
@@ -86,9 +97,10 @@ public:
 
 #if USE(CG)
     WEBCORE_EXPORT static RefPtr<NativeImage> create(RetainPtr<CVPixelBufferRef>, CGImageAlphaInfo, RetainPtr<CGColorSpaceRef>);
+    friend WEBCORE_EXPORT CF_RETURNS_RETAINED CGImageRef nativeImageCopyStoredPlatformImage(const NativeImage&);
 #endif
     WEBCORE_EXPORT static RefPtr<NativeImage> create(Ref<PixelBuffer>);
-    WEBCORE_EXPORT static std::optional<Ref<NativeImage>> create(RefPtr<ShareableBitmap>&&); // Uses `std::optional<Ref<...>>` to conform to the interface needed by IPC infrastructure.
+    WEBCORE_EXPORT static std::optional<Ref<NativeImage>> create(RefPtr<ShareableBitmap>); // Uses `std::optional<Ref<...>>` to conform to the interface needed by IPC infrastructure.
     WEBCORE_EXPORT static RefPtr<NativeImage> create(FragmentedSharedBuffer&, AlphaOption = AlphaOption::Premultiplied, GammaAndColorProfileOption = GammaAndColorProfileOption::Applied);
     WEBCORE_EXPORT static RefPtr<NativeImage> createFromPlatformResource(StringView name);
 
@@ -116,6 +128,7 @@ public:
     WEBCORE_EXPORT UnpremultipliedPixels unpremultipliedPixels() const;
     WEBCORE_EXPORT bool hasHDRContent() const;
     bool hasHDRGainMap() const { return m_gainMap.has_value(); }
+    size_t gainMapDataSize() const { return m_gainMap ? CVPixelBufferGetDataSize(m_gainMap->gainMapPixelBuffer.get()) : 0; }
     Headroom baseImageHeadroom() const { return m_baseImageHeadroom; }
     Headroom headroom() const { return m_headroom; }
 
@@ -155,7 +168,8 @@ protected:
     WEBCORE_EXPORT NativeImage(PlatformImagePtr&&, std::optional<GainMap>&&);
 #endif
 
-    SWIFT_UNSAFE void computeHeadroom() const WTF_REQUIRES_LOCK(m_lock);
+    // Takes m_lock itself (to read the image), so the caller must not hold it.
+    SWIFT_UNSAFE void computeHeadroom() const WTF_EXCLUDES_LOCK(m_lock);
 
     mutable Lock m_lock;
     SWIFT_UNSAFE mutable PlatformImagePtr m_platformImage WTF_GUARDED_BY_LOCK(m_lock);
@@ -172,5 +186,24 @@ protected:
     GrDirectContext* m_grContext { nullptr };
 #endif
 };
+
+#if USE(CG)
+// The image the NativeImage holds, read under its lock and retained: not the virtual platformImage(), which a
+// subclass overrides. NativeImage.swift reads the image through this, as Swift cannot take it from a RetainPtr.
+// FIXME: Remove with NativeImage's RetainPtr<CGImage> members, once Swift can take a RetainPtr.
+WEBCORE_EXPORT CF_RETURNS_RETAINED CGImageRef nativeImageCopyStoredPlatformImage(const NativeImage&);
+// What the virtual platformImage() answers, retained, for Swift, which cannot take the image out of a RetainPtr.
+// FIXME: Remove with the same.
+CF_RETURNS_RETAINED CGImageRef nativeImageCopyPlatformImage(const NativeImage&);
+// The image of the pixel buffer's bytes in this bitmap info, for NativeImage::create(Ref<PixelBuffer>): its data provider
+// owns the buffer. None if the provider cannot be made. Swift cannot make the CGImage without `unsafe`.
+RefPtrNativeImage nativeImageOfPixelBufferBytes(RefPixelBuffer, CGBitmapInfo);
+#endif
+
+// An engaged optional of a Ref to the image: the C++ helper takes the NativeImage by reference and wraps it.
+inline OptionalRefNativeImage makeOptionalRef(NativeImage& image)
+{
+    return Ref { image };
+}
 
 } // namespace WebCore

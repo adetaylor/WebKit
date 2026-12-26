@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <wtf/ArgumentCoder.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF {
 class TextStream;
@@ -38,7 +39,7 @@ namespace Style {
 struct DynamicRangeLimit;
 }
 
-class PlatformDynamicRangeLimit {
+class SWIFT_PRIVATE_FILEID("WebCore/PlatformDynamicRangeLimit.swift") PlatformDynamicRangeLimit {
 public:
     using ValueType = float;
 

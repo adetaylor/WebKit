@@ -27,6 +27,7 @@
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/IntRect.h>
 #include <WebCore/IntSize.h>
+#include <WebCore/NativeImage.h>
 #include <wtf/Platform.h>
 #include <wtf/RefPtr.h>
 #include <wtf/SwiftBridging.h>
@@ -41,9 +42,6 @@ namespace WebCore {
 
 class NativeImage;
 
-// The optional native image of FEImage's source that FilterEffectView returns (FilterDescriptions.swift).
-using RefPtrNativeImage = RefPtr<NativeImage>;
-
 // FEImage's parameters, which FEImage stores (its getters are the IPC model) and passes to its Swift functions. Its
 // source image reaches Swift as the NativeImage or ImageBuffer it is (FilterImageSource).
 struct FEImageParameters {
@@ -53,12 +51,9 @@ struct FEImageParameters {
 };
 
 // What WebCore's Swift can't do with FEImage's source image itself (FEImageBridge.cpp): draw all of a NativeImage into
-// `destinationRect` of `destination`, and with Core Image, read a NativeImage's size and CGImage and an ImageBuffer's
-// IOSurface (null if it has none).
+// `destinationRect` of `destination`, and with Core Image, read an ImageBuffer's IOSurface (null if it has none).
 void feImageDrawNativeImage(NativeImage&, ImageBuffer& destination, IntRect destinationRect);
 #if USE(CORE_IMAGE)
-IntSize feImageNativeImageSize(NativeImage&);
-CF_RETURNS_RETAINED CGImageRef feImageCopyNativeImagePlatformImage(NativeImage&);
 CF_RETURNS_NOT_RETAINED IOSurfaceRef feImageImageBufferSurface(ImageBuffer&);
 #endif
 

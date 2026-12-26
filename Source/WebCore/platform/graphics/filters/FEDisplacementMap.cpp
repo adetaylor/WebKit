@@ -47,50 +47,6 @@ FEDisplacementMap::FEDisplacementMap(ChannelSelectorType xChannelSelector, Chann
 {
 }
 
-bool FEDisplacementMap::operator==(const FEDisplacementMap& other) const
-{
-    return FilterEffect::operator==(other)
-        && m_parameters == other.m_parameters;
-}
-
-bool FEDisplacementMap::setXChannelSelector(const ChannelSelectorType xChannelSelector)
-{
-    if (m_parameters.xChannelSelector == xChannelSelector)
-        return false;
-    m_parameters.xChannelSelector = xChannelSelector;
-    return true;
-}
-
-bool FEDisplacementMap::setYChannelSelector(const ChannelSelectorType yChannelSelector)
-{
-    if (m_parameters.yChannelSelector == yChannelSelector)
-        return false;
-    m_parameters.yChannelSelector = yChannelSelector;
-    return true;
-}
-
-bool FEDisplacementMap::setScale(float scale)
-{
-    if (m_parameters.scale == scale)
-        return false;
-    m_parameters.scale = scale;
-    return true;
-}
-
-IntOutsets FEDisplacementMap::calculateOutsets(const FloatSize& maxDisplacement)
-{
-    return feDisplacementMapOutsets(maxDisplacement).intOutsets();
-}
-
-OptionSet<FilterRenderingMode> FEDisplacementMap::supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const
-{
-    OptionSet<FilterRenderingMode> modes = FilterRenderingMode::Software;
-#if USE(CORE_IMAGE)
-    modes.add(FilterRenderingMode::Accelerated);
-#endif
-    return modes & preferredFilterRenderingModes;
-}
-
 static TextStream& operator<<(TextStream& ts, const ChannelSelectorType& type)
 {
     switch (type) {

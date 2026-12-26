@@ -30,7 +30,9 @@ namespace WebCore {
 
 template<size_t, size_t> class ColorMatrix;
 
-class FEColorMatrix final : public FilterEffect {
+using ColorMatrixValues = Vector<float>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/FEColorMatrix.swift") FEColorMatrix final : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FEColorMatrix);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FEColorMatrix);
 public:
@@ -43,9 +45,9 @@ public:
     NODELETE bool setType(ColorMatrixType);
 
     const Vector<float>& values() const LIFETIME_BOUND { return m_parameters.values; }
-    bool setValues(const Vector<float>&);
+    bool setValues(ColorMatrixValues);
 
-    NODELETE WEBCORE_EXPORT static bool areValuesValidForType(ColorMatrixType, const Vector<float>& values);
+    NODELETE WEBCORE_EXPORT static bool areValuesValidForType(ColorMatrixType, ColorMatrixValues);
 
     const FEColorMatrixParameters& parameters() const LIFETIME_BOUND { return m_parameters; }
 
@@ -54,11 +56,12 @@ private:
 
     bool operator==(const FilterEffect& other) const override { return areEqual<FEColorMatrix>(*this, other); }
 
-    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     std::optional<GraphicsStyle> createGraphicsStyle(GraphicsContext&, const Filter&) const override;
 
-    WTF::TextStream& externalRepresentation(WTF::TextStream&, FilterRepresentation) const override;
+    WTF::TextStream& externalRepresentation(WTF::TextStream& ts, FilterRepresentation representation) const override { return ts << externalRepresentationText(ts.indent(), ts.formattingFlags(), ts.containerSizeLimit(), representation); }
+    String externalRepresentationText(int indent, OptionSet<WTF::TextStream::Formatting>, unsigned containerSizeLimit, FilterRepresentation) const;
+    OptionSet<FilterRenderingMode> supportedFilterRenderingModes(OptionSet<FilterRenderingMode> preferredFilterRenderingModes) const override;
 
     FEColorMatrixParameters m_parameters;
 };

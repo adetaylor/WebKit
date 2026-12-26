@@ -54,7 +54,7 @@ func sourceGraphicApplySoftware(_ input: inout FilterImageImpl, _ result: inout 
         return false
     }
     let drawing = WebCore.ImageBufferDrawing(resultImage)
-    drawing.context().drawImageBuffer(sourceImage, WebCore.FloatPoint(), .SourceOver)
+    drawing.context().drawImageBuffer(sourceImage, WebCore.FloatPoint(), WebCore.GraphicsContextSwiftBridge.rasterOptions(.SourceOver))
     return true
 }
 

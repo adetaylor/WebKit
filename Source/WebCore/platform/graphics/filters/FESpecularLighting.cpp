@@ -26,7 +26,6 @@
 
 #include "ImageBuffer.h"
 #include "LightSource.h"
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 
@@ -38,37 +37,6 @@ Ref<FESpecularLighting> FESpecularLighting::create(const Color& lightingColor, f
 FESpecularLighting::FESpecularLighting(const Color& lightingColor, float surfaceScale, float specularConstant, float specularExponent, float kernelUnitLengthX, float kernelUnitLengthY, Ref<LightSource>&& lightSource, ColorSpace colorSpace)
     : FELighting(FilterEffect::Type::FESpecularLighting, lightingColor, surfaceScale, 0, specularConstant, specularExponent, kernelUnitLengthX, kernelUnitLengthY, WTF::move(lightSource), colorSpace)
 {
-}
-
-bool FESpecularLighting::setSpecularConstant(float specularConstant)
-{
-    specularConstant = std::max(specularConstant, 0.0f);
-    if (m_parameters.specularConstant == specularConstant)
-        return false;
-    m_parameters.specularConstant = specularConstant;
-    return true;
-}
-
-bool FESpecularLighting::setSpecularExponent(float specularExponent)
-{
-    specularExponent = clampTo<float>(specularExponent, 1.0f, 128.0f);
-    if (m_parameters.specularExponent == specularExponent)
-        return false;
-    m_parameters.specularExponent = specularExponent;
-    return true;
-}
-
-TextStream& FESpecularLighting::externalRepresentation(TextStream& ts, FilterRepresentation representation) const
-{
-    ts << indent << "[feSpecularLighting"_s;
-    FilterEffect::externalRepresentation(ts, representation);
-    
-    ts << " surfaceScale=\""_s << m_parameters.surfaceScale << '"';
-    ts << " specularConstant=\""_s << m_parameters.specularConstant << '"';
-    ts << " specularExponent=\""_s << m_parameters.specularExponent << '"';
-
-    ts << "]\n"_s;
-    return ts;
 }
 
 } // namespace WebCore

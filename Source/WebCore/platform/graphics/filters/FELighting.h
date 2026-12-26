@@ -36,14 +36,17 @@
 
 namespace WebCore {
 
-class FELighting : public FilterEffect {
+class SWIFT_PRIVATE_FILEID("WebCore/FELighting.swift") FELighting : public FilterEffect {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(FELighting);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(FELighting);
 public:
+    // Declared first and defined in the .cpp: the key function, so this file emits the vtable (supportedFilterRenderingModes is in Swift).
+    ~FELighting() override;
+
     bool operator==(const FELighting&) const;
 
     const Color& lightingColor() const LIFETIME_BOUND { return m_lightingColor; }
-    bool setLightingColor(const Color&);
+    bool setLightingColor(Color);
 
     float surfaceScale() const { return m_parameters.surfaceScale; }
     NODELETE bool setSurfaceScale(float);
@@ -73,7 +76,7 @@ protected:
     // size class.
     FELightingParameters m_parameters;
     Color m_lightingColor;
-    const Ref<LightSource> m_lightSource;
+    SWIFT_UNSAFE const Ref<LightSource> m_lightSource;
 };
 
 } // namespace WebCore

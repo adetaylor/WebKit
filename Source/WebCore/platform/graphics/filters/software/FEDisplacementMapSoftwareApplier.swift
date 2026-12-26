@@ -38,7 +38,6 @@ import WebCore_Private.Core.PixelBuffer
 import WebCore_Private.Core.PixelBufferSwiftBridge
 
 // FEDisplacementMap::calculateOutsets().
-@_expose(Cxx)
 func feDisplacementMapOutsets(_ maxDisplacement: WebCore.FloatSize) -> WebCore.FilterOutsets {
     let displacement = WebCore.expandedIntSize(maxDisplacement)
     return WebCore.FilterOutsets(

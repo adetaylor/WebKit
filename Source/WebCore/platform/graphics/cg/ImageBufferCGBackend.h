@@ -34,12 +34,19 @@
 
 namespace WebCore {
 
-class WEBCORE_EXPORT ImageBufferCGBackend : public ImageBufferBackend {
+class SWIFT_PRIVATE_FILEID("WebKit/ImageBufferBackends.swift") WEBCORE_EXPORT ImageBufferCGBackend : public ImageBufferBackend {
 public:
     ~ImageBufferCGBackend() override;
-    NODELETE static unsigned calculateBytesPerRow(const IntSize& backendSize, PixelFormat);
+    NODELETE static unsigned calculateBytesPerRow(IntSize backendSize, PixelFormat);
+
+    // Public so that the subclasses' Swift members can call them.
+    RetainPtr<CGImageRef> createCoreImage() { return m_core.createImage(); }
+    RetainPtr<CGImageRef> createCoreImageReference() { return m_core.createImageReference(); }
 
 protected:
+    // The swiftState of m_core, which only ImageBufferSurface.swift turns into the core the backend keeps alive.
+    uintptr_t surfaceState() const;
+
     ImageBufferCGBackend(const ImageBufferParameters&, std::unique_ptr<GraphicsContextCG>&& = nullptr, ImageBufferSurface&& = { });
     void applyBaseTransform(GraphicsContextCG&) const;
 
@@ -48,8 +55,17 @@ protected:
     String debugDescription() const override;
 
     std::unique_ptr<GraphicsContextCG> m_context;
-    // Empty for the backends whose surface has no core.
-    ImageBufferSurface m_core;
+    // Empty for the backends whose surface has no core. Unavailable in Swift, which could replace, move or swap it: Swift
+    // calls the core through the members below.
+    ImageBufferSurface m_core SWIFT_UNAVAILABLE_IN_SWIFT;
+
+private:
+    // For the file this class's SWIFT_PRIVATE_FILEID names, which calls the core but cannot reach it.
+    bool hasCore() const { return !!m_core; }
+    bool setCoreVolatile() { return m_core.setVolatile(); }
+    SetNonVolatileResult setCoreNonVolatile() { return m_core.setNonVolatile(); }
+    VolatilityState coreVolatilityState() const { return m_core.volatilityState(); }
+    void setCoreVolatilityState(VolatilityState volatilityState) { m_core.setVolatilityState(volatilityState); }
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
 } // namespace WebCore

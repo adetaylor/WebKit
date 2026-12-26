@@ -41,16 +41,6 @@ void feImageDrawNativeImage(NativeImage& nativeImage, ImageBuffer& destination, 
 }
 
 #if USE(CORE_IMAGE)
-IntSize feImageNativeImageSize(NativeImage& nativeImage)
-{
-    return nativeImage.size();
-}
-
-CGImageRef feImageCopyNativeImagePlatformImage(NativeImage& nativeImage)
-{
-    return nativeImage.platformImage().leakRef();
-}
-
 IOSurfaceRef feImageImageBufferSurface(ImageBuffer& imageBuffer)
 {
     auto* surface = imageBuffer.surface();

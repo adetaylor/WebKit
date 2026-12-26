@@ -41,11 +41,6 @@ using namespace WebCore;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ImageBufferRemoteIOSurfaceBackend);
 
-IntSize ImageBufferRemoteIOSurfaceBackend::calculateSafeBackendSize(const WebCore::ImageBufferParameters& parameters)
-{
-    return ImageBufferIOSurfaceBackend::calculateSafeBackendSize(parameters);
-}
-
 std::unique_ptr<ImageBufferRemoteIOSurfaceBackend> ImageBufferRemoteIOSurfaceBackend::create(const WebCore::ImageBufferParameters& parameters)
 {
     return makeUnique<ImageBufferRemoteIOSurfaceBackend>(parameters, MachSendRight { });
@@ -85,36 +80,9 @@ void ImageBufferRemoteIOSurfaceBackend::setBackendHandle(ImageBufferBackendHandl
     m_handle = WTF::move(std::get<MachSendRight>(handle));
 }
 
-void ImageBufferRemoteIOSurfaceBackend::clearBackendHandle()
-{
-    m_handle = { };
-}
-
-bool ImageBufferRemoteIOSurfaceBackend::canMapBackingStore() const
-{
-    return false;
-}
-
 GraphicsContext& ImageBufferRemoteIOSurfaceBackend::context()
 {
     RELEASE_ASSERT_NOT_REACHED();
-}
-
-unsigned ImageBufferRemoteIOSurfaceBackend::bytesPerRow() const
-{
-    return ImageBufferIOSurfaceBackend::calculateBytesPerRow(size(), pixelFormat());
-}
-
-RefPtr<NativeImage> ImageBufferRemoteIOSurfaceBackend::copyNativeImage()
-{
-    RELEASE_ASSERT_NOT_REACHED();
-    return { };
-}
-
-RefPtr<NativeImage> ImageBufferRemoteIOSurfaceBackend::createNativeImageReference()
-{
-    RELEASE_ASSERT_NOT_REACHED();
-    return { };
 }
 
 void ImageBufferRemoteIOSurfaceBackend::getPixelBuffer(const IntRect&, PixelBuffer&)

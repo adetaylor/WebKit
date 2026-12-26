@@ -25,19 +25,7 @@
 
 #pragma once
 
-#include "FloatRect.h"
-#include "Timer.h"
-
 #include <CoreGraphics/CoreGraphics.h>
-#include <wtf/CheckedPtr.h>
-#include <wtf/HashCountedSet.h>
-#include <wtf/HashSet.h>
-#include <wtf/HashTraits.h>
-#include <wtf/Hasher.h>
-#include <wtf/Lock.h>
-#include <wtf/RetainPtr.h>
-#include <wtf/RunLoop.h>
-#include <wtf/TZoneMalloc.h>
 
 #define CACHE_SUBIMAGES 1
 
@@ -45,68 +33,13 @@ namespace WebCore {
 
 #if CACHE_SUBIMAGES
 
-class CGSubimageCacheWithTimer final : public CanMakeThreadSafeCheckedPtr<CGSubimageCacheWithTimer> {
-    WTF_MAKE_TZONE_ALLOCATED(CGSubimageCacheWithTimer);
-    WTF_MAKE_NONCOPYABLE(CGSubimageCacheWithTimer);
-    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(CGSubimageCacheWithTimer);
+// The subimage cache lives in CGSubimageCache.swift, which implements these two statics;
+// CGRendererCopySubimage() is its only reader.
+class CGSubimageCacheWithTimer final {
 public:
-    struct CacheEntry {
-        RetainPtr<CGImageRef> image;
-        RetainPtr<CGImageRef> subimage;
-        FloatRect rect;
-        MonotonicTime lastAccessTime;
-    };
-
-    struct CacheEntryTraits : HashTraits<CacheEntry> {
-        static const bool emptyValueIsZero = true;
-
-        static const bool hasIsEmptyValueFunction = true;
-        static bool isEmptyValue(const CacheEntry& value) { return !value.image; }
-    };
-
-    struct CacheHash {
-        NODELETE static unsigned hash(CGImageRef image, const FloatRect& rect)
-        {
-            return computeHash(image, rect.x(), rect.y(), rect.width(), rect.height());
-        }
-        static unsigned hash(const CacheEntry& key)
-        {
-            return hash(key.image.get(), key.rect);
-        }
-        NODELETE static bool equal(const CacheEntry& a, const CacheEntry& b)
-        {
-            return a.image == b.image && a.rect == b.rect;
-        }
-        static const bool safeToCompareToEmptyOrDeleted = true;
-    };
-
-    WEBCORE_EXPORT static RetainPtr<CGImageRef> getSubimage(CGImageRef, const FloatRect&);
-    static void clearImage(CGImageRef);
+    static void clearImage(CGImageRef _Nullable sourceImage);
     static void clear();
-
-private:
-    static constexpr Seconds cachePruneDelay { 500_ms };
-    static constexpr Seconds cacheEntryLifetime { 500_ms };
-    static constexpr int maxCacheSize = 300;
-
-    using CacheHashSet = HashSet<CacheEntry, CacheHash, CacheEntryTraits>;
-
-    CGSubimageCacheWithTimer();
-    void pruneCacheTimerFired();
-
-    RetainPtr<CGImageRef> subimage(CGImageRef, const FloatRect&);
-    void clearImageAndSubimages(CGImageRef);
-    void prune() WTF_REQUIRES_LOCK(m_lock);
-    void clearAll();
-
-    Lock m_lock;
-    HashCountedSet<CGImageRef> m_imageCounts WTF_GUARDED_BY_LOCK(m_lock);
-    CacheHashSet m_cache WTF_GUARDED_BY_LOCK(m_lock);
-    RunLoop::Timer m_timer WTF_GUARDED_BY_LOCK(m_lock);
-
-    static CGSubimageCacheWithTimer& subimageCacheSingleton();
-    NODELETE static bool subimageCacheExists();
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+};
 
 #endif // CACHE_SUBIMAGES
 
