@@ -35,7 +35,10 @@
 #include "XMLDocumentParserScope.h"
 #include "XSLImportRule.h"
 #include "XSLTProcessor.h"
+#include <libxml/parser.h>
+#include <libxml/parserInternals.h>
 #include <libxml/uri.h>
+#include <libxslt/transform.h>
 #include <libxslt/xsltutils.h>
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/HexNumber.h>

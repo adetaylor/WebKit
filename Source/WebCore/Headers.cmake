@@ -4081,6 +4081,9 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     xml/XPathNodeSet.h
     xml/XPathResult.h
     xml/XPathValue.h
+    xml/XSLImportRule.h
+    xml/XSLStyleSheet.h
+    xml/XSLTProcessor.h
 
     ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyNames.h
     ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyParsing.h

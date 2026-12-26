@@ -26,13 +26,20 @@
 
 #include "ProcessingInstruction.h"
 #include "StyleSheet.h"
-#include <libxml/parser.h>
-#include <libxslt/transform.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/Lock.h>
 #include <wtf/Ref.h>
 #include <wtf/ThreadAssertions.h>
 #include <wtf/TypeCasts.h>
+
+// Forward declarations: the libxml2 and libxslt headers are not importable by Swift on every port.
+struct _xmlDoc;
+typedef struct _xmlDoc xmlDoc;
+typedef xmlDoc* xmlDocPtr;
+typedef unsigned char xmlChar;
+struct _xsltStylesheet;
+typedef struct _xsltStylesheet xsltStylesheet;
+typedef xsltStylesheet* xsltStylesheetPtr;
 
 namespace WebCore {
 
