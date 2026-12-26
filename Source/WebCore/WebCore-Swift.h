@@ -40,8 +40,11 @@
 
 // If Swift function parameters or return types depend on C++ types, the
 // relevant headers must be included here.
+#include "BezierUtilities.h"
 #include "HTMLMicrosyntaxesSwiftTypes.h"
 #include "WebVTTSwiftTypes.h"
+#include "OpenTypeCPAL.h"
+#include "OpenTypeMathData.h"
 
 #include "TransformationMatrix.h"
 #include "ContainerNode.h"
@@ -242,9 +245,11 @@
 
 #include "BiquadFilterType.h"
 #include "CSSSelectorSwiftInterop.h"
+#include "CornerShapeUtilities.h"
 #include "OverSampleType.h"
 #include "RenderLayer.h"
 #include "RenderLayerModelObject.h"
+#include "SVGPathData.h"
 
 // The generated thunks name parameters of empty C++ types that they do not pass.
 #pragma clang diagnostic push

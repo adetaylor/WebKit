@@ -36,6 +36,9 @@ WEBCORE_EXPORT String buildStringFromPath(const Path&);
 WEBCORE_EXPORT Path buildPathFromString(StringView);
 WEBCORE_EXPORT Path buildPathFromByteStream(const SVGPathByteStream&);
 
+// Path text -> the consumer's calls. Returns false where SVGPathParser::parse() does.
+WEBCORE_EXPORT bool parseSVGPathString(StringView, SVGPathConsumer&, PathParsingMode, bool checkForInitialMoveTo = true);
+
 // String -> SVGPathByteStream
 WEBCORE_EXPORT bool buildSVGPathByteStreamFromString(StringView, SVGPathByteStream&, PathParsingMode);
 

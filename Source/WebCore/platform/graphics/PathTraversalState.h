@@ -46,6 +46,7 @@ public:
 
 public:
     WEBCORE_EXPORT bool processPathElement(PathElement::Type, std::span<const FloatPoint>);
+    WEBCORE_EXPORT bool processPathElement(PathElement::Type, FloatPoint, FloatPoint, FloatPoint);
     bool processPathElement(const PathElement& element) { return processPathElement(element.type, element.points); }
 
     Action action() const { return m_action; }
@@ -58,16 +59,6 @@ public:
     float totalLength() const { return m_totalLength; }
     FloatPoint current() const { return m_current; }
     float normalAngle() const { return m_normalAngle; }
-
-private:
-    NODELETE void closeSubpath();
-    NODELETE void moveTo(const FloatPoint&);
-    NODELETE void lineTo(const FloatPoint&);
-    void quadraticBezierTo(const FloatPoint&, const FloatPoint&);
-    void cubicBezierTo(const FloatPoint&, const FloatPoint&, const FloatPoint&);
-
-    bool finalizeAppendPathElement();
-    bool appendPathElement(PathElement::Type, std::span<const FloatPoint>);
 
 private:
     Action m_action;

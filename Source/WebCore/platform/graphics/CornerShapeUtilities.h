@@ -24,11 +24,12 @@
 
 #pragma once
 
+#include <WebCore/FloatRect.h>
 #include <WebCore/RectCorners.h>
+#include <span>
 
 namespace WebCore {
 
-class FloatRect;
 class Path;
 
 struct CornerInput {
@@ -53,5 +54,32 @@ WEBCORE_EXPORT ContourResult borderContourPath(Path&, const RectCorners<CornerIn
 
 // https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii
 WEBCORE_EXPORT double oppositeCornerScaleFactor(CornerInputs);
+
+// What CornerShapeUtilities.swift implements. The contour comes back as a run of path elements that borderContourPath
+// replays into the Path. borderContourElements, which takes the span, is declared in WebCore-Swift.h.
+//
+// MoveTo and LineTo use v0, v1 for the point. BezierTo uses v0...v5 for the two control points and the end point.
+// Ellipse uses v0, v1 for the center, v2, v3 for the radii and v4, v5 for the start and end angles.
+enum class ContourElementType : uint8_t { MoveTo, LineTo, BezierTo, Ellipse, Close };
+
+struct ContourElement {
+    ContourElementType type { ContourElementType::MoveTo };
+    bool counterclockwise { false };
+    float v0 { 0 };
+    float v1 { 0 };
+    float v2 { 0 };
+    float v3 { 0 };
+    float v4 { 0 };
+    float v5 { 0 };
+};
+
+using ContourElementOutputSpan = std::span<ContourElement>;
+
+struct ContourElements {
+    bool isEmpty { false };
+    size_t count { 0 };
+};
+
+WEBCORE_EXPORT double oppositeCornerScaleFactorOfCorners(CornerInput topLeft, CornerInput topRight, CornerInput bottomLeft, CornerInput bottomRight);
 
 } // namespace WebCore

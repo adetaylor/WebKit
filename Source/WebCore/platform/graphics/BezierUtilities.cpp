@@ -29,6 +29,7 @@
 #include "FloatRect.h"
 #include "GeometryUtilities.h"
 #include "RectEdges.h"
+#include "WebCore-Swift.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -47,6 +48,18 @@ struct BezierIntersection {
     float positionOnLine { 0 };
     FloatPoint point;
 };
+
+// Which side of the directed line lineStart->lineEnd a point lies on: > 0 to the left of the direction, < 0 to the right, 0 on the line.
+float signedDistanceToLine(const FloatPoint& point, const FloatPoint& lineStart, const FloatPoint& lineEnd)
+{
+    return dotProduct(point - lineStart, (lineEnd - lineStart).perpendicular());
+}
+
+// The point a fraction `t` of the way from `from` to `to`: from + t * (to - from).
+NODELETE FloatPoint linearInterpolation(const FloatPoint& from, const FloatPoint& to, float t)
+{
+    return { from.x() + (to.x() - from.x()) * t, from.y() + (to.y() - from.y()) * t };
+}
 
 // Solves cubic equation where roots are the parameters t at which a cubic Bézier curve crosses a line
 Vector<double, 3> solveCubicForParametersInUnitInterval(double cubicCoefficient, double quadraticCoefficient, double linearCoefficient, double constantCoefficient)
@@ -200,13 +213,13 @@ Vector<BezierSegment> trimBezierToLine(BezierSegment curve, FloatPoint lineStart
 }
 
 // Inclusive overlap test, zero-area boxes (e.g. an axis-aligned line) and touching edges count as overlapping.
-NODELETE static bool boxesTouchOrOverlap(const FloatRect& first, const FloatRect& second)
+NODELETE bool boxesTouchOrOverlap(const FloatRect& first, const FloatRect& second)
 {
     return first.maxX() >= second.x() && first.x() <= second.maxX()
         && first.maxY() >= second.y() && first.y() <= second.maxY();
 }
 
-NODELETE static FloatRect controlPointBounds(const BezierSegment& curve)
+NODELETE FloatRect controlPointBounds(const BezierSegment& curve)
 {
     FloatRect bounds { curve.start, FloatSize { } };
     bounds.extend(curve.controlPoint1);
@@ -215,106 +228,7 @@ NODELETE static FloatRect controlPointBounds(const BezierSegment& curve)
     return bounds;
 }
 
-// Boxes below this are treated as a point when locating a crossing, and the subdivision
-// depth is capped in case a pair of curves overlaps rather than crossing cleanly.
-constexpr float crossingTolerance = 1.0f / 256;
-constexpr unsigned maximumCrossingDepth = 40;
-
-NODELETE static FloatRect monotonicBounds(const BezierSegment& curve)
-{
-    FloatRect bounds { curve.start, FloatSize { } };
-    bounds.extend(curve.end);
-    return bounds;
-}
-
-NODELETE static FloatRect monotonicBounds(const Vector<BezierSegment>& curves)
-{
-    FloatRect bounds { curves.first().start, FloatSize { } };
-    bounds.extend(curves.last().end);
-    return bounds;
-}
-
-NODELETE static bool boxesCanReach(FloatRect first, const FloatRect& second)
-{
-    first.inflate(crossingTolerance);
-    return boxesTouchOrOverlap(first, second);
-}
-
-struct CurveParameterPair {
-    float onFirst { 0 };
-    float onSecond { 0 };
-};
-
-static void appendCurveCrossings(const BezierSegment& first, float firstStart, float firstEnd, const BezierSegment& second, float secondStart, float secondEnd, unsigned depth, Vector<CurveParameterPair>& crossings)
-{
-    auto firstBounds = monotonicBounds(first);
-    auto secondBounds = monotonicBounds(second);
-    if (!boxesTouchOrOverlap(firstBounds, secondBounds))
-        return;
-
-    float firstExtent = std::max(firstBounds.width(), firstBounds.height());
-    float secondExtent = std::max(secondBounds.width(), secondBounds.height());
-
-    float firstMiddle = (firstStart + firstEnd) / 2;
-    float secondMiddle = (secondStart + secondEnd) / 2;
-
-    if (depth >= maximumCrossingDepth || (firstExtent <= crossingTolerance && secondExtent <= crossingTolerance)) {
-        crossings.append({ firstMiddle, secondMiddle });
-        return;
-    }
-
-    if (firstExtent >= secondExtent) {
-        auto [before, after] = splitBezier(first, 0.5f);
-        appendCurveCrossings(before, firstStart, firstMiddle, second, secondStart, secondEnd, depth + 1, crossings);
-        appendCurveCrossings(after, firstMiddle, firstEnd, second, secondStart, secondEnd, depth + 1, crossings);
-        return;
-    }
-
-    auto [before, after] = splitBezier(second, 0.5f);
-    appendCurveCrossings(first, firstStart, firstEnd, before, secondStart, secondMiddle, depth + 1, crossings);
-    appendCurveCrossings(first, firstStart, firstEnd, after, secondMiddle, secondEnd, depth + 1, crossings);
-}
-
-static Vector<BezierSegment> curvesUpToIntersection(const Vector<BezierSegment>& curves, size_t index, float parameter)
-{
-    Vector<BezierSegment> kept;
-    for (size_t position = 0; position < index; ++position)
-        kept.append(curves[position]);
-
-    if (parameter > parameterEpsilon)
-        kept.append(splitBezier(curves[index], parameter).first);
-
-    return kept;
-}
-
-static Vector<BezierSegment> curvesFromIntersection(const Vector<BezierSegment>& curves, size_t index, float parameter)
-{
-    Vector<BezierSegment> kept;
-    if (parameter < 1.0f - parameterEpsilon)
-        kept.append(splitBezier(curves[index], parameter).second);
-
-    for (size_t position = index + 1; position < curves.size(); ++position)
-        kept.append(curves[position]);
-
-    return kept;
-}
-
 } // namespace
-
-// `parameter` is the Bézier curve parameter t in [0, 1] (the variable of the Bernstein basis
-// below, and of solveCubicForParametersInUnitInterval): t = 0 is curve.start, t = 1 is curve.end.
-FloatPoint pointOnBezierAtParameter(BezierSegment curve, double parameter)
-{
-    double oneMinusParameter = 1.0 - parameter;
-    double weightStart = oneMinusParameter * oneMinusParameter * oneMinusParameter;
-    double weightControl1 = 3.0 * oneMinusParameter * oneMinusParameter * parameter;
-    double weightControl2 = 3.0 * oneMinusParameter * parameter * parameter;
-    double weightEnd = parameter * parameter * parameter;
-    return {
-        static_cast<float>(curve.start.x() * weightStart + curve.controlPoint1.x() * weightControl1 + curve.controlPoint2.x() * weightControl2 + curve.end.x() * weightEnd),
-        static_cast<float>(curve.start.y() * weightStart + curve.controlPoint1.y() * weightControl1 + curve.controlPoint2.y() * weightControl2 + curve.end.y() * weightEnd),
-    };
-}
 
 static void appendFlattenedBezier(Vector<FloatPoint>& points, const BezierSegment& curve, float tolerance, unsigned depth)
 {
@@ -346,6 +260,8 @@ void appendFlattenedBezier(Vector<FloatPoint>& points, const BezierSegment& curv
     appendFlattenedBezier(points, curve, tolerance, 0);
 }
 
+// FIXME: Only BezierUtilitiesTests.cpp and GraphicsValuesBench.cpp call this. Swift does not implement it. Delete it
+// with its helpers above, or port it, once the tests no longer need it.
 Vector<BezierSegment> trimBezierToRect(BezierSegment curve, FloatRect rect)
 {
     auto controlBounds = controlPointBounds(curve);
@@ -374,53 +290,20 @@ Vector<BezierSegment> trimBezierToRect(BezierSegment curve, FloatRect rect)
     return curves;
 }
 
+// FIXME: Call the Swift entries from the callers, and delete these two, when Swift can receive a std::span safely
+// (rdar://186723514).
 std::optional<BezierCurvesIntersection> findMonotonicBezierCurvesIntersection(const Vector<BezierSegment>& first, const Vector<BezierSegment>& second)
 {
-    if (first.isEmpty() || second.isEmpty())
+    auto result = findMonotonicIntersection(first.span(), second.span());
+    if (!result.found)
         return { };
-
-    if (!boxesCanReach(monotonicBounds(first), monotonicBounds(second)))
-        return { };
-
-    std::optional<BezierCurvesIntersection> found;
-    for (size_t firstIndex = 0; firstIndex < first.size(); ++firstIndex) {
-        for (size_t secondIndex = 0; secondIndex < second.size(); ++secondIndex) {
-            const auto& firstCurve = first[firstIndex];
-            const auto& secondCurve = second[secondIndex];
-
-            if (!boxesCanReach(monotonicBounds(firstCurve), monotonicBounds(secondCurve)))
-                continue;
-
-            Vector<CurveParameterPair> candidates;
-            appendCurveCrossings(firstCurve, 0, 1, secondCurve, 0, 1, 0, candidates);
-
-            for (auto candidate : candidates) {
-                bool isLater = !found || firstIndex > found->indexOnFirst || (firstIndex == found->indexOnFirst && candidate.onFirst > found->parameterOnFirst);
-                if (!isLater)
-                    continue;
-
-                found = BezierCurvesIntersection {
-                    firstIndex, candidate.onFirst,
-                    secondIndex, candidate.onSecond,
-                    (firstIndex + candidate.onFirst) / static_cast<float>(first.size()),
-                    (secondIndex + candidate.onSecond) / static_cast<float>(second.size()),
-                };
-            }
-        }
-    }
-
-    return found;
+    return result.intersection;
 }
 
 void trimMonotonicBezierCurvesAtIntersection(Vector<BezierSegment>& first, Vector<BezierSegment>& second, const BezierCurvesIntersection& intersection)
 {
-    first = curvesUpToIntersection(first, intersection.indexOnFirst, intersection.parameterOnFirst);
-    second = curvesFromIntersection(second, intersection.indexOnSecond, intersection.parameterOnSecond);
-}
-
-unsigned numberOfCrossingsWithSegment(BezierSegment curve, FloatPoint segmentStart, FloatPoint segmentEnd)
-{
-    return intersectBezierAndLine(curve, segmentStart, segmentEnd).size();
+    first.shrink(keepCurvesUpToIntersection(first.mutableSpan(), intersection.indexOnFirst, intersection.parameterOnFirst));
+    second.shrink(keepCurvesFromIntersection(second.mutableSpan(), intersection.indexOnSecond, intersection.parameterOnSecond));
 }
 
 } // namespace WebCore

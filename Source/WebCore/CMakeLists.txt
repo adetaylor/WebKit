@@ -3479,18 +3479,31 @@ set(_webcore_swift_interop_sources_all_ports
     html/parser/HTMLDocumentParser.cpp
 
     loader/TextResourceDecoder.cpp
-    platform/graphics/transforms/TransformationMatrix.cpp
+
     page/scrolling/ScrollingTree.cpp
     page/scrolling/ScrollingTreeLatchingController.cpp
     page/scrolling/ScrollingTreeScrollingNode.cpp
     page/scrolling/ThreadedScrollingTree.cpp
     page/scrolling/ThreadedScrollingTreeScrollingNodeDelegate.cpp
+
     platform/KeyboardScrollingAnimator.cpp
     platform/ScrollAnimator.cpp
     platform/ScrollView.cpp
     platform/ScrollableArea.cpp
     platform/ScrollingEffectsController.cpp
-    rendering/RenderLayerOwnership.cpp)
+
+    platform/graphics/BezierUtilities.cpp
+    platform/graphics/CornerShapeUtilities.cpp
+    platform/graphics/MeshGradient.cpp
+
+    platform/graphics/opentype/OpenTypeCPAL.cpp
+
+    platform/graphics/transforms/TransformationMatrix.cpp
+
+    rendering/RenderLayerOwnership.cpp
+
+    svg/SVGPathUtilities.cpp
+)
 # The RenderLayer subsystem is Swift on every port (its C++ is deleted), as in WebCore.xcodeproj; the sources are added
 # to WebCore below.
 set(WebCore_RENDER_LAYER_SWIFT_SOURCES
@@ -3669,6 +3682,10 @@ if (ENABLE_WEB_AUDIO)
         platform/audio/SincResampler.cpp
         platform/audio/VectorMath.cpp
     )
+endif ()
+# OpenTypeMathData.cpp is all under ENABLE(MATHML), and so is the MATH Swift that its C++ calls (OpenTypeTables.swift).
+if (ENABLE_MATHML)
+    list(APPEND _webcore_swift_interop_sources_all_ports platform/graphics/opentype/OpenTypeMathData.cpp)
 endif ()
 # The C++ of the Swift ports that only the Apple ports have.
 set(_webcore_swift_interop_sources_apple
@@ -4137,6 +4154,12 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/audio/mac/AudioSessionMac.swift
         ${WEBCORE_DIR}/platform/audio/mac/SharedRoutingArbitrator.swift
         ${WEBCORE_DIR}/platform/cocoa/SharedMemoryMapping.swift
+        ${WEBCORE_DIR}/platform/graphics/BezierUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/CornerShapeUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/MeshGradient.swift
+        ${WEBCORE_DIR}/platform/graphics/opentype/OpenTypeTables.swift
+        ${WEBCORE_DIR}/platform/graphics/PathSegmentData.swift
+        ${WEBCORE_DIR}/platform/graphics/PathTraversalState.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
         ${WEBCORE_DIR}/platform/graphics/AnimationFrameRate.swift
         ${WEBCORE_DIR}/platform/graphics/DisplayRefreshMonitor.swift
@@ -4228,6 +4251,7 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/filters/software/SourceAlphaSoftwareApplier.swift
         ${WEBCORE_DIR}/platform/graphics/filters/software/SourceGraphicSoftwareApplier.swift
         ${WEBCORE_DIR}/rendering/CSSFilterRenderer.swift
+        ${WEBCORE_DIR}/svg/SVGPathData.swift
         ${WEBCORE_DIR}/svg/graphics/filters/SVGFilterRenderer.swift
 
         ${WEBCORE_DIR}/Modules/encryptedmedia/InitDataRegistry.swift
@@ -5527,6 +5551,12 @@ else ()
         ${WEBCORE_DIR}/platform/graphics/iso/ISOBoxes.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOVTTCue.swift
         ${WEBCORE_DIR}/platform/graphics/MIMESniffer.swift
+        ${WEBCORE_DIR}/platform/graphics/BezierUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/CornerShapeUtilities.swift
+        ${WEBCORE_DIR}/platform/graphics/MeshGradient.swift
+        ${WEBCORE_DIR}/platform/graphics/opentype/OpenTypeTables.swift
+        ${WEBCORE_DIR}/platform/graphics/PathSegmentData.swift
+        ${WEBCORE_DIR}/platform/graphics/PathTraversalState.swift
         ${WEBCORE_DIR}/platform/graphics/PixelBufferConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversion.swift
         ${WEBCORE_DIR}/platform/graphics/PixelConversionScalar.swift
@@ -5553,6 +5583,7 @@ else ()
         ${WEBCORE_DIR}/platform/ReferrerPolicy.swift
         ${WEBCORE_DIR}/platform/RemoteCommandListener.swift
         ${WEBCORE_DIR}/rendering/CSSFilterRenderer.swift
+        ${WEBCORE_DIR}/svg/SVGPathData.swift
         ${WEBCORE_DIR}/svg/graphics/filters/SVGFilterRenderer.swift
     )
     list(APPEND _webcore_swift_core_submodules

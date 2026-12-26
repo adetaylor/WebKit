@@ -24,10 +24,6 @@
 
 #pragma once
 
-#if ENABLE(OPENTYPE_MATH)
-#include "Glyph.h"
-#endif
-
 #include "SharedBuffer.h"
 #include <numeric>
 #include <wtf/StdLibExtras.h>
@@ -115,7 +111,7 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 };
 
-#if ENABLE(OPENTYPE_VERTICAL) || ENABLE(OPENTYPE_MATH)
+#if ENABLE(OPENTYPE_VERTICAL)
 struct CoverageTable : TableBase {
     OpenType::UInt16 coverageFormat;
 };
@@ -133,11 +129,11 @@ struct Coverage2Table : CoverageTable {
         OpenType::UInt16 startCoverageIndex;
     } ranges[1];
 };
-#endif // ENABLE(OPENTYPE_VERTICAL) || ENABLE(OPENTYPE_MATH)
+#endif // ENABLE(OPENTYPE_VERTICAL)
 
 } // namespace WebCore::OpenType
 
-#if ENABLE(OPENTYPE_VERTICAL) || ENABLE(OPENTYPE_MATH)
+#if ENABLE(OPENTYPE_VERTICAL)
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::OpenType::Coverage1Table)
     static bool isType(const WebCore::OpenType::CoverageTable& table) { return table.coverageFormat == 1; }
 SPECIALIZE_TYPE_TRAITS_END()
@@ -145,71 +141,4 @@ SPECIALIZE_TYPE_TRAITS_END()
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::OpenType::Coverage2Table)
     static bool isType(const WebCore::OpenType::CoverageTable& table) { return table.coverageFormat == 2; }
 SPECIALIZE_TYPE_TRAITS_END()
-#endif // ENABLE(OPENTYPE_VERTICAL) || ENABLE(OPENTYPE_MATH)
-
-namespace WebCore::OpenType {
-
-#if ENABLE(OPENTYPE_MATH)
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
-struct TableWithCoverage : TableBase {
-protected:
-    bool getCoverageIndex(const SharedBuffer& buffer, const CoverageTable* coverage, Glyph glyph, uint32_t& coverageIndex) const
-    {
-        switch (coverage->coverageFormat) {
-        case 1: { // Coverage Format 1
-            const Coverage1Table* coverage1 = validatePtr<Coverage1Table>(buffer, &downcast<Coverage1Table>(*coverage));
-            if (!coverage1)
-                return false;
-            uint16_t glyphCount = coverage1->glyphCount;
-            if (!isValidEnd(buffer, &coverage1->glyphArray[glyphCount]))
-                return false;
-
-            // We do a binary search on the glyph indexes.
-            uint32_t imin = 0, imax = glyphCount;
-            while (imin < imax) {
-                uint32_t imid = std::midpoint(imin, imax);
-                uint16_t glyphMid = coverage1->glyphArray[imid];
-                if (glyphMid == glyph) {
-                    coverageIndex = imid;
-                    return true;
-                }
-                if (glyphMid < glyph)
-                    imin = imid + 1;
-                else
-                    imax = imid;
-            }
-            break;
-        }
-        case 2: { // Coverage Format 2
-            const Coverage2Table* coverage2 = validatePtr<Coverage2Table>(buffer, &downcast<Coverage2Table>(*coverage));
-            if (!coverage2)
-                return false;
-            uint16_t rangeCount = coverage2->rangeCount;
-            if (!isValidEnd(buffer, &coverage2->ranges[rangeCount]))
-                return false;
-
-            // We do a binary search on the ranges.
-            uint32_t imin = 0, imax = rangeCount;
-            while (imin < imax) {
-                uint32_t imid = std::midpoint(imin, imax);
-                uint16_t rStart = coverage2->ranges[imid].start;
-                uint16_t rEnd = coverage2->ranges[imid].end;
-                if (rEnd < glyph)
-                    imin = imid + 1;
-                else if (glyph < rStart)
-                    imax = imid;
-                else {
-                    coverageIndex = coverage2->ranges[imid].startCoverageIndex + glyph - rStart;
-                    return true;
-                }
-            }
-            break;
-        }
-        }
-        return false;
-    }
-};
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
-#endif
-
-} // namespace WebCore::OpenType
+#endif // ENABLE(OPENTYPE_VERTICAL)

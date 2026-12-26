@@ -872,6 +872,12 @@
 		81C6BA80865F4B7977BE283F /* PixelTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC73B9472BE1E2A447EDAA3C /* PixelTransfer.swift */; };
 		A4354737BE6DE24C98E1D7DF /* ShareableBitmapLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9FFF9190FFE02204AB2B423 /* ShareableBitmapLayout.swift */; };
 		33F386FDB57DCC37192407D5 /* ShadowBlurDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDD9D218729E0D0C79EC9827 /* ShadowBlurDrawing.swift */; };
+		D0D1016FE58F40A18C9AC31B /* BezierUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE26208E32CD442FAD032E95 /* BezierUtilities.swift */; };
+		8B21FD0324344BC09AA10F97 /* CornerShapeUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB837A0427C54197A9944515 /* CornerShapeUtilities.swift */; };
+		A7C61A269EE843EDB834AA03 /* MeshGradient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66161BF1CA34256BF719EDB /* MeshGradient.swift */; };
+		8D55FF07D53341F1920FDB07 /* OpenTypeTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C61C83E35C437690A97347 /* OpenTypeTables.swift */; };
+		8190D0BCD80A4EABB4F21520 /* PathSegmentData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75D0795D4CF466FAD066DE3 /* PathSegmentData.swift */; };
+		BA4873B29868490D95B626FF /* PathTraversalState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BC898B15EC8473BA3FBE6EB /* PathTraversalState.swift */; };
 		8856FDD854DD284B35701E61 /* ShadowBlurGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22257F3C64F0CCF4837AD34F /* ShadowBlurGeometry.swift */; };
 		8D1A63B609FF70005A50202A /* ShadowBlurKernel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6ACDF9D39AC3B3B90CEDCDD /* ShadowBlurKernel.swift */; };
 		C85D977768D6677F509D4047 /* VImageBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63866A9D038D86C964446936 /* VImageBridge.swift */; };
@@ -2405,7 +2411,6 @@
 		4644F7F8272A1C1F0055599E /* WebLockGrantedCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = 4644F7EE272A1C160055599E /* WebLockGrantedCallback.h */; };
 		4644F7F9272A1C210055599E /* WebLockManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 4644F7F0272A1C160055599E /* WebLockManager.h */; };
 		4644F7FA272A1C250055599E /* WebLock.h in Headers */ = {isa = PBXBuildFile; fileRef = 4644F7F3272A1C160055599E /* WebLock.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		4646C05C2A4B753F0010EA72 /* SVGPathStringViewSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 4646C05B2A4B752D0010EA72 /* SVGPathStringViewSource.h */; };
 		464CAF09274331A7003B9E41 /* WebLockRegistry.h in Headers */ = {isa = PBXBuildFile; fileRef = 464CAF0827433199003B9E41 /* WebLockRegistry.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		464D4C7E28D24080001C47C7 /* FetchRequestDestination.h in Headers */ = {isa = PBXBuildFile; fileRef = 464D4C7D28D2407B001C47C7 /* FetchRequestDestination.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		464E5D292901A53B0051ACDA /* DeclaredStylePropertyMap.h in Headers */ = {isa = PBXBuildFile; fileRef = 464E5D272901A5330051ACDA /* DeclaredStylePropertyMap.h */; };
@@ -4349,7 +4354,6 @@
 		83FE90271E307C30003E9199 /* PerformanceMonitor.h in Headers */ = {isa = PBXBuildFile; fileRef = 83FE90261E307C1C003E9199 /* PerformanceMonitor.h */; };
 		83FFC8AB79C6A41367EBD104 /* UnifiedSource14-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A5A653EE2BD51501F778B98 /* UnifiedSource14-header-RenderStyleGetters.cpp */; };
 		8419D2A7120D92D000141F8F /* SVGPathByteStream.h in Headers */ = {isa = PBXBuildFile; fileRef = 8419D2A4120D92D000141F8F /* SVGPathByteStream.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		8419D2A9120D92D000141F8F /* SVGPathByteStreamBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = 8419D2A6120D92D000141F8F /* SVGPathByteStreamBuilder.h */; };
 		8419D2AD120D92FC00141F8F /* SVGPathByteStreamSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 8419D2AB120D92FC00141F8F /* SVGPathByteStreamSource.h */; };
 		8419D2BA120E0C7600141F8F /* SVGPathStringBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = 8419D2B8120E0C7600141F8F /* SVGPathStringBuilder.h */; };
 		841C4416260C38FD00FF6673 /* JSDOMCastThisValue.h in Headers */ = {isa = PBXBuildFile; fileRef = 841C4414260C38BA00FF6673 /* JSDOMCastThisValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -4377,6 +4381,7 @@
 		8476C9EB11DF6A2900555B02 /* SVGPathBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = 8476C9E811DF6A2900555B02 /* SVGPathBuilder.h */; };
 		8476C9EC11DF6A2900555B02 /* SVGPathConsumer.h in Headers */ = {isa = PBXBuildFile; fileRef = 8476C9E911DF6A2900555B02 /* SVGPathConsumer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		C9E7C8A33C0947D28872AE18 /* SVGPathData.h in Headers */ = {isa = PBXBuildFile; fileRef = 168614E8BD664F3F8E4217BF /* SVGPathData.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		700CA544895145308E3FF871 /* SVGPathData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F78E91485874C6D98AEE99C /* SVGPathData.swift */; };
 		8476C9F011DF6A5800555B02 /* SVGPathParser.h in Headers */ = {isa = PBXBuildFile; fileRef = 8476C9EE11DF6A5800555B02 /* SVGPathParser.h */; };
 		84801955108BAFB300CB2B1F /* FEGaussianBlur.h in Headers */ = {isa = PBXBuildFile; fileRef = 84801953108BAFB300CB2B1F /* FEGaussianBlur.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8482B7461198C35400BFB005 /* HashChangeEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 2442BBF81194C9D300D49469 /* HashChangeEvent.h */; };
@@ -4385,8 +4390,6 @@
 		84A81F3E0FC7DFF000955300 /* SourceAlpha.h in Headers */ = {isa = PBXBuildFile; fileRef = 84A81F3C0FC7DFF000955300 /* SourceAlpha.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		84A81F420FC7E02700955300 /* SourceGraphic.h in Headers */ = {isa = PBXBuildFile; fileRef = 84A81F400FC7E02700955300 /* SourceGraphic.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		84B349A222F86E7500D47BCF /* EventTargetConcrete.h in Headers */ = {isa = PBXBuildFile; fileRef = 84B349A022F86E7400D47BCF /* EventTargetConcrete.h */; };
-		84C5B2FB1216DC810088B53A /* SVGPathTraversalStateBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = 84C5B2F91216DC810088B53A /* SVGPathTraversalStateBuilder.h */; };
-		84C6784D1214814700A92902 /* SVGPathBlender.h in Headers */ = {isa = PBXBuildFile; fileRef = 84C6784B1214814700A92902 /* SVGPathBlender.h */; };
 		84D0C4061115F1EA0018AA34 /* AffineTransform.h in Headers */ = {isa = PBXBuildFile; fileRef = 84D0C4051115F1EA0018AA34 /* AffineTransform.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		85031B3D0A44EFC700F992E0 /* BeforeUnloadEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 85031B270A44EFC700F992E0 /* BeforeUnloadEvent.h */; };
 		85031B3E0A44EFC700F992E0 /* DataTransfer.h in Headers */ = {isa = PBXBuildFile; fileRef = 85031B280A44EFC700F992E0 /* DataTransfer.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -12970,8 +12973,6 @@
 		4644F7F3272A1C160055599E /* WebLock.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebLock.h; sourceTree = "<group>"; };
 		4644F7F4272A1C160055599E /* WebLockManager.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = WebLockManager.idl; sourceTree = "<group>"; };
 		4644F7F5272A1C160055599E /* WebLockMode.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = WebLockMode.idl; sourceTree = "<group>"; };
-		4646C05A2A4B752D0010EA72 /* SVGPathStringViewSource.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathStringViewSource.cpp; sourceTree = "<group>"; };
-		4646C05B2A4B752D0010EA72 /* SVGPathStringViewSource.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SVGPathStringViewSource.h; sourceTree = "<group>"; };
 		464CAF0627433198003B9E41 /* WebLockRegistry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebLockRegistry.cpp; sourceTree = "<group>"; };
 		464CAF0827433199003B9E41 /* WebLockRegistry.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebLockRegistry.h; sourceTree = "<group>"; };
 		464D4C7C28D2407A001C47C7 /* FetchRequestDestination.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = FetchRequestDestination.idl; sourceTree = "<group>"; };
@@ -15087,8 +15088,6 @@
 		65FEA86809833ADE00BED4AB /* Page.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = Page.cpp; sourceTree = "<group>"; };
 		66007A0127444CE200946C9B /* CSSRayValue.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSRayValue.cpp; sourceTree = "<group>"; };
 		66007A0227444CE200946C9B /* CSSRayValue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSRayValue.h; sourceTree = "<group>"; };
-		662DEC8D271FEDCC00D935CA /* SVGPathAbsoluteConverter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathAbsoluteConverter.cpp; sourceTree = "<group>"; };
-		662DEC8E271FEDCC00D935CA /* SVGPathAbsoluteConverter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SVGPathAbsoluteConverter.h; sourceTree = "<group>"; };
 		666BA9101ABAC4862A0E71F2 /* Volume1-RTL.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Volume1-RTL.svg"; sourceTree = "<group>"; };
 		668500B8273EEB7800FCCAD6 /* CSSOffsetRotateValue.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSOffsetRotateValue.cpp; sourceTree = "<group>"; };
 		668500B9273EEB7800FCCAD6 /* CSSOffsetRotateValue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSOffsetRotateValue.h; sourceTree = "<group>"; };
@@ -16927,8 +16926,6 @@
 		83FE90261E307C1C003E9199 /* PerformanceMonitor.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PerformanceMonitor.h; sourceTree = "<group>"; };
 		8406E9C2A59B1E775A71B2ED /* SkipBack10.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = SkipBack10.svg; sourceTree = "<group>"; };
 		8419D2A4120D92D000141F8F /* SVGPathByteStream.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathByteStream.h; sourceTree = "<group>"; };
-		8419D2A5120D92D000141F8F /* SVGPathByteStreamBuilder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathByteStreamBuilder.cpp; sourceTree = "<group>"; };
-		8419D2A6120D92D000141F8F /* SVGPathByteStreamBuilder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathByteStreamBuilder.h; sourceTree = "<group>"; };
 		8419D2AA120D92FC00141F8F /* SVGPathByteStreamSource.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathByteStreamSource.cpp; sourceTree = "<group>"; };
 		8419D2AB120D92FC00141F8F /* SVGPathByteStreamSource.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathByteStreamSource.h; sourceTree = "<group>"; };
 		8419D2B7120E0C7600141F8F /* SVGPathStringBuilder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathStringBuilder.cpp; sourceTree = "<group>"; };
@@ -16979,6 +16976,7 @@
 		8476C9E811DF6A2900555B02 /* SVGPathBuilder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathBuilder.h; sourceTree = "<group>"; };
 		8476C9E911DF6A2900555B02 /* SVGPathConsumer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathConsumer.h; sourceTree = "<group>"; };
 		168614E8BD664F3F8E4217BF /* SVGPathData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SVGPathData.h; sourceTree = "<group>"; };
+		7F78E91485874C6D98AEE99C /* SVGPathData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SVGPathData.swift; sourceTree = "<group>"; };
 		8476C9ED11DF6A5800555B02 /* SVGPathParser.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathParser.cpp; sourceTree = "<group>"; };
 		8476C9EE11DF6A5800555B02 /* SVGPathParser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathParser.h; sourceTree = "<group>"; };
 		84801952108BAFB300CB2B1F /* FEGaussianBlur.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FEGaussianBlur.cpp; sourceTree = "<group>"; };
@@ -16997,10 +16995,6 @@
 		84B62684133138F90095A489 /* FontPlatformData.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FontPlatformData.cpp; sourceTree = "<group>"; };
 		84BBE5482597E7F100AA8F28 /* JSHTMLAllCollectionCustom.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSHTMLAllCollectionCustom.cpp; sourceTree = "<group>"; };
 		84C0B67324DBACA20058DF96 /* CustomXPathNSResolver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CustomXPathNSResolver.cpp; sourceTree = "<group>"; };
-		84C5B2F81216DC810088B53A /* SVGPathTraversalStateBuilder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathTraversalStateBuilder.cpp; sourceTree = "<group>"; };
-		84C5B2F91216DC810088B53A /* SVGPathTraversalStateBuilder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathTraversalStateBuilder.h; sourceTree = "<group>"; };
-		84C6784A1214814700A92902 /* SVGPathBlender.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SVGPathBlender.cpp; sourceTree = "<group>"; };
-		84C6784B1214814700A92902 /* SVGPathBlender.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SVGPathBlender.h; sourceTree = "<group>"; };
 		84D0C4031115F1D40018AA34 /* AffineTransform.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = AffineTransform.cpp; sourceTree = "<group>"; };
 		84D0C4051115F1EA0018AA34 /* AffineTransform.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AffineTransform.h; sourceTree = "<group>"; };
 		84D9A15F2602DD40008D6D5A /* JSDOMConstructorNotCallable.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSDOMConstructorNotCallable.h; sourceTree = "<group>"; };
@@ -20279,6 +20273,12 @@
 		FC73B9472BE1E2A447EDAA3C /* PixelTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelTransfer.swift; sourceTree = "<group>"; };
 		C9FFF9190FFE02204AB2B423 /* ShareableBitmapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareableBitmapLayout.swift; sourceTree = "<group>"; };
 		CDD9D218729E0D0C79EC9827 /* ShadowBlurDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShadowBlurDrawing.swift; sourceTree = "<group>"; };
+		CE26208E32CD442FAD032E95 /* BezierUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BezierUtilities.swift; sourceTree = "<group>"; };
+		CB837A0427C54197A9944515 /* CornerShapeUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CornerShapeUtilities.swift; sourceTree = "<group>"; };
+		F66161BF1CA34256BF719EDB /* MeshGradient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshGradient.swift; sourceTree = "<group>"; };
+		21C61C83E35C437690A97347 /* OpenTypeTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenTypeTables.swift; sourceTree = "<group>"; };
+		A75D0795D4CF466FAD066DE3 /* PathSegmentData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathSegmentData.swift; sourceTree = "<group>"; };
+		1BC898B15EC8473BA3FBE6EB /* PathTraversalState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathTraversalState.swift; sourceTree = "<group>"; };
 		22257F3C64F0CCF4837AD34F /* ShadowBlurGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShadowBlurGeometry.swift; sourceTree = "<group>"; };
 		C6ACDF9D39AC3B3B90CEDCDD /* ShadowBlurKernel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShadowBlurKernel.swift; sourceTree = "<group>"; };
 		63866A9D038D86C964446936 /* VImageBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VImageBridge.swift; sourceTree = "<group>"; };
@@ -28721,6 +28721,7 @@
 				BC01033D30473B02000021F4 /* OpenTypeCPAL.h */,
 				B2D3DA530D006CD600EF6F27 /* OpenTypeMathData.cpp */,
 				B2D3DA540D006CD600EF6F27 /* OpenTypeMathData.h */,
+				21C61C83E35C437690A97347 /* OpenTypeTables.swift */,
 				B2D3EA540D006CD600EF6F28 /* OpenTypeTypes.h */,
 			);
 			path = opentype;
@@ -38067,19 +38068,14 @@
 				B22278C10D00BF200071B782 /* SVGParserUtilities.h */,
 				2D3A0E3513A7D76100E85AF0 /* SVGParsingError.h */,
 				B22278EB0D00BF200071B782 /* SVGPath.h */,
-				662DEC8D271FEDCC00D935CA /* SVGPathAbsoluteConverter.cpp */,
-				662DEC8E271FEDCC00D935CA /* SVGPathAbsoluteConverter.h */,
-				84C6784A1214814700A92902 /* SVGPathBlender.cpp */,
-				84C6784B1214814700A92902 /* SVGPathBlender.h */,
 				8476C9E711DF6A2900555B02 /* SVGPathBuilder.cpp */,
 				8476C9E811DF6A2900555B02 /* SVGPathBuilder.h */,
 				8419D2A4120D92D000141F8F /* SVGPathByteStream.h */,
-				8419D2A5120D92D000141F8F /* SVGPathByteStreamBuilder.cpp */,
-				8419D2A6120D92D000141F8F /* SVGPathByteStreamBuilder.h */,
 				8419D2AA120D92FC00141F8F /* SVGPathByteStreamSource.cpp */,
 				8419D2AB120D92FC00141F8F /* SVGPathByteStreamSource.h */,
 				8476C9E911DF6A2900555B02 /* SVGPathConsumer.h */,
 				168614E8BD664F3F8E4217BF /* SVGPathData.h */,
+				7F78E91485874C6D98AEE99C /* SVGPathData.swift */,
 				B22278C20D00BF200071B782 /* SVGPathElement.cpp */,
 				B22278C30D00BF200071B782 /* SVGPathElement.h */,
 				B22278C40D00BF200071B782 /* SVGPathElement.idl */,
@@ -38089,10 +38085,6 @@
 				84300BD7120C9AD40021954A /* SVGPathSource.h */,
 				8419D2B7120E0C7600141F8F /* SVGPathStringBuilder.cpp */,
 				8419D2B8120E0C7600141F8F /* SVGPathStringBuilder.h */,
-				4646C05A2A4B752D0010EA72 /* SVGPathStringViewSource.cpp */,
-				4646C05B2A4B752D0010EA72 /* SVGPathStringViewSource.h */,
-				84C5B2F81216DC810088B53A /* SVGPathTraversalStateBuilder.cpp */,
-				84C5B2F91216DC810088B53A /* SVGPathTraversalStateBuilder.h */,
 				71A57DEF154BE25C0009D120 /* SVGPathUtilities.cpp */,
 				71A57DF0154BE25C0009D120 /* SVGPathUtilities.h */,
 				B22278F10D00BF210071B782 /* SVGPatternElement.cpp */,
@@ -38771,6 +38763,11 @@
 				0F3DD44D12F5EA1B000D9190 /* ShadowBlur.cpp */,
 				0F3DD44E12F5EA1B000D9190 /* ShadowBlur.h */,
 				CDD9D218729E0D0C79EC9827 /* ShadowBlurDrawing.swift */,
+				CE26208E32CD442FAD032E95 /* BezierUtilities.swift */,
+				CB837A0427C54197A9944515 /* CornerShapeUtilities.swift */,
+				F66161BF1CA34256BF719EDB /* MeshGradient.swift */,
+				A75D0795D4CF466FAD066DE3 /* PathSegmentData.swift */,
+				1BC898B15EC8473BA3FBE6EB /* PathTraversalState.swift */,
 				22257F3C64F0CCF4837AD34F /* ShadowBlurGeometry.swift */,
 				C6ACDF9D39AC3B3B90CEDCDD /* ShadowBlurKernel.swift */,
 				CF453B487F95E0C826425DDC /* ShadowBlurSwiftBridge.h */,
@@ -51973,10 +51970,8 @@
 				B2227A570D00BF220071B782 /* SVGParserUtilities.h in Headers */,
 				2D3A0E3613A7D76100E85AF0 /* SVGParsingError.h in Headers */,
 				B2227A810D00BF220071B782 /* SVGPath.h in Headers */,
-				84C6784D1214814700A92902 /* SVGPathBlender.h in Headers */,
 				8476C9EB11DF6A2900555B02 /* SVGPathBuilder.h in Headers */,
 				8419D2A7120D92D000141F8F /* SVGPathByteStream.h in Headers */,
-				8419D2A9120D92D000141F8F /* SVGPathByteStreamBuilder.h in Headers */,
 				8419D2AD120D92FC00141F8F /* SVGPathByteStreamSource.h in Headers */,
 				8476C9EC11DF6A2900555B02 /* SVGPathConsumer.h in Headers */,
 				C9E7C8A33C0947D28872AE18 /* SVGPathData.h in Headers */,
@@ -51986,8 +51981,6 @@
 				B2227A5B0D00BF220071B782 /* SVGPathSegType.h in Headers */,
 				84300BD8120C9AD40021954A /* SVGPathSource.h in Headers */,
 				8419D2BA120E0C7600141F8F /* SVGPathStringBuilder.h in Headers */,
-				4646C05C2A4B753F0010EA72 /* SVGPathStringViewSource.h in Headers */,
-				84C5B2FB1216DC810088B53A /* SVGPathTraversalStateBuilder.h in Headers */,
 				71A57DF2154BE25C0009D120 /* SVGPathUtilities.h in Headers */,
 				B2227A880D00BF220071B782 /* SVGPatternElement.h in Headers */,
 				7CE58D4A1DD64A5B00128552 /* SVGPoint.h in Headers */,
@@ -54238,6 +54231,13 @@
 				9C41A7E2D05B4F18A3E6B201 /* ServiceWorkerRoute.swift in Sources */,
 				7CD58DFD1F9565A800112791 /* Settings.cpp in Sources */,
 				33F386FDB57DCC37192407D5 /* ShadowBlurDrawing.swift in Sources */,
+				D0D1016FE58F40A18C9AC31B /* BezierUtilities.swift in Sources */,
+				8B21FD0324344BC09AA10F97 /* CornerShapeUtilities.swift in Sources */,
+				A7C61A269EE843EDB834AA03 /* MeshGradient.swift in Sources */,
+				8D55FF07D53341F1920FDB07 /* OpenTypeTables.swift in Sources */,
+				700CA544895145308E3FF871 /* SVGPathData.swift in Sources */,
+				8190D0BCD80A4EABB4F21520 /* PathSegmentData.swift in Sources */,
+				BA4873B29868490D95B626FF /* PathTraversalState.swift in Sources */,
 				8856FDD854DD284B35701E61 /* ShadowBlurGeometry.swift in Sources */,
 				8D1A63B609FF70005A50202A /* ShadowBlurKernel.swift in Sources */,
 				6B1B1D396B97422B8D0F43D2 /* ShapeDetectionFacade.swift in Sources */,

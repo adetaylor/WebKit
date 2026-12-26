@@ -58,10 +58,9 @@ public:
     Vector<Color> colorsForDarkBackground() const;
 
 private:
-    NODELETE OpenTypeCPAL(std::span<const uint8_t> colorRecordIndices, std::span<const uint8_t> colorRecords, size_t numberOfPalettes, size_t numberOfEntries, std::optional<size_t> firstPaletteForLightBackground, std::optional<size_t> firstPaletteForDarkBackground);
+    NODELETE OpenTypeCPAL(std::span<const uint8_t> table, size_t numberOfPalettes, size_t numberOfEntries, std::optional<size_t> firstPaletteForLightBackground, std::optional<size_t> firstPaletteForDarkBackground);
 
-    std::span<const uint8_t> m_colorRecordIndices;
-    std::span<const uint8_t> m_colorRecords;
+    std::span<const uint8_t> m_table;
     size_t m_numberOfPalettes { 0 };
     size_t m_numberOfEntries { 0 };
     std::optional<size_t> m_firstPaletteForLightBackground;

@@ -26,19 +26,11 @@
 #include "config.h"
 #include "OpenTypeCPAL.h"
 
-#include "OpenTypeTypes.h"
+#include "WebCore-Swift.h"
 
 namespace WebCore {
 
-struct CPALHeader {
-    OpenType::UInt16 version;
-    OpenType::UInt16 numPaletteEntries;
-    OpenType::UInt16 numPalettes;
-    OpenType::UInt16 numColorRecords;
-    OpenType::UInt32 colorRecordsArrayOffset;
-    // Followed by `numPalettes` UInt16 color record indices and, in version 1, three UInt32 offsets (palette types, palette labels, and palette entry labels).
-};
-
+// A color record of the table's: blue, green, red, alpha, one byte each.
 struct CPALColorRecord {
     uint8_t blue;
     uint8_t green;
@@ -46,9 +38,8 @@ struct CPALColorRecord {
     uint8_t alpha;
 };
 
-OpenTypeCPAL::OpenTypeCPAL(std::span<const uint8_t> colorRecordIndices, std::span<const uint8_t> colorRecords, size_t numberOfPalettes, size_t numberOfEntries, std::optional<size_t> firstPaletteForLightBackground, std::optional<size_t> firstPaletteForDarkBackground)
-    : m_colorRecordIndices { colorRecordIndices }
-    , m_colorRecords { colorRecords }
+OpenTypeCPAL::OpenTypeCPAL(std::span<const uint8_t> table, size_t numberOfPalettes, size_t numberOfEntries, std::optional<size_t> firstPaletteForLightBackground, std::optional<size_t> firstPaletteForDarkBackground)
+    : m_table { table }
     , m_numberOfPalettes { numberOfPalettes }
     , m_numberOfEntries { numberOfEntries }
     , m_firstPaletteForLightBackground { firstPaletteForLightBackground }
@@ -56,61 +47,20 @@ OpenTypeCPAL::OpenTypeCPAL(std::span<const uint8_t> colorRecordIndices, std::spa
 {
 }
 
+// FIXME: Call openTypeCPALSummary() from the callers, and delete this, when Swift can receive a std::span safely
+// (rdar://186723514).
 std::optional<OpenTypeCPAL> OpenTypeCPAL::parse(std::span<const uint8_t> table)
 {
-    constexpr unsigned usableWithLightBackground = 0x0001;
-    constexpr unsigned usableWithDarkBackground = 0x0002;
-
-    if (table.size() < sizeof(CPALHeader))
+    auto summary = openTypeCPALSummary(table);
+    if (!summary.numberOfPalettes)
         return std::nullopt;
 
-    auto& header = reinterpretCastSpanStartTo<const CPALHeader>(table);
-    size_t numberOfEntries = header.numPaletteEntries;
-    size_t numberOfPalettes = header.numPalettes;
-    size_t numberOfColorRecords = header.numColorRecords;
-    size_t colorRecordsOffset = header.colorRecordsArrayOffset;
-
-    if (!numberOfPalettes)
-        return std::nullopt;
-
-    auto afterHeader = table.subspan(sizeof(CPALHeader));
-    if (afterHeader.size() / sizeof(OpenType::UInt16) < numberOfPalettes)
-        return std::nullopt;
-    auto colorRecordIndexBytes = afterHeader.first(numberOfPalettes * sizeof(OpenType::UInt16));
-    auto colorRecordIndices = spanReinterpretCast<const OpenType::UInt16>(colorRecordIndexBytes);
-
-    if (colorRecordsOffset > table.size() || (table.size() - colorRecordsOffset) / sizeof(CPALColorRecord) < numberOfColorRecords)
-        return std::nullopt;
-    auto colorRecordBytes = table.subspan(colorRecordsOffset).first(numberOfColorRecords * sizeof(CPALColorRecord));
-    auto colorRecords = spanReinterpretCast<const CPALColorRecord>(colorRecordBytes);
-
-    std::span<const OpenType::UInt32> paletteTypes;
-    if (header.version >= 1) {
-        auto afterColorRecordIndices = afterHeader.subspan(colorRecordIndexBytes.size());
-        if (afterColorRecordIndices.size() >= sizeof(OpenType::UInt32)) {
-            size_t paletteTypesOffset = reinterpretCastSpanStartTo<const OpenType::UInt32>(afterColorRecordIndices);
-            if (paletteTypesOffset && paletteTypesOffset <= table.size() && (table.size() - paletteTypesOffset) / sizeof(OpenType::UInt32) >= numberOfPalettes)
-                paletteTypes = spanReinterpretCast<const OpenType::UInt32>(table.subspan(paletteTypesOffset).first(numberOfPalettes * sizeof(OpenType::UInt32)));
-        }
-    }
-
-    std::optional<size_t> firstPaletteForLightBackground;
-    std::optional<size_t> firstPaletteForDarkBackground;
-    for (size_t paletteIndex = 0; paletteIndex < numberOfPalettes; ++paletteIndex) {
-        size_t firstColorRecordIndex = colorRecordIndices[paletteIndex];
-        if (firstColorRecordIndex + numberOfEntries > colorRecords.size())
+    auto palette = [](uint16_t index) -> std::optional<size_t> {
+        if (index == 0xFFFF)
             return std::nullopt;
-
-        if (!paletteTypes.empty()) {
-            unsigned type = paletteTypes[paletteIndex];
-            if ((type & usableWithLightBackground) && !firstPaletteForLightBackground)
-                firstPaletteForLightBackground = paletteIndex;
-            if ((type & usableWithDarkBackground) && !firstPaletteForDarkBackground)
-                firstPaletteForDarkBackground = paletteIndex;
-        }
-    }
-
-    return OpenTypeCPAL { colorRecordIndexBytes, colorRecordBytes, numberOfPalettes, numberOfEntries, firstPaletteForLightBackground, firstPaletteForDarkBackground };
+        return index;
+    };
+    return OpenTypeCPAL { table, summary.numberOfPalettes, summary.numberOfEntries, palette(summary.firstPaletteForLightBackground), palette(summary.firstPaletteForDarkBackground) };
 }
 
 Vector<Color> OpenTypeCPAL::defaultColors() const
@@ -133,10 +83,14 @@ Vector<Color> OpenTypeCPAL::colors(size_t paletteIndex) const
     if (paletteIndex >= m_numberOfPalettes)
         return { };
 
-    auto colorRecordIndices = spanReinterpretCast<const OpenType::UInt16>(m_colorRecordIndices);
-    auto colorRecords = spanReinterpretCast<const CPALColorRecord>(m_colorRecords);
+    // openTypeCPALPaletteOffset() has checked the header and that the table holds all of the palette's records, so mapping
+    // them is one pass over the table's bytes.
+    auto offset = openTypeCPALPaletteOffset(m_table, paletteIndex);
+    if (offset < 0)
+        return { };
 
-    return Vector<Color>::map(colorRecords.subspan(colorRecordIndices[paletteIndex], m_numberOfEntries), [](auto& record) -> Color {
+    auto records = spanReinterpretCast<const CPALColorRecord>(m_table.subspan(static_cast<size_t>(offset), m_numberOfEntries * sizeof(CPALColorRecord)));
+    return Vector<Color>::map(records, [](auto& record) -> Color {
         return SRGBA<uint8_t> { record.red, record.green, record.blue, record.alpha };
     });
 }

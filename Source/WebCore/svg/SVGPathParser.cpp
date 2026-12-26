@@ -25,7 +25,6 @@
 #include "SVGPathParser.h"
 
 #include "AffineTransform.h"
-#include "SVGPathByteStreamBuilder.h"
 #include "SVGPathSource.h"
 #include "SVGPathStringBuilder.h"
 #include <numbers>
@@ -39,14 +38,6 @@ bool SVGPathParser::parse(SVGPathSource& source, SVGPathConsumer& consumer, Path
 {
     SVGPathParser parser(consumer, source, mode);
     return parser.parsePathData(checkForInitialMoveTo);
-}
-
-bool SVGPathParser::parseToByteStream(SVGPathSource& source, SVGPathByteStream& byteStream, PathParsingMode mode, bool checkForInitialMoveTo)
-{
-    SVGPathByteStreamBuilder builder(byteStream);
-    auto result = parse(source, builder, mode, checkForInitialMoveTo);
-    byteStream.shrinkToFit();
-    return result;
 }
 
 bool SVGPathParser::parseToString(SVGPathSource& source, String& result, PathParsingMode mode, bool checkForInitialMoveTo)

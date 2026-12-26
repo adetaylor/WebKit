@@ -35,10 +35,10 @@
 #include "OpenTypeTypes.h"
 #endif
 #include "SharedBuffer.h"
+#include "WebCore-Swift.h"
 
 #include <array>
 #include <utility>
-#include <wtf/IndexedRange.h>
 
 namespace WebCore {
 
@@ -51,219 +51,30 @@ const FourCharCode MATHTag = 'MATH';
 const uint32_t MATHTag = OT_MAKE_TAG('M', 'A', 'T', 'H');
 #endif
 
-#pragma pack(1)
-
-struct MathValueRecord {
-    OpenType::Int16 value;
-    OpenType::Offset deviceTableOffset;
-};
-
-struct MathConstants {
-    std::array<OpenType::Int16, std::to_underlying(OpenTypeMathData::MathConstant::ScriptScriptPercentScaleDown) - std::to_underlying(OpenTypeMathData::MathConstant::ScriptPercentScaleDown) + 1> intConstants;
-    std::array<OpenType::UInt16, std::to_underlying(OpenTypeMathData::MathConstant::DisplayOperatorMinHeight) - std::to_underlying(OpenTypeMathData::MathConstant::DelimitedSubFormulaMinHeight) + 1> uIntConstants;
-    std::array<OpenType::MathValueRecord, std::to_underlying(OpenTypeMathData::MathConstant::RadicalKernAfterDegree) - std::to_underlying(OpenTypeMathData::MathConstant::MathLeading) + 1> mathValuesConstants;
-    OpenType::UInt16 radicalDegreeBottomRaisePercent;
-};
-
-struct MathItalicsCorrectionInfo : TableWithCoverage {
-    OpenType::Offset coverageOffset;
-    OpenType::UInt16 italicsCorrectionCount;
-    OpenType::MathValueRecord italicsCorrection[1]; // There are italicsCorrectionCount italic correction values.
-
-    NODELETE std::span<const OpenType::MathValueRecord> italicsCorrections() const { return unsafeMakeSpan(italicsCorrection, static_cast<size_t>(italicsCorrectionCount)); }
-
-    int16_t getItalicCorrection(const SharedBuffer& buffer, Glyph glyph) const
-    {
-        auto italicsCorrections = this->italicsCorrections();
-        if (!buffer.isSpanWithinBounds(italicsCorrections))
-            return 0;
-
-        uint16_t offset = coverageOffset;
-        if (!offset)
-            return 0;
-        const CoverageTable* coverage = validateOffset<CoverageTable>(buffer, offset);
-        if (!coverage)
-            return 0;
-
-        // We determine the index in the italicsCorrection table.
-        uint32_t i;
-        if (!getCoverageIndex(buffer, coverage, glyph, i) || i >= italicsCorrections.size())
-            return 0;
-
-        return int16_t(italicsCorrections[i].value);
-    }
-};
-
-struct MathGlyphInfo : TableWithCoverage {
-    OpenType::Offset mathItalicsCorrectionInfoOffset;
-    OpenType::Offset mathTopAccentAttachmentOffset;
-    OpenType::Offset extendedShapeCoverageOffset;
-    OpenType::Offset mathKernInfoOffset;
-
-    const MathItalicsCorrectionInfo* mathItalicsCorrectionInfo(const SharedBuffer& buffer) const
-    {
-        uint16_t offset = mathItalicsCorrectionInfoOffset;
-        if (offset)
-            return validateOffset<MathItalicsCorrectionInfo>(buffer, offset);
-        return nullptr;
-    }
-};
-
-struct GlyphAssembly : TableBase {
-    OpenType::MathValueRecord italicsCorrection;
-    OpenType::UInt16 partCount;
-    struct GlyphPartRecord {
-        OpenType::GlyphID glyph;
-        OpenType::UInt16 startConnectorLength;
-        OpenType::UInt16 endConnectorLength;
-        OpenType::UInt16 fullAdvance;
-        OpenType::UInt16 partFlags;
-    } partRecords[1]; // There are partCount GlyphPartRecord's.
-
-    NODELETE std::span<const GlyphPartRecord> parts() const { return unsafeMakeSpan(partRecords, static_cast<size_t>(partCount)); }
-
-    // PartFlags enumeration currently uses only one bit:
-    // 0x0001 If set, the part can be skipped or repeated.
-    // 0xFFFE Reserved.
-    enum {
-        PartFlagsExtender = 0x01
-    };
-
-    void getAssemblyParts(const SharedBuffer& buffer, Vector<OpenTypeMathData::AssemblyPart>& assemblyParts) const
-    {
-        auto parts = this->parts();
-        if (!buffer.isSpanWithinBounds(parts))
-            return;
-        assemblyParts.resize(parts.size());
-        for (auto [i, part] : indexedRange(parts)) {
-            assemblyParts[i].glyph = part.glyph;
-            uint16_t flag = part.partFlags;
-            assemblyParts[i].isExtender = flag & PartFlagsExtender;
-        }
-    }
-};
-
-struct MathGlyphConstruction : TableBase {
-    OpenType::Offset glyphAssemblyOffset;
-    OpenType::UInt16 variantCount;
-    struct MathGlyphVariantRecord {
-        OpenType::GlyphID variantGlyph;
-        OpenType::UInt16 advanceMeasurement;
-    } mathGlyphVariantRecords[1]; // There are variantCount MathGlyphVariantRecord's.
-
-    NODELETE std::span<const MathGlyphVariantRecord> variantRecords() const { return unsafeMakeSpan(mathGlyphVariantRecords, static_cast<size_t>(variantCount)); }
-
-    void getSizeVariants(const SharedBuffer& buffer, Vector<Glyph>& variants) const
-    {
-        auto variantRecords = this->variantRecords();
-        if (!buffer.isSpanWithinBounds(variantRecords))
-            return;
-        variants.resize(variantRecords.size());
-        for (auto [i, variantRecord] : indexedRange(variantRecords))
-            variants[i] = variantRecord.variantGlyph;
-    }
-
-    void getAssemblyParts(const SharedBuffer& buffer, Vector<OpenTypeMathData::AssemblyPart>& assemblyParts) const
-    {
-        uint16_t offset = glyphAssemblyOffset;
-        const GlyphAssembly* glyphAssembly = validateOffset<GlyphAssembly>(buffer, offset);
-        if (glyphAssembly)
-            glyphAssembly->getAssemblyParts(buffer, assemblyParts);
-    }
-};
-
-struct MathVariants : TableWithCoverage {
-    OpenType::UInt16 minConnectorOverlap;
-    OpenType::Offset verticalGlyphCoverageOffset;
-    OpenType::Offset horizontalGlyphCoverageOffset;
-    OpenType::UInt16 verticalGlyphCount;
-    OpenType::UInt16 horizontalGlyphCount;
-    OpenType::Offset mathGlyphConstructionsOffset[1]; // There are verticalGlyphCount vertical glyph contructions and horizontalGlyphCount vertical glyph contructions.
-
-    NODELETE std::span<const OpenType::Offset> mathGlyphConstructionsOffsets() const { return unsafeMakeSpan(mathGlyphConstructionsOffset, static_cast<size_t>(verticalGlyphCount) + static_cast<size_t>(horizontalGlyphCount)); }
-
-    const MathGlyphConstruction* mathGlyphConstruction(const SharedBuffer& buffer, Glyph glyph, bool isVertical) const
-    {
-        auto mathGlyphConstructionsOffsets = this->mathGlyphConstructionsOffsets();
-        if (!buffer.isSpanWithinBounds(mathGlyphConstructionsOffsets))
-            return nullptr;
-
-        // We determine the coverage table for the specified glyph.
-        uint16_t coverageOffset = isVertical ? verticalGlyphCoverageOffset : horizontalGlyphCoverageOffset;
-        if (!coverageOffset)
-            return nullptr;
-        const CoverageTable* coverage = validateOffset<CoverageTable>(buffer, coverageOffset);
-        if (!coverage)
-            return nullptr;
-
-        // We determine the index in the mathGlyphConstructionsOffset table.
-        uint32_t i;
-        if (!getCoverageIndex(buffer, coverage, glyph, i))
-            return nullptr;
-        auto count = isVertical ? verticalGlyphCount : horizontalGlyphCount;
-        if (i >= count)
-            return nullptr;
-        if (!isVertical)
-            i += uint16_t(verticalGlyphCount);
-
-        return validateOffset<MathGlyphConstruction>(buffer, mathGlyphConstructionsOffsets[i]);
-    }
-};
-
-struct MATHTable : TableBase {
-    OpenType::Fixed version;
-    OpenType::Offset mathConstantsOffset;
-    OpenType::Offset mathGlyphInfoOffset;
-    OpenType::Offset mathVariantsOffset;
-
-    const MathConstants* mathConstants(const SharedBuffer& buffer) const
-    {
-        uint16_t offset = mathConstantsOffset;
-        if (offset)
-            return validateOffset<MathConstants>(buffer, offset);
-        return nullptr;
-    }
-
-    const MathGlyphInfo* mathGlyphInfo(const SharedBuffer& buffer) const
-    {
-        uint16_t offset = mathGlyphInfoOffset;
-        if (offset)
-            return validateOffset<MathGlyphInfo>(buffer, offset);
-        return nullptr;
-    }
-
-    const MathVariants* mathVariants(const SharedBuffer& buffer) const
-    {
-        uint16_t offset = mathVariantsOffset;
-        if (offset)
-            return validateOffset<MathVariants>(buffer, offset);
-        return nullptr;
-    }
-};
-
-#pragma pack()
-
 } // namespace OpenType
+
+// FIXME: Call the openType entries from the callers, and delete this and the C++ forwarders below, when Swift can receive
+// a std::span safely (rdar://186723514).
+static OpenTypeMathTableSpan mathTable(const RefPtr<SharedBuffer>& buffer)
+{
+    return buffer ? buffer->span() : OpenTypeMathTableSpan { };
+}
+
+// OpenTypeTables.swift's mathConstant() switches on these indices of the MathConstants table.
+static_assert(!std::to_underlying(OpenTypeMathData::MathConstant::ScriptPercentScaleDown));
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::ScriptScriptPercentScaleDown) == 1);
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::DelimitedSubFormulaMinHeight) == 2);
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::DisplayOperatorMinHeight) == 3);
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::MathLeading) == 4);
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::RadicalKernAfterDegree) == 54);
+static_assert(std::to_underlying(OpenTypeMathData::MathConstant::RadicalDegreeBottomRaisePercent) == 55);
 #endif // ENABLE(OPENTYPE_MATH)
 
 #if ENABLE(OPENTYPE_MATH)
 OpenTypeMathData::OpenTypeMathData(const FontPlatformData& font)
 {
     m_mathBuffer = font.openTypeTable(OpenType::MATHTag);
-    auto* math = OpenType::validateTableSingle<OpenType::MATHTable>(m_mathBuffer);
-    if (!math) {
-        m_mathBuffer = nullptr;
-        return;
-    }
-
-    const OpenType::MathConstants* mathConstants = math->mathConstants(protect(*m_mathBuffer));
-    if (!mathConstants) {
-        m_mathBuffer = nullptr;
-        return;
-    }
-
-    const OpenType::MathVariants* mathVariants = math->mathVariants(protect(*m_mathBuffer));
-    if (!mathVariants)
+    if (!openTypeMathTableIsValid(mathTable(m_mathBuffer)))
         m_mathBuffer = nullptr;
 }
 #elif USE(HARFBUZZ)
@@ -280,30 +91,12 @@ OpenTypeMathData::~OpenTypeMathData() = default;
 #if ENABLE(OPENTYPE_MATH)
 float OpenTypeMathData::getMathConstant(const Font& font, MathConstant constant) const
 {
-    int32_t value = 0;
-
-    auto* math = OpenType::validateTableSingle<OpenType::MATHTable>(m_mathBuffer);
-    ASSERT(math);
-    const OpenType::MathConstants* mathConstants = math->mathConstants(protect(*m_mathBuffer));
-    ASSERT(mathConstants);
-
-    auto index = std::to_underlying(constant);
-    if (constant <= MathConstant::ScriptScriptPercentScaleDown)
-        value = int16_t(mathConstants->intConstants[index]);
-    else if (constant >= MathConstant::DelimitedSubFormulaMinHeight && constant <= MathConstant::DisplayOperatorMinHeight)
-        value = uint16_t(mathConstants->uIntConstants[index - std::to_underlying(MathConstant::DelimitedSubFormulaMinHeight)]);
-    else if (constant >= MathConstant::MathLeading && constant <= MathConstant::RadicalKernAfterDegree)
-        value = int16_t(mathConstants->mathValuesConstants[index - std::to_underlying(MathConstant::MathLeading)].value);
-    else if (constant == MathConstant::RadicalDegreeBottomRaisePercent)
-        value = uint16_t(mathConstants->radicalDegreeBottomRaisePercent);
-
-    if (constant == MathConstant::ScriptPercentScaleDown || constant == MathConstant::ScriptScriptPercentScaleDown || constant == MathConstant::RadicalDegreeBottomRaisePercent)
-        return value / 100.0;
-
-    return value * font.sizePerUnit();
+    return openTypeMathConstant(mathTable(m_mathBuffer), std::to_underlying(constant), font.sizePerUnit());
 #elif USE(HARFBUZZ)
 float OpenTypeMathData::getMathConstant(const Font& font, MathConstant constant) const
 {
+    if (!m_mathFont)
+        return 0;
     hb_position_t value = hb_ot_math_get_constant(m_mathFont.get(), static_cast<hb_ot_math_constant_t>(std::to_underlying(constant)));
     if (constant == MathConstant::ScriptPercentScaleDown || constant == MathConstant::ScriptScriptPercentScaleDown || constant == MathConstant::RadicalDegreeBottomRaisePercent)
         return value / 100.0;
@@ -320,20 +113,12 @@ float OpenTypeMathData::getMathConstant(const Font&, MathConstant) const
 #if ENABLE(OPENTYPE_MATH)
 float OpenTypeMathData::getItalicCorrection(const Font& font, Glyph glyph) const
 {
-    auto* math = OpenType::validateTableSingle<OpenType::MATHTable>(m_mathBuffer);
-    ASSERT(math);
-    const OpenType::MathGlyphInfo* mathGlyphInfo = math->mathGlyphInfo(protect(*m_mathBuffer));
-    if (!mathGlyphInfo)
-        return 0;
-
-    const OpenType::MathItalicsCorrectionInfo* mathItalicsCorrectionInfo = mathGlyphInfo->mathItalicsCorrectionInfo(protect(*m_mathBuffer));
-    if (!mathItalicsCorrectionInfo)
-        return 0;
-
-    return mathItalicsCorrectionInfo->getItalicCorrection(protect(*m_mathBuffer), glyph) * font.sizePerUnit();
+    return openTypeMathItalicCorrection(mathTable(m_mathBuffer), glyph, font.sizePerUnit());
 #elif USE(HARFBUZZ)
 float OpenTypeMathData::getItalicCorrection(const Font& font, Glyph glyph) const
 {
+    if (!m_mathFont)
+        return 0;
     return hb_ot_math_get_glyph_italics_correction(m_mathFont.get(), glyph) * font.sizePerUnit();
 #else
 float OpenTypeMathData::getItalicCorrection(const Font&, Glyph) const
@@ -348,23 +133,29 @@ void OpenTypeMathData::getMathVariants(Glyph glyph, bool isVertical, Vector<Glyp
 {
     sizeVariants.clear();
     assemblyParts.clear();
-    auto* math = OpenType::validateTableSingle<OpenType::MATHTable>(m_mathBuffer);
-    ASSERT(math);
-    const OpenType::MathVariants* mathVariants = math->mathVariants(protect(*m_mathBuffer));
-    ASSERT(mathVariants);
-
-    const OpenType::MathGlyphConstruction* mathGlyphConstruction = mathVariants->mathGlyphConstruction(protect(*m_mathBuffer), glyph, isVertical);
-    if (!mathGlyphConstruction)
-        return;
-
-    mathGlyphConstruction->getSizeVariants(protect(*m_mathBuffer), sizeVariants);
-    mathGlyphConstruction->getAssemblyParts(protect(*m_mathBuffer), assemblyParts);
+    // Vector(size) leaves a POD vector uninitialised, and Swift writes only what the table holds.
+    Vector<Glyph, 32> output(FillWith { }, 32, 0);
+    auto counts = openTypeMathVariantsInto(mathTable(m_mathBuffer), glyph, isVertical, output.mutableSpan());
+    size_t variantCount = counts.variantCount;
+    size_t partCount = counts.partCount;
+    if (variantCount + 2 * partCount > output.size()) {
+        output.fill(0, variantCount + 2 * partCount);
+        auto retried = openTypeMathVariantsInto(mathTable(m_mathBuffer), glyph, isVertical, output.mutableSpan());
+        RELEASE_ASSERT(retried == counts);
+    }
+    sizeVariants.append(output.span().first(variantCount));
+    for (size_t part = 0; part < partCount; ++part)
+        assemblyParts.append(AssemblyPart { output[variantCount + 2 * part], !!output[variantCount + 2 * part + 1] });
 #elif USE(HARFBUZZ)
 void OpenTypeMathData::getMathVariants(Glyph glyph, bool isVertical, Vector<Glyph>& sizeVariants, Vector<AssemblyPart>& assemblyParts) const
 {
+    sizeVariants.clear();
+    assemblyParts.clear();
+    if (!m_mathFont)
+        return;
+
     hb_direction_t direction = isVertical ? HB_DIRECTION_BTT : HB_DIRECTION_LTR;
 
-    sizeVariants.clear();
     std::array<hb_ot_math_glyph_variant_t, 10> variants;
     unsigned variantsSize = std::size(variants);
     unsigned count;
@@ -377,7 +168,6 @@ void OpenTypeMathData::getMathVariants(Glyph glyph, bool isVertical, Vector<Glyp
             sizeVariants.append(variants[i].glyph);
     } while (count == variantsSize);
 
-    assemblyParts.clear();
     std::array<hb_ot_math_glyph_part_t, 10> parts;
     unsigned partsSize = std::size(parts);
     offset = 0;
@@ -402,7 +192,7 @@ void OpenTypeMathData::getMathVariants(Glyph, bool, Vector<Glyph>&, Vector<Assem
 #if !ENABLE(OPENTYPE_MATH) && USE(HARFBUZZ)
 Glyph OpenTypeMathData::getMirroredGlyph(char32_t codePoint) const
 {
-    if (!codePoint)
+    if (!codePoint || !m_mathFont)
         return 0;
 
     HbUniquePtr<hb_buffer_t> buffer(hb_buffer_create());
