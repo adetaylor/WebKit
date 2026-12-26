@@ -883,6 +883,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     bindings/js/BufferSource.h
     bindings/js/CachedModuleScriptLoader.h
     bindings/js/CachedScriptFetcher.h
+    bindings/js/CachedScriptSourceProvider.h
     bindings/js/CommonVM.h
     bindings/js/DOMWrapperWorld.h
     bindings/js/ExceptionDetails.h
@@ -950,8 +951,10 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     bindings/js/NonSerializedDataToken.h
     bindings/js/ReadableStreamDefaultController.h
     bindings/js/RunJavaScriptParameters.h
+    bindings/js/ScriptBufferSourceProvider.h
     bindings/js/ScriptCachedFrameData.h
     bindings/js/ScriptController.h
+    bindings/js/ScriptSourceCode.h
     bindings/js/ScriptWrappable.h
     bindings/js/ScriptWrappableInlines.h
     bindings/js/SerializedScriptValue.h
@@ -1350,6 +1353,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/CollectionIndexCacheInlines.h
     dom/CommandEvent.h
     dom/Comment.h
+    dom/ComposedTreeIterator.h
     dom/ContainerNode.h
     dom/ContainerNodeInlines.h
     dom/ContextDestructionObserver.h
@@ -1397,10 +1401,12 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/Element.h
     dom/ElementAncestorIterator.h
     dom/ElementAncestorIteratorInlines.h
+    dom/ElementAndTextDescendantIterator.h
     dom/ElementAnimationContext.h
     dom/ElementChildIterator.h
     dom/ElementChildIteratorInlines.h
     dom/ElementContext.h
+    dom/ElementCreationOptions.h
     dom/ElementData.h
     dom/ElementInlines.h
     dom/ElementInlinesLight.h
@@ -1436,6 +1442,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/ImageOverlay.h
     dom/ImmersiveElement.h
     dom/ImportNodeOptions.h
+    dom/InlineClassicScript.h
     dom/InlineStyleSheetOwner.h
     dom/IsSecureContext.h
     dom/KeyboardEvent.h
@@ -1472,6 +1479,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/NodeType.h
     dom/OriginKeyed.h
     dom/ParserContentPolicy.h
+    dom/PendingScript.h
     dom/PendingScriptClient.h
     dom/PointerEvent.h
     dom/PointerEventTypeNames.h
@@ -1512,20 +1520,24 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/ShadowRootMode.h
     dom/SimpleRange.h
     dom/SimulatedClickOptions.h
+    dom/SlotAssignment.h
     dom/SlotAssignmentMode.h
     dom/SpaceSplitString.h
     dom/StartViewTransitionOptions.h
     dom/StaticRange.h
     dom/StyledElement.h
     dom/TaskSource.h
+    dom/TemplateContentDocumentFragment.h
     dom/Text.h
     dom/TextDecoder.h
     dom/TextDecoderStreamDecoder.h
     dom/TextEncoderStreamEncoder.h
     dom/TextEvent.h
     dom/TextEventInputType.h
+    dom/ThrowOnDynamicMarkupInsertionCountIncrementer.h
     dom/ToggleEvent.h
     dom/Touch.h
+    dom/TransformSource.h
     dom/Traversal.h
     dom/TreeScope.h
     dom/TreeScopeInlines.h
@@ -1726,6 +1738,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/HTMLSummaryElement.h
     html/HTMLTableCaptionElement.h
     html/HTMLTableCellElement.h
+    html/HTMLSlotElement.h
+    html/HTMLSourceElement.h
     html/HTMLTableColElement.h
     html/HTMLTableElement.h
     html/HTMLTablePartElement.h
@@ -2149,6 +2163,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     loader/cache/CachedSVGDocumentClient.h
     loader/cache/CachedStyleSheetClient.h
     loader/cache/KeepaliveRequestTracker.h
+    loader/cache/CachedScript.h
     loader/cache/MemoryCache.h
     loader/cache/TrustedFonts.h
     loader/cache/VisibleInViewportState.h
@@ -3303,6 +3318,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/video-codecs/VideoCodecType.h
 
     platform/xr/PlatformXR.h
+    platform/text/UnicodeHelpers.h
     platform/xr/XRAnchorIdentifier.h
     platform/xr/XRHitTestSourceIdentifier.h
 

@@ -793,14 +793,11 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
     dom/CommandEvent.h
     dom/EventTargetConcrete.h
     dom/LoadableClassicScript.h
-    dom/NameValidation.h
     dom/PopoverData.h
     dom/ScriptRunner.h
-    dom/StartViewTransitionOptions.h
     dom/ToggleEvent.h
     dom/ViewTransition.h
     dom/ViewTransitionTypeSet.h
-    dom/ViewTransitionUpdateCallback.h
 
     editing/EditCommand.h
 
