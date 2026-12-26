@@ -304,11 +304,11 @@ public:
     // Internal methods that assume the existence of attribute storage, one should use hasAttributes()
     // before calling them.
     NODELETE inline std::span<const Attribute> attributes() const;
-    NODELETE inline unsigned attributeCount() const;
+    NODELETE SWIFT_UNAVAILABLE_IN_SWIFT inline unsigned attributeCount() const;
     NODELETE inline const Attribute& attributeAt(unsigned index) const;
     NODELETE inline const Attribute* findAttributeByName(const QualifiedName&) const;
-    NODELETE inline unsigned findAttributeIndexByName(const QualifiedName&) const;
-    NODELETE inline unsigned findAttributeIndexByName(const AtomString&, bool shouldIgnoreAttributeCase) const;
+    NODELETE SWIFT_UNAVAILABLE_IN_SWIFT inline unsigned findAttributeIndexByName(const QualifiedName&) const;
+    NODELETE SWIFT_UNAVAILABLE_IN_SWIFT inline unsigned findAttributeIndexByName(const AtomString&, bool shouldIgnoreAttributeCase) const;
 
     bool checkVisibility(const CheckVisibilityOptions&);
 

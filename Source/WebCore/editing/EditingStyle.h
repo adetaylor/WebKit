@@ -111,7 +111,7 @@ public:
 
     WEBCORE_EXPORT ~EditingStyle();
 
-    MutableStyleProperties* style() const { return m_mutableStyle.get(); }
+    MutableStyleProperties* style() const SWIFT_RETURNS_UNRETAINED { return m_mutableStyle.get(); }
     Ref<MutableStyleProperties> styleWithResolvedTextDecorations() const;
     std::optional<WritingDirection> textDirection() const;
     NODELETE bool isEmpty() const;
