@@ -142,7 +142,7 @@ public:
     WEBCORE_EXPORT float getMathConstant(const Font&, MathConstant) const;
     WEBCORE_EXPORT float getItalicCorrection(const Font&, Glyph) const;
     WEBCORE_EXPORT void getMathVariants(Glyph, bool isVertical, Vector<Glyph>& sizeVariants, Vector<AssemblyPart>& assemblyParts) const;
-    NODELETE Glyph getMirroredGlyph(char32_t codePoint) const;
+    NODELETE WEBCORE_EXPORT Glyph getMirroredGlyph(char32_t codePoint) const;
 
 private:
     WEBCORE_EXPORT explicit OpenTypeMathData(const FontPlatformData&);

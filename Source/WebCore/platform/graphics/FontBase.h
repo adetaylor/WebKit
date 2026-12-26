@@ -130,7 +130,7 @@ public:
 
     const FontPlatformData& platformData() const LIFETIME_BOUND { return m_platformData; }
 #if ENABLE(MATHML)
-    const OpenTypeMathData* mathData() const;
+    WEBCORE_EXPORT const OpenTypeMathData* mathData() const;
 #endif
 #if ENABLE(OPENTYPE_VERTICAL)
     const OpenTypeVerticalData* verticalData() const { return m_verticalData; }

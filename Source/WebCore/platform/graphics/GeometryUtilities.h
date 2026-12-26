@@ -38,18 +38,18 @@ class FloatQuad;
 NODELETE float euclidianDistance(const FloatSize&);
 NODELETE WEBCORE_EXPORT float euclidianDistance(const FloatPoint&, const FloatPoint&);
 
-NODELETE float dotProduct(const FloatSize&, const FloatSize&);
+NODELETE WEBCORE_EXPORT float dotProduct(const FloatSize&, const FloatSize&);
 
 // Which side of the directed line lineStart->lineEnd a point lies on: > 0 to the left of the direction, < 0 to the right, 0 on the line.
-NODELETE float signedDistanceToLine(const FloatPoint&, const FloatPoint& lineStart, const FloatPoint& lineEnd);
+NODELETE WEBCORE_EXPORT float signedDistanceToLine(const FloatPoint&, const FloatPoint& lineStart, const FloatPoint& lineEnd);
 
 // Find where two infinite lines intersect, each given by a pair of points lying on it. Returns std::nullopt if the lines are parallel.
 NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findIntersection(const FloatPoint& p1, const FloatPoint& p2, const FloatPoint& d1, const FloatPoint& d2);
 
-NODELETE std::optional<FloatPoint> findLineIntersection(const FloatPoint& firstOrigin, const FloatSize& firstDirection, const FloatPoint& secondOrigin, const FloatSize& secondDirection, float parallelTolerance = 1e-6f);
+NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findLineIntersection(const FloatPoint& firstOrigin, const FloatSize& firstDirection, const FloatPoint& secondOrigin, const FloatSize& secondDirection, float parallelTolerance = 1e-6f);
 
 // Find where the segment crosses the infinite line through lineA and lineB. Returns std::nullopt if they are parallel or the crossing lies beyond the segment's ends.
-NODELETE std::optional<FloatPoint> findSegmentLineIntersection(const FloatPoint& segmentStart, const FloatPoint& segmentEnd, const FloatPoint& lineA, const FloatPoint& lineB);
+NODELETE WEBCORE_EXPORT std::optional<FloatPoint> findSegmentLineIntersection(const FloatPoint& segmentStart, const FloatPoint& segmentEnd, const FloatPoint& lineA, const FloatPoint& lineB);
 
 NODELETE WEBCORE_EXPORT IntRect unionRect(const Vector<IntRect>&);
 NODELETE WEBCORE_EXPORT IntRect unionRectIgnoringZeroRects(const Vector<IntRect>&);
@@ -75,12 +75,12 @@ NODELETE FloatSize sizeWithAreaAndAspectRatio(float area, float aspectRatio);
 NODELETE FloatRect boundsOfRotatingRect(const FloatRect&);
 
 NODELETE bool ellipseContainsPoint(const FloatPoint& center, const FloatSize& radii, const FloatPoint&);
-NODELETE float eccentricAngle(FloatPoint, FloatPoint center, float radiusX, float radiusY);
+NODELETE WEBCORE_EXPORT float eccentricAngle(FloatPoint, FloatPoint center, float radiusX, float radiusY);
 
 NODELETE FloatPoint midPoint(const FloatPoint&, const FloatPoint&);
 
 // The point a fraction `t` of the way from `from` to `to`: from + t * (to - from). (t = 0.5 is midPoint.)
-NODELETE FloatPoint linearInterpolation(const FloatPoint& from, const FloatPoint& to, float);
+NODELETE WEBCORE_EXPORT FloatPoint linearInterpolation(const FloatPoint& from, const FloatPoint& to, float);
 
 // -------------
 // |   h\  |s  |

@@ -50,7 +50,7 @@ WEBCORE_EXPORT ColorComponents<float, 4> normalizeAndConvertInterpolatedComponen
 
 // MARK: - Pre-interpolation normalization/fixup.
 
-std::pair<float, float> fixupHueComponentsPriorToInterpolation(HueInterpolationMethod, float component1, float component2);
+WEBCORE_EXPORT std::pair<float, float> fixupHueComponentsPriorToInterpolation(HueInterpolationMethod, float component1, float component2);
 
 // MARK: - Premultiplication-agnostic interpolation helpers.
 
