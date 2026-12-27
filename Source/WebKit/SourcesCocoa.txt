@@ -284,7 +284,6 @@ UIProcess/API/Cocoa/_WKArchiveConfiguration.mm @nonARC
 UIProcess/API/Cocoa/_WKArchiveExclusionRule.mm @nonARC
 UIProcess/API/Cocoa/_WKAttachment.mm @nonARC
 UIProcess/API/Cocoa/_WKAutomationSession.mm @nonARC
-UIProcess/API/Cocoa/_WKAutomationSessionConfiguration.mm @nonARC
 UIProcess/API/Cocoa/_WKAutomationSessionTesting.mm @nonARC
 UIProcess/API/Cocoa/_WKContentRuleListAction.mm @nonARC
 UIProcess/API/Cocoa/_WKContextMenuElementInfo.mm @nonARC
@@ -293,7 +292,6 @@ UIProcess/API/Cocoa/_WKDataTask.mm @nonARC
 UIProcess/API/Cocoa/_WKDownload.mm @nonARC
 UIProcess/API/Cocoa/_WKElementAction.mm @nonARC
 UIProcess/API/Cocoa/_WKErrorRecoveryAttempting.mm @nonARC
-UIProcess/API/Cocoa/_WKExperimentalFeature.mm @nonARC
 UIProcess/API/Cocoa/_WKFeature.mm @nonARC
 UIProcess/API/Cocoa/_WKFrameTreeNode.mm @nonARC
 UIProcess/API/Cocoa/_WKGeolocationPosition.mm @nonARC
@@ -303,7 +301,6 @@ UIProcess/API/Cocoa/_WKInspectorDebuggableInfo.mm @nonARC
 UIProcess/API/Cocoa/_WKInspectorExtension.mm @nonARC
 UIProcess/API/Cocoa/_WKInspectorTesting.mm @nonARC
 UIProcess/API/Cocoa/_WKInspectorWindow.mm @nonARC
-UIProcess/API/Cocoa/_WKInternalDebugFeature.mm @nonARC
 UIProcess/API/Cocoa/_WKLinkIconParameters.mm @nonARC
 UIProcess/API/Cocoa/_WKMediaCapturePermissionPromptConfiguration.mm @nonARC
 UIProcess/API/Cocoa/_WKModalContainerInfo.mm @nonARC
@@ -383,7 +380,6 @@ UIProcess/API/Cocoa/WKPreviewActionItemIdentifiers.mm @nonARC
 UIProcess/API/Cocoa/WKPreviewElementInfo.mm @nonARC
 UIProcess/API/Cocoa/WKProcessPool.mm @nonARC
 UIProcess/API/Cocoa/WKScriptMessage.mm @nonARC
-UIProcess/API/Cocoa/WKScrollGeometry.mm @nonARC
 UIProcess/API/Cocoa/WKSecurityOrigin.mm @nonARC
 UIProcess/API/Cocoa/WKSnapshotConfiguration.mm @nonARC
 UIProcess/API/Cocoa/WKURLSchemeTask.mm @nonARC
