@@ -27,6 +27,7 @@
 #define WKNavigationResponseRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,8 +36,8 @@ extern "C" {
 WK_EXPORT WKTypeID WKNavigationResponseGetTypeID();
     
 WK_EXPORT bool WKNavigationResponseCanShowMIMEType(WKNavigationResponseRef);
-WK_EXPORT WKURLResponseRef WKNavigationResponseCopyResponse(WKNavigationResponseRef);
-WK_EXPORT WKFrameInfoRef WKNavigationResponseCopyFrameInfo(WKNavigationResponseRef);
+WK_EXPORT WKURLResponseRef WKNavigationResponseCopyResponse(WKNavigationResponseRef) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKFrameInfoRef WKNavigationResponseCopyFrameInfo(WKNavigationResponseRef) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

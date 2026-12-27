@@ -27,6 +27,7 @@
 #define WKBackForwardListItemRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,9 +35,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKBackForwardListItemGetTypeID(void);
 
-WK_EXPORT WKURLRef WKBackForwardListItemCopyURL(WKBackForwardListItemRef item);
-WK_EXPORT WKStringRef WKBackForwardListItemCopyTitle(WKBackForwardListItemRef item);
-WK_EXPORT WKURLRef WKBackForwardListItemCopyOriginalURL(WKBackForwardListItemRef item);
+WK_EXPORT WKURLRef WKBackForwardListItemCopyURL(WKBackForwardListItemRef item) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKBackForwardListItemCopyTitle(WKBackForwardListItemRef item) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRef WKBackForwardListItemCopyOriginalURL(WKBackForwardListItemRef item) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

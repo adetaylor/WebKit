@@ -27,6 +27,7 @@
 #define WKNotification_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -42,16 +43,16 @@ typedef uint32_t WKNotificationAlert;
 
 WK_EXPORT WKTypeID WKNotificationGetTypeID();
 
-WK_EXPORT WKStringRef WKNotificationCopyTitle(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyBody(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyIconURL(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyTag(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyLang(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyDir(WKNotificationRef notification);
+WK_EXPORT WKStringRef WKNotificationCopyTitle(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKNotificationCopyBody(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKNotificationCopyIconURL(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKNotificationCopyTag(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKNotificationCopyLang(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKNotificationCopyDir(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT WKSecurityOriginRef WKNotificationGetSecurityOrigin(WKNotificationRef notification);
 WK_EXPORT uint64_t WKNotificationGetID(WKNotificationRef notification);
-WK_EXPORT WKStringRef WKNotificationCopyDataStoreIdentifier(WKNotificationRef notification);
-WK_EXPORT WKDataRef WKNotificationCopyCoreIDForTesting(WKNotificationRef notification);
+WK_EXPORT WKStringRef WKNotificationCopyDataStoreIdentifier(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKDataRef WKNotificationCopyCoreIDForTesting(WKNotificationRef notification) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKNotificationGetIsPersistent(WKNotificationRef notification);
 WK_EXPORT WKNotificationAlert WKNotificationGetAlert(WKNotificationRef notification);
 

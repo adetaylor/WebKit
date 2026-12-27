@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDeprecated.h>
+#include <WebKit/WKType.h>
 
 #ifndef __cplusplus
 #include <stdbool.h>
@@ -48,14 +49,14 @@ WK_EXPORT WKTypeID WKFrameGetTypeID(void);
  
 WK_EXPORT bool WKFrameIsMainFrame(WKFrameRef frame);
 WK_EXPORT WKFrameLoadState WKFrameGetFrameLoadState(WKFrameRef frame);
-WK_EXPORT WKURLRef WKFrameCopyProvisionalURL(WKFrameRef frame);
-WK_EXPORT WKURLRef WKFrameCopyURL(WKFrameRef frame);
-WK_EXPORT WKURLRef WKFrameCopyUnreachableURL(WKFrameRef frame);
+WK_EXPORT WKURLRef WKFrameCopyProvisionalURL(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRef WKFrameCopyURL(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRef WKFrameCopyUnreachableURL(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT void WKFrameStopLoading(WKFrameRef frame) WK_C_API_DEPRECATED;
 
-WK_EXPORT WKStringRef WKFrameCopyMIMEType(WKFrameRef frame);
-WK_EXPORT WKStringRef WKFrameCopyTitle(WKFrameRef frame);
+WK_EXPORT WKStringRef WKFrameCopyMIMEType(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKFrameCopyTitle(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKPageRef WKFrameGetPage(WKFrameRef frame);
 
@@ -69,8 +70,8 @@ WK_EXPORT bool WKFrameIsDisplayingMarkupDocument(WKFrameRef frame);
 
 WK_EXPORT bool WKFrameIsFrameSet(WKFrameRef frame) WK_C_API_DEPRECATED;
 
-WK_EXPORT WKFrameHandleRef WKFrameCreateFrameHandle(WKFrameRef frame);
-WK_EXPORT WKFrameInfoRef WKFrameCreateFrameInfo(WKFrameRef frame) WK_C_API_DEPRECATED;
+WK_EXPORT WKFrameHandleRef WKFrameCreateFrameHandle(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKFrameInfoRef WKFrameCreateFrameInfo(WKFrameRef frame) WK_SWIFT_RETURNS_RETAINED WK_C_API_DEPRECATED;
 
 typedef void (*WKFrameGetResourceDataFunction)(WKDataRef data, WKErrorRef error, void* functionContext);
 WK_EXPORT void WKFrameGetMainResourceData(WKFrameRef frame, WKFrameGetResourceDataFunction function, void* functionContext);

@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDownloadClient.h>
+#include <WebKit/WKType.h>
 
 #ifndef __cplusplus
 #include <stdbool.h>
@@ -39,7 +40,7 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKDownloadGetTypeID();
 
-WK_EXPORT WKURLRequestRef WKDownloadCopyRequest(WKDownloadRef download);
+WK_EXPORT WKURLRequestRef WKDownloadCopyRequest(WKDownloadRef download) WK_SWIFT_RETURNS_RETAINED;
 
 typedef void (*WKDownloadCancelCallback)(WKDataRef resumeData, const void* functionContext);
 WK_EXPORT void WKDownloadCancel(WKDownloadRef download, const void* functionContext, WKDownloadCancelCallback callback);

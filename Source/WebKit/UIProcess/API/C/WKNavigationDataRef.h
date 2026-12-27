@@ -27,6 +27,7 @@
 #define WKNavigationDataRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,12 +35,12 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKNavigationDataGetTypeID(void);
 
-WK_EXPORT WKStringRef WKNavigationDataCopyTitle(WKNavigationDataRef navigationData);
-WK_EXPORT WKURLRequestRef WKNavigationDataCopyOriginalRequest(WKNavigationDataRef navigationData);
-WK_EXPORT WKURLRef WKNavigationDataCopyNavigationDestinationURL(WKNavigationDataRef navigationDataRef);
+WK_EXPORT WKStringRef WKNavigationDataCopyTitle(WKNavigationDataRef navigationData) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRequestRef WKNavigationDataCopyOriginalRequest(WKNavigationDataRef navigationData) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRef WKNavigationDataCopyNavigationDestinationURL(WKNavigationDataRef navigationDataRef) WK_SWIFT_RETURNS_RETAINED;
 
 // This returns the URL of the original request for backwards-compatibility purposes.
-WK_EXPORT WKURLRef WKNavigationDataCopyURL(WKNavigationDataRef navigationData);
+WK_EXPORT WKURLRef WKNavigationDataCopyURL(WKNavigationDataRef navigationData) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

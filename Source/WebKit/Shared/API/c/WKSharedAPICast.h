@@ -184,7 +184,7 @@ inline ProxyingRefPtr<API::String> toAPI(const String& string)
     return ProxyingRefPtr<API::String>(API::String::create(string));
 }
 
-inline WKStringRef toCopiedAPI(const String& string) WK_SWIFT_RETURNS_RETAINED
+WK_SWIFT_RETURNS_RETAINED inline WKStringRef toCopiedAPI(const String& string)
 {
     return toAPILeakingRef(API::String::create(string));
 }
@@ -196,14 +196,14 @@ inline ProxyingRefPtr<API::URL> toURLRef(const String& string)
     return ProxyingRefPtr<API::URL>(API::URL::create(string));
 }
 
-inline WKURLRef toCopiedURLAPI(const String& string)
+WK_SWIFT_RETURNS_RETAINED inline WKURLRef toCopiedURLAPI(const String& string)
 {
     if (!string)
         return nullptr;
     return toAPILeakingRef(API::URL::create(string));
 }
 
-inline WKURLRef toCopiedURLAPI(const URL& url)
+WK_SWIFT_RETURNS_RETAINED inline WKURLRef toCopiedURLAPI(const URL& url)
 {
     return toCopiedURLAPI(url.string());
 }
@@ -237,7 +237,7 @@ inline ProxyingRefPtr<API::URLResponse> toAPI(const WebCore::ResourceResponse& r
     return ProxyingRefPtr<API::URLResponse>(API::URLResponse::create(response));
 }
 
-inline WKSecurityOriginRef toCopiedAPI(WebCore::SecurityOrigin* origin)
+WK_SWIFT_RETURNS_RETAINED inline WKSecurityOriginRef toCopiedAPI(WebCore::SecurityOrigin* origin)
 {
     if (!origin)
         return nullptr;

@@ -29,6 +29,7 @@
 #include <WebKit/WKBase.h>
 #include <WebKit/WKCredentialTypes.h>
 #include <WebKit/WKDeprecated.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,10 +37,10 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKCredentialGetTypeID();
 
-WK_EXPORT WKCredentialRef WKCredentialCreate(WKStringRef username, WKStringRef password, WKCredentialPersistence);
-WK_EXPORT WKCredentialRef WKCredentialCreateWithCertificateInfo(WKCertificateInfoRef certificateInfo) WK_C_API_DEPRECATED;
+WK_EXPORT WKCredentialRef WKCredentialCreate(WKStringRef username, WKStringRef password, WKCredentialPersistence) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKCredentialRef WKCredentialCreateWithCertificateInfo(WKCertificateInfoRef certificateInfo) WK_SWIFT_RETURNS_RETAINED WK_C_API_DEPRECATED;
 
-WK_EXPORT WKStringRef WKCredentialCopyUser(WKCredentialRef);
+WK_EXPORT WKStringRef WKCredentialCopyUser(WKCredentialRef) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

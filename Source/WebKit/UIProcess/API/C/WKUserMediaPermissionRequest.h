@@ -21,6 +21,7 @@
 #define WKUserMediaPermissionRequest_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,8 +46,8 @@ WK_EXPORT void WKUserMediaPermissionRequestDeny(WKUserMediaPermissionRequestRef,
 WK_EXPORT bool WKUserMediaPermissionRequestRequiresCameraCapture(WKUserMediaPermissionRequestRef);
 WK_EXPORT bool WKUserMediaPermissionRequestRequiresDisplayCapture(WKUserMediaPermissionRequestRef);
 WK_EXPORT bool WKUserMediaPermissionRequestRequiresMicrophoneCapture(WKUserMediaPermissionRequestRef);
-WK_EXPORT WKArrayRef WKUserMediaPermissionRequestVideoDeviceUIDs(WKUserMediaPermissionRequestRef);
-WK_EXPORT WKArrayRef WKUserMediaPermissionRequestAudioDeviceUIDs(WKUserMediaPermissionRequestRef);
+WK_EXPORT WKArrayRef WKUserMediaPermissionRequestVideoDeviceUIDs(WKUserMediaPermissionRequestRef) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKUserMediaPermissionRequestAudioDeviceUIDs(WKUserMediaPermissionRequestRef) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

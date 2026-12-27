@@ -27,14 +27,15 @@
 #define WKFrameInfoRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 WK_EXPORT WKTypeID WKFrameInfoGetTypeID();
-WK_EXPORT WKFrameHandleRef WKFrameInfoCreateFrameHandleRef(WKFrameInfoRef frameInfo);
-WK_EXPORT WKSecurityOriginRef WKFrameInfoCopySecurityOrigin(WKFrameInfoRef frameInfo);
+WK_EXPORT WKFrameHandleRef WKFrameInfoCreateFrameHandleRef(WKFrameInfoRef frameInfo) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKSecurityOriginRef WKFrameInfoCopySecurityOrigin(WKFrameInfoRef frameInfo) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKFrameInfoGetIsMainFrame(WKFrameInfoRef frameInfo);
 WK_EXPORT WKPageRef WKFrameInfoGetPage(WKFrameInfoRef frameInfo);
 

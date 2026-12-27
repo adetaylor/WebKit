@@ -26,6 +26,7 @@
 #pragma once
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,9 +34,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKFeatureGetTypeID(void);
 
-WK_EXPORT WKStringRef WKFeatureCopyName(WKFeatureRef);
-WK_EXPORT WKStringRef WKFeatureCopyKey(WKFeatureRef);
-WK_EXPORT WKStringRef WKFeatureCopyDetails(WKFeatureRef);
+WK_EXPORT WKStringRef WKFeatureCopyName(WKFeatureRef) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKFeatureCopyKey(WKFeatureRef) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKFeatureCopyDetails(WKFeatureRef) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKFeatureDefaultValue(WKFeatureRef);
 WK_EXPORT bool WKFeatureIsHidden(WKFeatureRef);
 

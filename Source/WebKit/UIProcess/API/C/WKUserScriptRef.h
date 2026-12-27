@@ -27,6 +27,7 @@
 #define WKUserScriptRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 #include <WebKit/WKUserScriptInjectionTime.h>
 
 #ifdef __cplusplus
@@ -35,9 +36,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKUserScriptGetTypeID(void);
 
-WK_EXPORT WKUserScriptRef WKUserScriptCreateWithSource(WKStringRef source, _WKUserScriptInjectionTime injectionTime, bool forMainFrameOnly);
+WK_EXPORT WKUserScriptRef WKUserScriptCreateWithSource(WKStringRef source, _WKUserScriptInjectionTime injectionTime, bool forMainFrameOnly) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKStringRef WKUserScriptCopySource(WKUserScriptRef userScript);
+WK_EXPORT WKStringRef WKUserScriptCopySource(WKUserScriptRef userScript) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT _WKUserScriptInjectionTime WKUserScriptGetInjectionTime(WKUserScriptRef userScript);
 WK_EXPORT bool WKUserScriptGetMainFrameOnly(WKUserScriptRef userScript);
 

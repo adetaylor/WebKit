@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKPageLoadTypes.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,9 +37,9 @@ extern "C" {
 WK_EXPORT WKTypeID WKNavigationActionGetTypeID();
 
 WK_EXPORT bool WKNavigationActionShouldPerformDownload(WKNavigationActionRef action);
-WK_EXPORT WKURLRequestRef WKNavigationActionCopyRequest(WKNavigationActionRef action);
+WK_EXPORT WKURLRequestRef WKNavigationActionCopyRequest(WKNavigationActionRef action) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKNavigationActionGetShouldOpenExternalSchemes(WKNavigationActionRef action);
-WK_EXPORT WKFrameInfoRef WKNavigationActionCopyTargetFrameInfo(WKNavigationActionRef action);
+WK_EXPORT WKFrameInfoRef WKNavigationActionCopyTargetFrameInfo(WKNavigationActionRef action) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT WKFrameNavigationType WKNavigationActionGetNavigationType(WKNavigationActionRef action);
 WK_EXPORT bool WKNavigationActionHasUnconsumedUserGesture(WKNavigationActionRef action);
 
