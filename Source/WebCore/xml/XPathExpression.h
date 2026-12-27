@@ -26,8 +26,11 @@
 
 #pragma once
 
+#include <WebCore/XMLXPathMarkupBoundaryTypes.h>
+#include <wtf/Noncopyable.h>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF {
 
@@ -42,21 +45,28 @@ class XPathNSResolver;
 class XPathResult;
 template<typename> class ExceptionOr;
 
-namespace XPath {
-class Expression;
-}
-
-class XPathExpression : public RefCounted<XPathExpression> {
+class SWIFT_PRIVATE_FILEID("WebCore/XPathExpression.swift") XPathExpression : public RefCounted<XPathExpression> {
 public:
+    WTF_MAKE_NONCOPYABLE(XPathExpression);
     static ExceptionOr<Ref<XPathExpression>> createExpression(const String& expression, RefPtr<XPathNSResolver>&&);
     WEBCORE_EXPORT ~XPathExpression();
 
     WEBCORE_EXPORT ExceptionOr<Ref<XPathResult>> evaluate(Node& contextNode, unsigned short type, XPathResult*);
 
-private:
-    explicit XPathExpression(std::unique_ptr<XPath::Expression>);
+    // Implemented in XPathExpression.swift.
+    static bool isValidContextNode(Node&);
 
-    const std::unique_ptr<XPath::Expression> m_topExpression;
+private:
+    XPathExpression();
+
+    // FIXME: Remove these when createExpression and evaluate are Swift.
+    // Implemented in XPathExpression.swift. The state is a +1 reference to an XPathExpressionState.
+    static void* _Nonnull createXPathExpressionState();
+    static void destroyXPathExpressionState(void* _Nonnull state);
+    XPathBoundaryStatus parseExpression(String expression, XPathNSResolver*);
+    XPathBoundaryStatus evaluateInSwift(Node& contextNode, unsigned short type, XPathResult&);
+
+    void* _Nonnull const m_swiftState;
 };
 
 }

@@ -44,7 +44,6 @@
 #include "InsertTextCommand.h"
 #include "LocalFrame.h"
 #include "Logging.h"
-#include "MarkupAccumulator.h"
 #include "MathMLElement.h"
 #include "PositionInlines.h"
 #include "Range.h"
@@ -54,6 +53,7 @@
 #include "TextEvent.h"
 #include "TextIterator.h"
 #include "VisibleUnits.h"
+#include "markup.h"
 
 #include <wtf/text/TextStream.h>
 
@@ -471,9 +471,7 @@ RefPtr<DataTransfer> TypingCommand::inputEventDataTransfer() const
     if (m_currentTypingEditAction != EditAction::InsertReplacement || isEditingTextAreaOrTextInput())
         return nullptr;
 
-    StringBuilder htmlText;
-    MarkupAccumulator::appendCharactersReplacingEntities(htmlText, m_currentTextToInsert, EntityMaskInHTMLPCDATA);
-    return DataTransfer::createForInputEvent(m_currentTextToInsert, htmlText.toString());
+    return DataTransfer::createForInputEvent(m_currentTextToInsert, ::markupEscapedHTMLText(m_currentTextToInsert));
 }
 
 void TypingCommand::didApplyCommand()

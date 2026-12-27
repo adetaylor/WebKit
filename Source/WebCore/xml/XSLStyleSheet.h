@@ -29,6 +29,7 @@
 #include <wtf/CheckedPtr.h>
 #include <wtf/Lock.h>
 #include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadAssertions.h>
 #include <wtf/TypeCasts.h>
 
@@ -45,8 +46,12 @@ namespace WebCore {
 
 class CachedResourceLoader;
 class XSLImportRule;
-    
-class XSLStyleSheet final : public StyleSheet, public CanMakeWeakPtr<XSLStyleSheet> {
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RefPtrDocument = RefPtr<Document>;
+using RefPtrCachedResourceLoader = RefPtr<CachedResourceLoader>;
+
+class SWIFT_PRIVATE_FILEID("WebCore/XSLStyleSheet.swift") XSLStyleSheet final : public StyleSheet, public CanMakeWeakPtr<XSLStyleSheet> {
 public:
     static Ref<XSLStyleSheet> create(XSLStyleSheet* parentSheet, const String& originalURL, const URL& finalURL)
     {
@@ -81,10 +86,12 @@ public:
     void loadChildSheets();
     void loadChildSheet(const String& href);
 
-    CachedResourceLoader* cachedResourceLoader();
+    RefPtr<CachedResourceLoader> cachedResourceLoader();
 
-    Document* ownerDocument();
-    XSLStyleSheet* parentStyleSheet() const override { return m_parentStyleSheet.get(); }
+    RefPtr<Document> ownerDocument();
+    XSLStyleSheet* parentStyleSheet() const override { return parentXSLStyleSheet(); }
+    // FIXME: Remove when Swift sees the covariant override; parentStyleSheet() imports as the StyleSheet base.
+    XSLStyleSheet* parentXSLStyleSheet() const { return m_parentStyleSheet.get(); }
     NODELETE void setParentStyleSheet(XSLStyleSheet* parent);
 
     xmlDocPtr document();

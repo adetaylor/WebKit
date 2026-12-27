@@ -53,7 +53,7 @@
 #include "HTTPParsers.h"
 #include "Image.h"
 #include "LocalFrameInlines.h"
-#include "MarkupAccumulator.h"
+#include "MarkupPageReads.h"
 #include "Page.h"
 #include "RenderElement.h"
 #include "StyleCachedImage.h"
@@ -83,88 +83,17 @@ static bool isCharsetSpecifyingNode(const HTMLMetaElement& element)
     return HTMLMetaCharsetParser::encodingFromMetaAttributes(attributes).isValid();
 }
 
-template<typename NodeType> static bool isCharsetSpecifyingNode(const NodeType& node)
+// Read by the Swift page serializer policy (MarkupPageReads.h).
+bool pageIsCharsetSpecifyingMeta(const Node& node)
 {
     auto* metaElement = dynamicDowncast<HTMLMetaElement>(node);
     return metaElement && isCharsetSpecifyingNode(*metaElement);
 }
 
-static bool shouldIgnoreElement(const Element& element)
+bool pageParentIsCharsetSpecifyingMeta(const Node& node)
 {
-    return element.hasTagName(HTMLNames::scriptTag) || element.hasTagName(HTMLNames::noscriptTag) || isCharsetSpecifyingNode(element);
-}
-
-NODELETE static const QualifiedName& frameOwnerURLAttributeName(const HTMLFrameOwnerElement& frameOwner)
-{
-    // FIXME: We should support all frame owners including applets.
-    return is<HTMLObjectElement>(frameOwner) ? HTMLNames::dataAttr : HTMLNames::srcAttr;
-}
-
-class PageSerializer::SerializerMarkupAccumulator final : public MarkupAccumulator {
-public:
-    SerializerMarkupAccumulator(PageSerializer&, Document&, Vector<Ref<Node>>*);
-
-private:
-    PageSerializer& m_serializer;
-    WeakRef<Document, WeakPtrImplWithEventTargetData> m_document;
-
-    void appendText(StringBuilder&, const Text&) override;
-    void appendStartTag(StringBuilder&, const Element&, Namespaces*) override;
-    void appendCustomAttributes(StringBuilder&, const Element&, Namespaces*) override;
-    void appendEndTag(StringBuilder&, const Element&) override;
-};
-
-PageSerializer::SerializerMarkupAccumulator::SerializerMarkupAccumulator(PageSerializer& serializer, Document& document, Vector<Ref<Node>>* nodes)
-    : MarkupAccumulator(nodes, ResolveURLs::YesExcludingURLsForPrivacy, MarkupAccumulator::serializationSyntax(document))
-    , m_serializer(serializer)
-    , m_document(document)
-{
-    // MarkupAccumulator does not serialize the <?xml ... line, so we add it explicitly to ensure the right encoding is specified.
-    if (m_document->isXMLDocument() || m_document->xmlStandalone())
-        append("<?xml version=\""_s, m_document->xmlVersion(), "\" encoding=\""_s, protect(m_document)->charset(), "\"?>"_s);
-}
-
-void PageSerializer::SerializerMarkupAccumulator::appendText(StringBuilder& out, const Text& text)
-{
-    RefPtr parent = text.parentElement();
-    if (parent && !shouldIgnoreElement(*parent))
-        MarkupAccumulator::appendText(out, text);
-}
-
-void PageSerializer::SerializerMarkupAccumulator::appendStartTag(StringBuilder& out, const Element& element, Namespaces* namespaces)
-{
-    if (!shouldIgnoreElement(element))
-        MarkupAccumulator::appendStartTag(out, element, namespaces);
-
-    if (element.hasTagName(HTMLNames::headTag))
-        out.append("<meta charset=\""_s, protect(m_document)->charset(), "\">"_s);
-
-    // FIXME: For object (plugins) tags and video tag we could replace them by an image of their current contents.
-}
-
-void PageSerializer::SerializerMarkupAccumulator::appendCustomAttributes(StringBuilder& out, const Element& element, Namespaces* namespaces)
-{
-    RefPtr frameOwner = dynamicDowncast<HTMLFrameOwnerElement>(element);
-    if (!frameOwner)
-        return;
-
-    RefPtr frame = dynamicDowncast<LocalFrame>(frameOwner->contentFrame());
-    if (!frame)
-        return;
-
-    auto url = protect(frame->document())->url();
-    if (url.isValid() && !url.protocolIsAbout())
-        return;
-
-    // We need to give a fake location to blank frames so they can be referenced by the serialized frame.
-    url = m_serializer.urlForBlankFrame(frame.get());
-    appendAttribute(out, element, Attribute(frameOwnerURLAttributeName(*frameOwner), AtomString { url.string() }), namespaces);
-}
-
-void PageSerializer::SerializerMarkupAccumulator::appendEndTag(StringBuilder& out, const Element& element)
-{
-    if (!shouldIgnoreElement(element))
-        MarkupAccumulator::appendEndTag(out, element);
+    auto* parent = node.parentElement();
+    return parent && pageIsCharsetSpecifyingMeta(*parent);
 }
 
 PageSerializer::PageSerializer(Vector<PageSerializer::Resource>& resources)
@@ -200,9 +129,9 @@ void PageSerializer::serializeFrame(LocalFrame* frame)
         return;
     }
 
-    Vector<Ref<Node>> serializedNodes;
-    SerializerMarkupAccumulator accumulator(*this, *document, &serializedNodes);
-    String text = accumulator.serializeNodes(*protect(document->documentElement()), SerializedNodes::SubtreeIncludingNode);
+    auto serialization = ::serializePageFrameMarkup(*protect(document->documentElement()), m_blankFrameURLs);
+    String text = serialization.markup;
+    auto serializedNodes = serialization.takeNodes();
     m_resources.append({ url, document->suggestedMIMEType(), SharedBuffer::create(textEncoding.encode(text, PAL::UnencodableHandling::Entities)) });
     m_resourceURLs.add(url);
 
@@ -321,12 +250,7 @@ void PageSerializer::retrieveResourcesForProperties(const StyleProperties* style
 
 URL PageSerializer::urlForBlankFrame(LocalFrame* frame)
 {
-    auto iterator = m_blankFrameURLs.find(frame);
-    if (iterator != m_blankFrameURLs.end())
-        return iterator->value;
-    URL fakeURL { makeString("wyciwyg://frame/"_s, m_blankFrameCounter++) };
-    m_blankFrameURLs.add(frame, fakeURL);
-    return fakeURL;
+    return m_blankFrameURLs->urlForBlankFrame(frame);
 }
 
 }

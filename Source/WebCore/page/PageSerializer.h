@@ -30,10 +30,12 @@
 
 #pragma once
 
+#include "BlankFrameURLs.h"
 #include "SharedBuffer.h"
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/OrderedHashSet.h>
+#include <wtf/Ref.h>
 #include <wtf/URLHash.h>
 
 namespace WebCore {
@@ -65,8 +67,6 @@ public:
     void serialize(Page&);
 
 private:
-    class SerializerMarkupAccumulator;
-
     URL urlForBlankFrame(LocalFrame*);
 
     void serializeFrame(LocalFrame*);
@@ -81,8 +81,7 @@ private:
 
     Vector<Resource>& m_resources;
     OrderedHashSet<URL> m_resourceURLs;
-    HashMap<LocalFrame*, URL> m_blankFrameURLs;
-    unsigned m_blankFrameCounter { 0 };
+    Ref<BlankFrameURLs> m_blankFrameURLs { BlankFrameURLs::create() };
 };
 
 } // namespace WebCore

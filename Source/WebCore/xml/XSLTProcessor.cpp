@@ -29,7 +29,6 @@
 #include "CachedResourceLoader.h"
 #include "CommonAtomStrings.h"
 #include "ContentSecurityPolicy.h"
-#include "DocumentFragment.h"
 #include "DocumentView.h"
 #include "FrameLoader.h"
 #include "LocalFrame.h"
@@ -41,7 +40,6 @@
 #include "Text.h"
 #include "TextResourceDecoder.h"
 #include "XMLDocument.h"
-#include "markup.h"
 #include <wtf/Assertions.h>
 #include <wtf/text/MakeString.h>
 
@@ -116,69 +114,19 @@ Ref<Document> XSLTProcessor::createDocumentFromSource(const String& sourceString
     return result.releaseNonNull();
 }
 
-RefPtr<Document> XSLTProcessor::transformToDocument(Document& callerDocument, Node& sourceNode)
-{
-    callerDocument.logXSLTDeprecationWarningIfNeeded();
-
-    String resultMIMEType;
-    String resultString;
-    String resultEncoding;
-    if (!transformToString(sourceNode, resultMIMEType, resultString, resultEncoding))
-        return nullptr;
-    return createDocumentFromSource(resultString, resultEncoding, resultMIMEType, &sourceNode, nullptr);
-}
-
-RefPtr<DocumentFragment> XSLTProcessor::transformToFragment(Document& callerDocument, Node& sourceNode, Document& outputDocument)
-{
-    callerDocument.logXSLTDeprecationWarningIfNeeded();
-
-    String resultMIMEType;
-    String resultString;
-    String resultEncoding;
-
-    // If the output document is HTML, default to HTML method.
-    if (outputDocument.isHTMLDocument())
-        resultMIMEType = textHTMLContentTypeAtom();
-
-    if (!transformToString(sourceNode, resultMIMEType, resultString, resultEncoding))
-        return nullptr;
-    return createFragmentForTransformToFragment(outputDocument, WTF::move(resultString), WTF::move(resultMIMEType));
-}
-
 void XSLTProcessor::setParameter(const String& /*namespaceURI*/, const String& localName, const String& value)
 {
-    if (localName.isNull() || value.isNull())
-        return;
-
-    // FIXME: namespace support?
-    // should make a QualifiedName here but we'd have to expose the impl
-    m_parameters.set(localName, value);
+    setParameterValue(localName, value);
 }
 
 String XSLTProcessor::getParameter(const String& /*namespaceURI*/, const String& localName) const
 {
-    if (localName.isNull())
-        return { };
-
-    // FIXME: namespace support?
-    // should make a QualifiedName here but we'd have to expose the impl
-    return m_parameters.get(localName);
+    return parameterValue(localName);
 }
 
 void XSLTProcessor::removeParameter(const String& /*namespaceURI*/, const String& localName)
 {
-    if (localName.isNull())
-        return;
-
-    // FIXME: namespace support?
-    m_parameters.remove(localName);
-}
-
-void XSLTProcessor::reset()
-{
-    m_stylesheet = nullptr;
-    m_stylesheetRootNode = nullptr;
-    m_parameters.clear();
+    removeParameterValue(localName);
 }
 
 } // namespace WebCore

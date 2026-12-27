@@ -132,7 +132,6 @@ editing/DictationCommand.cpp
 editing/Editor.cpp
 editing/ICUSearcher.cpp
 editing/InsertTextCommand.cpp
-editing/MarkupAccumulator.cpp
 editing/ReplaceNodeWithSpanCommand.cpp
 editing/ReplaceSelectionCommand.cpp
 editing/SpellChecker.cpp
@@ -560,8 +559,5 @@ workers/service/InstallEvent.cpp
 workers/service/ServiceWorkerRegistration.cpp
 workers/service/background-fetch/BackgroundFetchManager.cpp
 xml/XMLHttpRequest.cpp
-xml/XPathNodeSet.cpp
-xml/XPathPath.cpp
-xml/XPathStep.cpp
 xml/XSLStyleSheetLibxslt.cpp
 xml/parser/XMLDocumentParserLibxml2.cpp

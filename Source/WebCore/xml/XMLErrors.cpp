@@ -29,25 +29,14 @@
 #include "config.h"
 #include "XMLErrors.h"
 
+#include "ContainerNode.h"
 #include "Document.h"
-#include "HTMLBodyElement.h"
-#include "HTMLDivElement.h"
-#include "HTMLHeadElement.h"
-#include "HTMLHeadingElement.h"
-#include "HTMLHtmlElement.h"
-#include "HTMLNames.h"
-#include "HTMLParagraphElement.h"
-#include "HTMLStyleElement.h"
 #include "LocalFrame.h"
-#include "SVGNames.h"
-#include "Text.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(XMLErrors);
-
-using namespace HTMLNames;
 
 const int maxErrors = 25;
 
@@ -84,84 +73,24 @@ void XMLErrors::appendErrorMessage(ASCIILiteral typeString, TextPosition positio
     m_errorMessages.append(typeString, " on line "_s, position.m_line.oneBasedInt(), " at column "_s, position.m_column.oneBasedInt(), ": "_s, unsafeSpan(message));
 }
 
-static inline Ref<Element> createXHTMLParserErrorHeader(Document& document, String&& errorMessages)
-{
-    Ref reportElement = document.createElement(QualifiedName(nullAtom(), "parsererror"_s, xhtmlNamespaceURI), true);
-
-    Attribute reportAttribute(styleAttr, "display: block; white-space: pre; border: 2px solid #c77; padding: 0 1em 0 1em; margin: 1em; background-color: #fdd; color: black"_s);
-    reportElement->parserSetAttributes(singleElementSpan(reportAttribute));
-
-    Ref h3 = HTMLHeadingElement::create(h3Tag, document);
-    reportElement->parserAppendChild(h3);
-    h3->parserAppendChild(Text::create(document, "This page contains the following errors:"_s));
-
-    Ref fixed = HTMLDivElement::create(document);
-    Attribute fixedAttribute(styleAttr, "font-family:monospace;font-size:12px"_s);
-    fixed->parserSetAttributes(singleElementSpan(fixedAttribute));
-    reportElement->parserAppendChild(fixed);
-
-    fixed->parserAppendChild(Text::create(document, WTF::move(errorMessages)));
-
-    h3 = HTMLHeadingElement::create(h3Tag, document);
-    reportElement->parserAppendChild(h3);
-    h3->parserAppendChild(Text::create(document, "Below is a rendering of the page up to the first error."_s));
-
-    return reportElement;
-}
-
 void XMLErrors::insertErrorMessageBlock()
 {
-    // One or more errors occurred during parsing of the code. Display an error block to the user above
-    // the normal content (the DOM tree is created manually and includes line/col info regarding
-    // where the errors are located)
+    insertParserErrorBlock(m_document.get(), m_errorMessages.toString());
+}
 
-    // Create elements for display
-    Ref document = m_document.get();
-    RefPtr documentElement = document->documentElement();
-    if (!documentElement) {
-        Ref rootElement = HTMLHtmlElement::create(document);
-        Ref body = HTMLBodyElement::create(document);
-        rootElement->parserAppendChild(body);
-        document->parserAppendChild(WTF::move(rootElement));
-        documentElement = WTF::move(body);
-    } else if (documentElement->namespaceURI() == SVGNames::svgNamespaceURI) {
-        Ref rootElement = HTMLHtmlElement::create(document);
-        Ref head = HTMLHeadElement::create(document);
-        Ref style = HTMLStyleElement::create(document);
-        head->parserAppendChild(style);
-        style->parserAppendChild(document->createTextNode("html, body { height: 100% } parsererror + svg { width: 100%; height: 100% }"_s));
-        style->finishParsingChildren();
-        rootElement->parserAppendChild(WTF::move(head));
-        Ref body = HTMLBodyElement::create(document);
-        rootElement->parserAppendChild(body);
+void XMLErrors::appendChild(ContainerNode& parent, Node& child)
+{
+    parent.parserAppendChild(Ref { child });
+}
 
-        document->parserRemoveChild(*documentElement);
-        if (!documentElement->parentNode())
-            body->parserAppendChild(*documentElement);
+void XMLErrors::insertBefore(ContainerNode& parent, Node& child, Node& before)
+{
+    parent.parserInsertBefore(child, before);
+}
 
-        document->parserAppendChild(WTF::move(rootElement));
-
-        documentElement = WTF::move(body);
-    }
-
-    Ref reportElement = createXHTMLParserErrorHeader(document, String { m_errorMessages.toString() });
-
-#if ENABLE(XSLT)
-    if (document->transformSourceDocument()) {
-        Attribute attribute(styleAttr, "white-space: normal"_s);
-        Ref paragraph = HTMLParagraphElement::create(document);
-        paragraph->parserSetAttributes(singleElementSpan(attribute));
-        paragraph->parserAppendChild(document->createTextNode("This document was created as the result of an XSL transformation. The line and column numbers given are from the transformed result."_s));
-        reportElement->parserAppendChild(WTF::move(paragraph));
-    }
-#endif
-
-    if (RefPtr firstChild = documentElement->firstChild())
-        documentElement->parserInsertBefore(WTF::move(reportElement), firstChild.releaseNonNull());
-    else
-        documentElement->parserAppendChild(WTF::move(reportElement));
-
-    document->updateStyleIfNeeded();
+void XMLErrors::removeChild(ContainerNode& parent, Node& child)
+{
+    parent.parserRemoveChild(child);
 }
 
 } // namespace WebCore

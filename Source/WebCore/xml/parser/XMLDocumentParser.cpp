@@ -30,9 +30,7 @@
 #include "Comment.h"
 #include "CommonAtomStrings.h"
 #include "Document.h"
-#include "DocumentFragment.h"
 #include "DocumentType.h"
-#include "ElementAncestorIteratorInlines.h"
 #include "FrameLoader.h"
 #include "HTMLLinkElement.h"
 #include "HTMLNames.h"
@@ -65,17 +63,16 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(XMLDocumentParser);
 
 using namespace HTMLNames;
 
-static constexpr unsigned maxXMLTreeDepth = 5000;
-
-void XMLDocumentParser::pushCurrentNode(ContainerNode* n)
+void XMLDocumentParser::appendCurrentNode(ContainerNode& node)
 {
-    ASSERT(n);
     ASSERT(m_currentNode);
-    if (n != document())
-        n->ref();
-    m_currentNodeStack.append(std::exchange(m_currentNode, n));
-    if (m_currentNodeStack.size() > maxXMLTreeDepth)
-        handleError(XMLErrors::Type::Fatal, "Excessive node nesting.", textPosition());
+    m_currentNodeStack.append(std::exchange(m_ownedCurrentNode, &node != document() ? RefPtr { &node } : nullptr));
+    m_currentNode = &node;
+}
+
+void XMLDocumentParser::appendParsedChild(ContainerNode& parent, Node& child)
+{
+    protect(parent)->parserAppendChild(child);
 }
 
 void XMLDocumentParser::popCurrentNode()
@@ -84,28 +81,18 @@ void XMLDocumentParser::popCurrentNode()
         return;
     ASSERT(m_currentNodeStack.size());
 
-    if (m_currentNode != document())
-        m_currentNode->deref();
-
-    m_currentNode = m_currentNodeStack.takeLast();
+    m_ownedCurrentNode = m_currentNodeStack.takeLast();
+    m_currentNode = m_ownedCurrentNode ? m_ownedCurrentNode.get() : document();
 }
 
 void XMLDocumentParser::clearCurrentNodeStack()
 {
-    if (m_currentNode && m_currentNode != document())
-        m_currentNode->deref();
+    m_ownedCurrentNode = nullptr;
     m_currentNode = nullptr;
     m_leafTextNode = nullptr;
-
-    if (m_currentNodeStack.size()) { // Aborted parsing.
-        for (size_t i = m_currentNodeStack.size() - 1; i != 0; --i) {
-            if (m_currentNodeStack[i])
-                m_currentNodeStack[i]->deref();
-        }
-        if (m_currentNodeStack[0] && m_currentNodeStack[0] != document())
-            m_currentNodeStack[0]->deref();
-        m_currentNodeStack.clear();
-    }
+    // Release the innermost node first, as a parser that aborted holds them all.
+    while (!m_currentNodeStack.isEmpty())
+        m_currentNodeStack.removeLast();
 }
 
 void XMLDocumentParser::insert(SegmentedString&&)
@@ -115,20 +102,7 @@ void XMLDocumentParser::insert(SegmentedString&&)
 
 void XMLDocumentParser::append(RefPtr<StringImpl>&& inputSource)
 {
-    String source { WTF::move(inputSource) };
-
-    if (m_sawXSLTransform || !m_sawFirstElement)
-        m_originalSourceForTransform.append(source);
-
-    if (isStopped() || m_sawXSLTransform)
-        return;
-
-    if (m_parserPaused) {
-        m_pendingSrc.append(source);
-        return;
-    }
-
-    doWrite(WTF::move(source));
+    appendSource(String { WTF::move(inputSource) });
 }
 
 void XMLDocumentParser::handleError(XMLErrors::Type type, const char* m, TextPosition position)
@@ -140,6 +114,23 @@ void XMLDocumentParser::handleError(XMLErrors::Type type, const char* m, TextPos
         m_sawError = true;
     if (type == XMLErrors::Type::Fatal)
         stopParsing();
+}
+
+void XMLDocumentParser::reportError(XMLErrors::Type type, String message, int line, int column)
+{
+    if (!document())
+        return;
+    auto utf8 = makeUTF8CString(message);
+    handleError(type, utf8.legacyCStringPointer(), TextPosition(OrdinalNumber::fromOneBasedInt(line), OrdinalNumber::fromOneBasedInt(column)));
+}
+
+void XMLDocumentParser::reportReplayedError(XMLErrors::Type type, String message, int line, int column)
+{
+    // handleError needs a document only to make the first XMLErrors, which there is nothing to add to without one.
+    if (!m_xmlErrors && !document())
+        return;
+    auto utf8 = makeUTF8CString(message);
+    handleError(type, utf8.legacyCStringPointer(), TextPosition(OrdinalNumber::fromOneBasedInt(line), OrdinalNumber::fromOneBasedInt(column)));
 }
 
 void XMLDocumentParser::createLeafTextNode()
@@ -185,48 +176,9 @@ void XMLDocumentParser::detach()
     ScriptableDocumentParser::detach();
 }
 
-void XMLDocumentParser::end()
+void XMLDocumentParser::didChangeStyleSheetEnvironment()
 {
-    // XMLDocumentParserLibxml2 will do bad things to the document if doEnd() is called.
-    // I don't believe XMLDocumentParserQt needs doEnd called in the fragment case.
-    ASSERT(!m_parsingFragment);
-
-    doEnd();
-
-    // doEnd() call above can detach the parser and null out its document.
-    // In that case, we just bail out.
-    if (isDetached())
-        return;
-
-    // doEnd() could process a script tag, thus pausing parsing.
-    if (m_parserPaused)
-        return;
-
-    if (m_sawError && !isStopped()) {
-        insertErrorMessageBlock();
-        if (isDetached()) // Inserting an error message may have ran arbitrary scripts.
-            return;
-    } else {
-        updateLeafTextNode();
-
-        // Appending to the leaf text node may have fired mutation events, which can run arbitrary scripts.
-        if (isDetached())
-            return;
-        protect(document()->styleScope())->didChangeStyleSheetEnvironment();
-    }
-
-    if (isParsing())
-        prepareToStopParsing();
-
-    Ref document = *this->document();
-    document->setReadyState(Document::ReadyState::Interactive);
-
-    // Setting the ready state above dispatches readystatechange, which can run arbitrary scripts.
-    if (isDetached())
-        return;
-
-    clearCurrentNodeStack();
-    document->finishedParsing();
+    protect(document()->styleScope())->didChangeStyleSheetEnvironment();
 }
 
 void XMLDocumentParser::finish()
@@ -298,53 +250,6 @@ void XMLDocumentParser::pauseParsing()
         return;
 
     m_parserPaused = true;
-}
-
-struct XMLParsingNamespaces {
-    AtomString defaultNamespace;
-    HashMap<AtomString, AtomString> prefixNamespaces;
-};
-
-static XMLParsingNamespaces findXMLParsingNamespaces(Element* contextElement)
-{
-    if (!contextElement)
-        return { };
-
-    XMLParsingNamespaces result;
-
-    result.defaultNamespace = contextElement->lookupNamespaceURI(nullAtom());
-
-    for (Ref element : lineageOfType<Element>(*contextElement)) {
-        if (!element->hasAttributes())
-            continue;
-        for (auto& attribute : element->attributes()) {
-            if (attribute.prefix() == xmlnsAtom())
-                result.prefixNamespaces.set(attribute.localName(), attribute.value());
-        }
-    }
-
-    return result;
-}
-
-bool XMLDocumentParser::parseDocumentFragment(const String& chunk, DocumentFragment& fragment, Element* contextElement, OptionSet<ParserContentPolicy> parserContentPolicy)
-{
-    if (!chunk.length())
-        return true;
-
-    // FIXME: We need to implement the HTML5 XML Fragment parsing algorithm:
-    // http://www.whatwg.org/specs/web-apps/current-work/multipage/the-xhtml-syntax.html#xml-fragment-parsing-algorithm
-    // For now we have a hack for script/style innerHTML support:
-    if (contextElement && (contextElement->hasLocalName(HTMLNames::scriptTag->localName()) || contextElement->hasLocalName(HTMLNames::styleTag->localName()))) {
-        fragment.parserAppendChild(protect(fragment.document())->createTextNode(String { chunk }));
-        return true;
-    }
-
-    auto namespaces = findXMLParsingNamespaces(contextElement);
-    auto parser = XMLDocumentParser::create(fragment, WTF::move(namespaces.prefixNamespaces), namespaces.defaultNamespace, parserContentPolicy);
-    bool wellFormed = parser->appendFragmentSource(chunk);
-    // Do not call finish(). The finish() and doEnd() implementations touch the main document and loader and can cause crashes in the fragment case.
-    parser->detach(); // Allows ~DocumentParser to assert it was detached before destruction.
-    return wellFormed; // appendFragmentSource()'s wellFormed is more permissive than Document::wellFormed().
 }
 
 } // namespace WebCore

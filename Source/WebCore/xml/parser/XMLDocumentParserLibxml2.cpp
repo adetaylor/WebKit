@@ -74,6 +74,7 @@
 #include "UserScriptTypes.h"
 #include "XMLDocumentParserScope.h"
 #include "XMLNSNames.h"
+#include "XMLParserNodeSupport.h"
 #include <libxml/parser.h>
 #include <libxml/parserInternals.h>
 #include <limits>
@@ -145,252 +146,6 @@ struct XMLMalloc {
 };
 #endif
 
-static std::span<xmlChar> unsafeSpanIncludingNullTerminator(xmlChar* string)
-{
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
-    return unsafeMakeSpan(string, string ? strlen(byteCast<char>(string)) + 1 : 0);
-WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
-}
-
-class PendingCallbacks {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(PendingCallbacks);
-public:
-    void appendStartElementNSCallback(const xmlChar* xmlLocalName, const xmlChar* xmlPrefix, const xmlChar* xmlURI, int numNamespaces, const xmlChar** rawNamespaces, int numAttributes, int numDefaulted, const xmlChar** rawAttributes)
-    {
-        auto namespaces = unsafeMakeSpan(rawNamespaces, numNamespaces * 2);
-        auto attributes = unsafeMakeSpan(rawAttributes, numAttributes * 5);
-        auto callback = makeUnique<PendingStartElementNSCallback>();
-
-        callback->xmlLocalName = xmlStrdup(xmlLocalName);
-        callback->xmlPrefix = xmlStrdup(xmlPrefix);
-        callback->xmlURI = xmlStrdup(xmlURI);
-        callback->numNamespaces = numNamespaces;
-        callback->namespaces = MallocSpan<xmlChar*, XMLMalloc>::malloc(sizeof(xmlChar*) * numNamespaces * 2);
-        for (int i = 0; i < numNamespaces * 2 ; ++i)
-            callback->namespaces[i] = xmlStrdup(namespaces[i]);
-        callback->numAttributes = numAttributes;
-        callback->numDefaulted = numDefaulted;
-        callback->attributes = MallocSpan<xmlChar*, XMLMalloc>::malloc(sizeof(xmlChar*) * numAttributes * 5);
-        for (int i = 0; i < numAttributes; ++i) {
-            // Each attribute has 5 elements in the array:
-            // name, prefix, uri, value and an end pointer.
-
-            for (int j = 0; j < 3; ++j)
-                callback->attributes[i * 5 + j] = xmlStrdup(attributes[i * 5 + j]);
-
-            int len = attributes[i * 5 + 4] - attributes[i * 5 + 3];
-
-            callback->attributes[i * 5 + 3] = xmlStrndup(attributes[i * 5 + 3], len);
-            callback->attributes[i * 5 + 4] = unsafeSpanIncludingNullTerminator(callback->attributes[i * 5 + 3]).subspan(len).data();
-        }
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendEndElementNSCallback()
-    {
-        m_callbacks.append(makeUnique<PendingEndElementNSCallback>());
-    }
-
-    void appendCharactersCallback(std::span<const xmlChar> s)
-    {
-        auto callback = makeUnique<PendingCharactersCallback>();
-
-        callback->s = MallocSpan<xmlChar, XMLMalloc>::malloc(s.size());
-        memcpySpan(callback->s.mutableSpan(), s);
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendProcessingInstructionCallback(const xmlChar* target, const xmlChar* data)
-    {
-        auto callback = makeUnique<PendingProcessingInstructionCallback>();
-
-        callback->target = xmlStrdup(target);
-        callback->data = xmlStrdup(data);
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendCDATABlockCallback(std::span<const xmlChar> s)
-    {
-        auto callback = makeUnique<PendingCDATABlockCallback>();
-        callback->s = MallocSpan<xmlChar, XMLMalloc>::malloc(s.size());
-        memcpySpan(callback->s.mutableSpan(), s);
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendCommentCallback(const xmlChar* s)
-    {
-        auto callback = makeUnique<PendingCommentCallback>();
-
-        callback->s = xmlStrdup(s);
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendInternalSubsetCallback(const xmlChar* name, const xmlChar* externalID, const xmlChar* systemID)
-    {
-        auto callback = makeUnique<PendingInternalSubsetCallback>();
-
-        callback->name = xmlStrdup(name);
-        callback->externalID = xmlStrdup(externalID);
-        callback->systemID = xmlStrdup(systemID);
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void appendErrorCallback(XMLErrors::Type type, const xmlChar* message, OrdinalNumber lineNumber, OrdinalNumber columnNumber)
-    {
-        auto callback = makeUnique<PendingErrorCallback>();
-
-        callback->message = xmlStrdup(message);
-        callback->type = type;
-        callback->lineNumber = lineNumber;
-        callback->columnNumber = columnNumber;
-
-        m_callbacks.append(WTF::move(callback));
-    }
-
-    void callAndRemoveFirstCallback(XMLDocumentParser* parser)
-    {
-        std::unique_ptr<PendingCallback> callback = m_callbacks.takeFirst();
-        callback->call(parser);
-    }
-
-    NODELETE bool isEmpty() const { return m_callbacks.isEmpty(); }
-
-private:
-    struct PendingCallback {
-        WTF_DEPRECATED_MAKE_STRUCT_FAST_ALLOCATED(PendingCallback);
-        virtual ~PendingCallback() = default;
-        virtual void call(XMLDocumentParser* parser) = 0;
-    };
-
-    struct PendingStartElementNSCallback : public PendingCallback {
-        virtual ~PendingStartElementNSCallback()
-        {
-            xmlFree(xmlLocalName);
-            xmlFree(xmlPrefix);
-            xmlFree(xmlURI);
-            for (int i = 0; i < numNamespaces * 2; i++)
-                xmlFree(namespaces[i]);
-            for (int i = 0; i < numAttributes; i++) {
-                for (int j = 0; j < 4; j++)
-                    xmlFree(attributes[i * 5 + j]);
-            }
-        }
-
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->startElementNs(xmlLocalName, xmlPrefix, xmlURI, numNamespaces, const_cast<const xmlChar**>(namespaces.span().data()), numAttributes, numDefaulted, const_cast<const xmlChar**>(attributes.span().data()));
-        }
-
-        xmlChar* xmlLocalName;
-        xmlChar* xmlPrefix;
-        xmlChar* xmlURI;
-        int numNamespaces;
-        MallocSpan<xmlChar*, XMLMalloc> namespaces;
-        int numAttributes;
-        int numDefaulted;
-        MallocSpan<xmlChar*, XMLMalloc> attributes;
-    };
-
-    struct PendingEndElementNSCallback : public PendingCallback {
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->endElementNs();
-        }
-    };
-
-    struct PendingCharactersCallback : public PendingCallback {
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->characters(s.span());
-        }
-
-        MallocSpan<xmlChar, XMLMalloc> s;
-    };
-
-    struct PendingProcessingInstructionCallback : public PendingCallback {
-        virtual ~PendingProcessingInstructionCallback()
-        {
-            xmlFree(target);
-            xmlFree(data);
-        }
-
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->processingInstruction(target, data);
-        }
-
-        xmlChar* target;
-        xmlChar* data;
-    };
-
-    struct PendingCDATABlockCallback : public PendingCallback {
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->cdataBlock(s.span());
-        }
-
-        MallocSpan<xmlChar, XMLMalloc> s;
-    };
-
-    struct PendingCommentCallback : public PendingCallback {
-        virtual ~PendingCommentCallback()
-        {
-            xmlFree(s);
-        }
-
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->comment(s);
-        }
-
-        xmlChar* s;
-    };
-
-    struct PendingInternalSubsetCallback : public PendingCallback {
-        virtual ~PendingInternalSubsetCallback()
-        {
-            xmlFree(name);
-            xmlFree(externalID);
-            xmlFree(systemID);
-        }
-
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->internalSubset(name, externalID, systemID);
-        }
-
-        xmlChar* name;
-        xmlChar* externalID;
-        xmlChar* systemID;
-    };
-
-    struct PendingErrorCallback: public PendingCallback {
-        virtual ~PendingErrorCallback()
-        {
-            xmlFree(message);
-        }
-
-        void call(XMLDocumentParser* parser) override
-        {
-            parser->handleError(type, reinterpret_cast<char*>(message), TextPosition(lineNumber, columnNumber));
-        }
-
-        XMLErrors::Type type;
-        xmlChar* message;
-        OrdinalNumber lineNumber;
-        OrdinalNumber columnNumber;
-    };
-
-    Deque<std::unique_ptr<PendingCallback>> m_callbacks;
-};
-// --------------------------------
-
 static int globalDescriptor = 0;
 static Thread* libxmlLoaderThread { nullptr };
 
@@ -439,12 +194,20 @@ static bool externalEntityMimeTypeAllowed(const ResourceResponse& response)
     return MIMETypeRegistry::isXMLMIMEType(mimeType) || MIMETypeRegistry::isXMLEntityMIMEType(mimeType);
 }
 
-static inline void setAttributes(Element* element, Vector<Attribute>& attributeVector, OptionSet<ParserContentPolicy> parserContentPolicy)
-{
-    if (!scriptingContentIsAllowed(parserContentPolicy))
-        element->stripScriptingAttributes(attributeVector);
-    element->parserSetAttributes(attributeVector.span());
-}
+struct XMLCustomElementRegion {
+    WTF_MAKE_TZONE_ALLOCATED(XMLCustomElementRegion);
+public:
+    explicit XMLCustomElementRegion(Document& document)
+        : incrementer(document)
+    {
+    }
+
+    // Declared in destruction order: the reactions run first, then dynamic markup insertion stops throwing.
+    ThrowOnDynamicMarkupInsertionCountIncrementer incrementer;
+    std::optional<CustomElementReactionStack> reactions;
+};
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(XMLCustomElementRegion);
 
 static void switchToUTF16(xmlParserCtxtPtr ctxt)
 {
@@ -664,7 +427,6 @@ bool XMLDocumentParser::supportsXMLVersion(const String& version)
 XMLDocumentParser::XMLDocumentParser(Document& document, IsInFrameView isInFrameView, OptionSet<ParserContentPolicy> policy)
     : ScriptableDocumentParser(document, policy)
     , m_isInFrameView(isInFrameView)
-    , m_pendingCallbacks(makeUniqueRef<PendingCallbacks>())
     , m_currentNode(&document)
     , m_maxEntityExpansionCount(document.settings().maximumXMLParserEntityExpansionCount())
     , m_scriptStartPosition(TextPosition::belowRangePosition())
@@ -673,15 +435,14 @@ XMLDocumentParser::XMLDocumentParser(Document& document, IsInFrameView isInFrame
 
 XMLDocumentParser::XMLDocumentParser(DocumentFragment& fragment, HashMap<AtomString, AtomString>&& prefixToNamespaceMap, const AtomString& defaultNamespaceURI, OptionSet<ParserContentPolicy> parserContentPolicy)
     : ScriptableDocumentParser(protect(fragment.document()), parserContentPolicy)
-    , m_pendingCallbacks(makeUniqueRef<PendingCallbacks>())
     , m_currentNode(&fragment)
+    , m_ownedCurrentNode(&fragment)
     , m_maxEntityExpansionCount(fragment.document().settings().maximumXMLParserEntityExpansionCount())
     , m_scriptStartPosition(TextPosition::belowRangePosition())
     , m_parsingFragment(true)
     , m_prefixToNamespaceMap(WTF::move(prefixToNamespaceMap))
     , m_defaultNamespaceURI(defaultNamespaceURI)
 {
-    fragment.ref();
 }
 
 XMLParserContext::~XMLParserContext()
@@ -696,6 +457,14 @@ XMLDocumentParser::~XMLDocumentParser()
     // The XMLDocumentParser will always be detached before being destroyed.
     ASSERT(m_currentNodeStack.isEmpty());
     ASSERT(!m_currentNode);
+
+    // A region left open is closed without running its reactions.
+    ASSERT(!m_customElementRegion);
+    if (m_customElementRegion) {
+        if (m_customElementRegion->reactions)
+            m_customElementRegion->reactions->takeElements();
+        m_customElementRegion = nullptr;
+    }
 
     // FIXME: m_pendingScript handling should be moved into XMLDocumentParser.cpp!
     if (RefPtr pendingScript = m_pendingScript)
@@ -764,34 +533,6 @@ static inline AtomString toAtomString(const xmlChar* string)
     return AtomString::fromUTF8(byteCast<char>(string));
 }
 
-struct _xmlSAX2Namespace {
-    const xmlChar* prefix;
-    const xmlChar* uri;
-};
-typedef struct _xmlSAX2Namespace xmlSAX2Namespace;
-
-static inline bool handleNamespaceAttributes(Vector<Attribute>& prefixedAttributes, std::span<xmlSAX2Namespace> namespaces, bool& shouldUseNullCustomElementRegistry)
-{
-    for (auto& xmlNamespace : namespaces) {
-        AtomString namespaceQName = xmlnsAtom();
-        AtomString namespaceURI = toAtomString(xmlNamespace.uri);
-        if (xmlNamespace.prefix)
-            namespaceQName = makeAtomString("xmlns:"_s, toString(xmlNamespace.prefix));
-
-        auto parseResult = NameValidation::parseQualifiedAttributeName(XMLNSNames::xmlnsNamespaceURI, namespaceQName);
-        if (parseResult.hasException())
-            return false;
-        QualifiedName attributeName { parseResult.releaseReturnValue() };
-        if (!NameValidation::hasValidNamespaceForAttributes(attributeName))
-            return false;
-        if (attributeName == HTMLNames::customelementregistryAttr)
-            shouldUseNullCustomElementRegistry = true;
-
-        prefixedAttributes.append(Attribute(attributeName, namespaceURI));
-    }
-    return true;
-}
-
 struct _xmlSAX2Attributes {
     const xmlChar* localname;
     const xmlChar* prefix;
@@ -801,224 +542,26 @@ struct _xmlSAX2Attributes {
 };
 typedef struct _xmlSAX2Attributes xmlSAX2Attributes;
 
-static inline bool handleElementAttributes(Vector<Attribute>& prefixedAttributes, const xmlChar** libxmlAttributes, int numAttributes, bool& shouldUseNullCustomElementRegistry)
-{
-    auto attributes = unsafeMakeSpan(reinterpret_cast<xmlSAX2Attributes*>(libxmlAttributes), numAttributes);
-    for (auto& attribute : attributes) {
-        size_t valueLength = static_cast<size_t>(attribute.end - attribute.value);
-        AtomString attrValue = toAtomString(unsafeMakeSpan(attribute.value, valueLength));
-        String attrPrefix = toString(attribute.prefix);
-        AtomString attrURI = attrPrefix.isEmpty() ? nullAtom() : toAtomString(attribute.uri);
-        AtomString attrQName = attrPrefix.isEmpty() ? toAtomString(attribute.localname) : makeAtomString(attrPrefix, ':', toString(attribute.localname));
-
-        auto parseResult = NameValidation::parseQualifiedAttributeName(attrURI, attrQName);
-        if (parseResult.hasException())
-            return false;
-        QualifiedName attributeName { parseResult.releaseReturnValue() };
-        if (!NameValidation::hasValidNamespaceForAttributes(attributeName))
-            return false;
-        if (attributeName == HTMLNames::customelementregistryAttr)
-            shouldUseNullCustomElementRegistry = true;
-
-        prefixedAttributes.append(Attribute(attributeName, attrValue));
-    }
-    return true;
-}
-
-void XMLDocumentParser::startElementNs(const xmlChar* xmlLocalName, const xmlChar* xmlPrefix, const xmlChar* xmlURI, int numNamespaces, const xmlChar** libxmlNamespaces, int numAttributes, int numDefaulted, const xmlChar** libxmlAttributes)
-{
-    if (isStopped())
-        return;
-
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendStartElementNSCallback(xmlLocalName, xmlPrefix, xmlURI, numNamespaces, libxmlNamespaces, numAttributes, numDefaulted, libxmlAttributes);
-        return;
-    }
-
-    if (!updateLeafTextNode())
-        return;
-
-    AtomString localName = toAtomString(xmlLocalName);
-    AtomString uri = toAtomString(xmlURI);
-    AtomString prefix = toAtomString(xmlPrefix);
-    RefPtr currentNode = *m_currentNode;
-    RefPtr document = currentNode->document();
-    auto namespaces = unsafeMakeSpan(reinterpret_cast<xmlSAX2Namespace*>(libxmlNamespaces), numNamespaces);
-
-    if (m_parsingFragment && uri.isNull()) {
-        uri = [&] -> AtomString {
-            if (!prefix.isNull())
-                return m_prefixToNamespaceMap.get(prefix);
-
-            // libxml2 reports null URI both for "no namespace" and explicit xmlns=""; preserve the latter.
-            for (auto& xmlNamespace : namespaces) {
-                if (!xmlNamespace.prefix)
-                    return nullAtom();
-            }
-
-            RefPtr<const Node> ancestorNode = currentNode;
-            while (ancestorNode) {
-                if (RefPtr ancestor = dynamicDowncast<Element>(ancestorNode)) {
-                    if (!ancestor->namespaceURI().isNull() && ancestor->prefix().isNull())
-                        return ancestor->namespaceURI();
-                    auto& xmlnsValue = ancestor->attributeWithoutSynchronization(XMLNSNames::xmlnsAttr);
-                    if (!xmlnsValue.isNull())
-                        return xmlnsValue.isEmpty() ? nullAtom() : xmlnsValue;
-                    ancestorNode = ancestor->parentNode();
-                } else if (RefPtr templateContent = dynamicDowncast<TemplateContentDocumentFragment>(ancestorNode))
-                    ancestorNode = templateContent->host();
-                else
-                    break;
-            }
-            return m_defaultNamespaceURI;
-        }();
-    }
-
-    bool isFirstElement = !m_sawFirstElement;
-    m_sawFirstElement = true;
-
-    QualifiedName qName(prefix, localName, uri);
-
-    bool willConstructCustomElement = false;
-    if (!m_parsingFragment) {
-        if (RefPtr window = document->window())
-            willConstructCustomElement = protect(window->customElementRegistry())->findInterface(qName);
-    }
-
-    // Copy every span libxml2 owns into WebKit-owned storage here, before any code that can
-    // run script such as performMicrotaskCheckpoint().
-    Vector<Attribute> prefixedAttributes;
-    bool shouldUseNullCustomElementRegistry = false;
-    bool handledAttributes = handleNamespaceAttributes(prefixedAttributes, namespaces, shouldUseNullCustomElementRegistry);
-    bool success = handledAttributes ? handleElementAttributes(prefixedAttributes, libxmlAttributes, numAttributes, shouldUseNullCustomElementRegistry) : false;
-
-    std::optional<ThrowOnDynamicMarkupInsertionCountIncrementer> markupInsertionCountIncrementer;
-    std::optional<CustomElementReactionStack> customElementReactionStack;
-
-    if (willConstructCustomElement) [[unlikely]] {
-        markupInsertionCountIncrementer.emplace(*document);
-        protect(document->eventLoop())->performMicrotaskCheckpoint(document->vm());
-        // Draining the microtask queue may have stopped or detached this parser, in which case we
-        // must not keep building the tree.
-        if (isStopped())
-            return;
-        customElementReactionStack.emplace(document->globalObject());
-    }
-
-    RefPtr registry = shouldUseNullCustomElementRegistry && uri == HTMLNames::xhtmlNamespaceURI ? nullptr : CustomElementRegistry::registryForNodeOrTreeScope(*currentNode, protect(currentNode->treeScope()));
-    auto newElement = document->createElement(qName, true, registry.get());
-    if (!registry && document->customElementRegistry() && currentNode->usesNullCustomElementRegistry()) [[unlikely]]
-        newElement->setUsesNullCustomElementRegistry();
-
-    if (!handledAttributes) {
-        setAttributes(newElement.ptr(), prefixedAttributes, parserContentPolicy());
-        stopParsing();
-        return;
-    }
-
-    setAttributes(newElement.ptr(), prefixedAttributes, parserContentPolicy());
-    if (!success) {
-        stopParsing();
-        return;
-    }
-
-    if (willConstructCustomElement) [[unlikely]] {
-        customElementReactionStack.reset();
-        markupInsertionCountIncrementer.reset();
-        // Draining the reaction stack runs the custom element constructor, which may
-        // have re-parented newElement, adopted it into another document, or detached
-        // the current parser node. parserAppendChild requires its argument to have no
-        // parent and to share our document.
-        // FIXME: We are misusing the upgrade-an-element machinery here to emulate
-        // synchronous custom element construction. Per HTML's "create an element for
-        // a token" with willExecuteScript=true we should run the constructor inside
-        // Document::createElement (via constructElementWithFallback), which post-
-        // validates parent/children/attributes/document and falls back to
-        // HTMLUnknownElement on violation, like HTMLDocumentParser does in
-        // runScriptsForPausedTreeBuilder. Switching to that would also fix the
-        // spec-incorrect attribute-ordering above (we currently set attributes before
-        // the constructor runs).
-        if (!m_currentNode || newElement->parentNode() || &newElement->document() != &m_currentNode->document()) {
-            stopParsing();
-            return;
-        }
-    }
-
-    newElement->beginParsingChildren();
-
-    if (isScriptElement(newElement.get()))
-        m_scriptStartPosition = textPosition();
-
-    currentNode->parserAppendChild(newElement);
-    if (!m_currentNode) // Synchronous DOM events may have removed the current node.
-        return;
-
-    if (RefPtr templateElement = dynamicDowncast<HTMLTemplateElement>(newElement))
-        pushCurrentNode(&protect(templateElement->content()).get());
-    else
-        pushCurrentNode(newElement.ptr());
-
-    if (!m_parsingFragment && isFirstElement && document->frame())
-        protect(document->frame())->injectUserScripts(UserScriptInjectionTime::DocumentStart);
-}
-
 void XMLDocumentParser::endElementNs()
 {
     if (isStopped())
         return;
 
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendEndElementNSCallback();
-        return;
-    }
-
     // JavaScript can detach the parser.  Make sure this is not released
     // before the end of this method.
     Ref<XMLDocumentParser> protectedThis(*this);
 
-    if (!updateLeafTextNode())
-        return;
+    finishCurrentElement();
+}
 
-    Ref node = *m_currentNode;
-    RefPtr element = dynamicDowncast<Element>(node);
-
-    if (element)
-        element->finishParsingChildren();
-
-    if (!scriptingContentIsAllowed(parserContentPolicy()) && element && isScriptElement(*element)) {
-        popCurrentNode();
-        node->remove();
-        return;
-    }
-
-    if (!element || m_isInFrameView == IsInFrameView::No) {
-        // We never prepare scripts in this case (e.g. when parsing a fragment or a document without
-        // a frame view, like a DOMParser document). Mark them as already started so that they stay
-        // inert when cloned or adopted into a document that does execute scripts, matching what
-        // HTMLConstructionSite does for the HTML fragment parser.
-        if (element && !parserContentPolicy().contains(ParserContentPolicy::DoNotMarkAlreadyStarted)) {
-            if (auto* scriptElement = dynamicDowncastScriptElement(*element))
-                scriptElement->markAlreadyStarted();
-        }
-        popCurrentNode();
-        return;
-    }
-
-    // The element's parent may have already been removed from document.
-    // Parsing continues in this case, but scripts aren't executed.
-    if (!element->isConnected()) {
-        popCurrentNode();
-        return;
-    }
-
-    RefPtr scriptElement = dynamicDowncastScriptElement(*element);
-    if (!scriptElement) {
-        popCurrentNode();
-        return;
-    }
+bool XMLDocumentParser::runElementScript(Element& element)
+{
+    RefPtr scriptElement = dynamicDowncastScriptElement(element);
+    if (!scriptElement)
+        return true;
 
     // Don't load external scripts for standalone documents (for now).
-    ASSERT(!m_pendingScript);
+    RELEASE_ASSERT(!m_pendingScript);
     m_requestingScript = true;
 
     Ref document = *this->document();
@@ -1043,10 +586,10 @@ void XMLDocumentParser::endElementNs()
 
         // JavaScript may have detached the parser
         if (isDetached())
-            return;
+            return false;
     }
     m_requestingScript = false;
-    popCurrentNode();
+    return true;
 }
 
 void XMLDocumentParser::characters(std::span<const xmlChar> characters)
@@ -1055,13 +598,60 @@ void XMLDocumentParser::characters(std::span<const xmlChar> characters)
         return;
 
     if (m_parserPaused) {
-        m_pendingCallbacks->appendCharactersCallback(characters);
+        appendPendingRecord({ .kind = XMLPendingCallbackKind::Characters, .text = toString(characters) });
         return;
     }
 
     if (!m_leafTextNode)
         createLeafTextNode();
     m_bufferedText.append(characters);
+}
+
+AtomString XMLDocumentParser::fragmentNamespaceURI(const AtomString& prefix, bool declaresDefaultNamespace) const
+{
+    if (!prefix.isNull())
+        return m_prefixToNamespaceMap.get(prefix);
+
+    // libxml2 reports null URI both for "no namespace" and explicit xmlns=""; preserve the latter.
+    if (declaresDefaultNamespace)
+        return nullAtom();
+
+    RefPtr<const Node> ancestorNode { m_currentNode };
+    while (ancestorNode) {
+        if (RefPtr ancestor = dynamicDowncast<Element>(ancestorNode)) {
+            if (!ancestor->namespaceURI().isNull() && ancestor->prefix().isNull())
+                return ancestor->namespaceURI();
+            auto& xmlnsValue = ancestor->attributeWithoutSynchronization(XMLNSNames::xmlnsAttr);
+            if (!xmlnsValue.isNull())
+                return xmlnsValue.isEmpty() ? nullAtom() : xmlnsValue;
+            ancestorNode = ancestor->parentNode();
+        } else if (RefPtr templateContent = dynamicDowncast<TemplateContentDocumentFragment>(ancestorNode))
+            ancestorNode = templateContent->host();
+        else
+            break;
+    }
+    return m_defaultNamespaceURI;
+}
+
+void XMLDocumentParser::noteProcessingInstruction(bool isCSS, bool isXSL)
+{
+    if (isCSS)
+        m_sawCSS = true;
+
+#if ENABLE(XSLT)
+    m_sawXSLTransform = !m_sawFirstElement && isXSL;
+    if (m_sawXSLTransform && !document()->transformSourceDocument())
+        stopParsing();
+#else
+    UNUSED_PARAM(isXSL);
+#endif
+}
+
+void XMLDocumentParser::appendBufferedCharacters(String text)
+{
+    if (!m_leafTextNode)
+        createLeafTextNode();
+    m_bufferedText.append(byteCast<xmlChar>(makeUTF8CString(text).span()));
 }
 
 void XMLDocumentParser::error(XMLErrors::Type type, const char* message, va_list args)
@@ -1081,118 +671,14 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 
     TextPosition position = textPosition();
     if (m_parserPaused)
-        m_pendingCallbacks->appendErrorCallback(type, reinterpret_cast<const xmlChar*>(buffer.span().data()), position.m_line, position.m_column);
+        appendPendingRecord({ .kind = XMLPendingCallbackKind::Error, .text = String::fromUTF8(buffer.span().first(stringLength)), .errorType = type, .line = position.m_line.oneBasedInt(), .column = position.m_column.oneBasedInt() });
     else
         handleError(type, buffer.span().data(), textPosition());
-}
-
-void XMLDocumentParser::processingInstruction(const xmlChar* target, const xmlChar* data)
-{
-    if (isStopped())
-        return;
-
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendProcessingInstructionCallback(target, data);
-        return;
-    }
-
-    if (!updateLeafTextNode())
-        return;
-
-    auto result = protect(m_currentNode->document())->createProcessingInstruction(toString(target), toString(data));
-    if (result.hasException())
-        return;
-    auto pi = result.releaseReturnValue();
-
-    pi->setCreatedByParser(true);
-
-    protect(*m_currentNode)->parserAppendChild(pi);
-
-    pi->setCreatedByParser(false);
-
-    if (pi->isCSS())
-        m_sawCSS = true;
-
-#if ENABLE(XSLT)
-    m_sawXSLTransform = !m_sawFirstElement && pi->isXSL();
-    if (m_sawXSLTransform && !document()->transformSourceDocument())
-        stopParsing();
-#endif
-}
-
-void XMLDocumentParser::cdataBlock(std::span<const xmlChar> s)
-{
-    if (isStopped())
-        return;
-
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendCDATABlockCallback(s);
-        return;
-    }
-
-    if (!updateLeafTextNode())
-        return;
-
-    protect(*m_currentNode)->parserAppendChild(CDATASection::create(protect(m_currentNode->document()), toString(s)));
-}
-
-void XMLDocumentParser::comment(const xmlChar* s)
-{
-    if (isStopped())
-        return;
-
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendCommentCallback(s);
-        return;
-    }
-
-    if (!updateLeafTextNode())
-        return;
-
-    protect(*m_currentNode)->parserAppendChild(Comment::create(protect(m_currentNode->document()), toString(s)));
-}
-
-enum StandaloneInfo {
-    StandaloneUnspecified = -2,
-    NoXMlDeclaration,
-    StandaloneNo,
-    StandaloneYes
-};
-
-void XMLDocumentParser::startDocument(const xmlChar* version, const xmlChar* encoding, int standalone)
-{
-    StandaloneInfo standaloneInfo = (StandaloneInfo)standalone;
-    if (standaloneInfo == NoXMlDeclaration) {
-        document()->setHasXMLDeclaration(false);
-        return;
-    }
-
-    if (version)
-        protect(document())->setXMLVersion(toString(version));
-    if (standalone != StandaloneUnspecified)
-        document()->setXMLStandalone(standaloneInfo == StandaloneYes);
-    if (encoding)
-        protect(document())->setXMLEncoding(toString(encoding));
-    document()->setHasXMLDeclaration(true);
 }
 
 void XMLDocumentParser::endDocument()
 {
     updateLeafTextNode();
-}
-
-void XMLDocumentParser::internalSubset(const xmlChar* name, const xmlChar* externalID, const xmlChar* systemID)
-{
-    if (isStopped())
-        return;
-
-    if (m_parserPaused) {
-        m_pendingCallbacks->appendInternalSubsetCallback(name, externalID, systemID);
-        return;
-    }
-
-    if (RefPtr document = this->document())
-        document->parserAppendChild(DocumentType::create(*document, toString(name), toString(externalID), toString(systemID)));
 }
 
 NODELETE static inline XMLDocumentParser* getParser(void* closure)
@@ -1201,34 +687,84 @@ NODELETE static inline XMLDocumentParser* getParser(void* closure)
     return static_cast<XMLDocumentParser*>(ctxt->_private);
 }
 
-static void startElementNsHandler(void* closure, const xmlChar* localname, const xmlChar* prefix, const xmlChar* uri, int numNamespaces, const xmlChar** namespaces, int numAttributes, int numDefaulted, const xmlChar** libxmlAttributes)
+// The friend through which the SAX handlers below, which are free functions, deliver a callback to the parser.
+struct XMLSAXCallbackAccess {
+    static void receiveCallback(XMLDocumentParser& parser, XMLPendingCallback record) { parser.receiveCallback(WTF::move(record)); }
+    static void receiveEndElement(XMLDocumentParser& parser) { parser.receiveEndElement(); }
+    static void handleStartDocument(XMLDocumentParser& parser, String version, String encoding, int standalone) { parser.handleStartDocument(WTF::move(version), WTF::move(encoding), standalone); }
+};
+
+static XMLPendingCallback startElementRecord(const xmlChar* localname, const xmlChar* prefix, const xmlChar* uri, int numNamespaces, const xmlChar** rawNamespaces, int numAttributes, const xmlChar** rawAttributes)
 {
-    protect(getParser(closure))->startElementNs(localname, prefix, uri, numNamespaces, namespaces, numAttributes, numDefaulted, libxmlAttributes);
+    XMLPendingCallback record { .kind = XMLPendingCallbackKind::StartElement, .localName = toAtomString(localname), .prefix = toAtomString(prefix), .namespaceURI = toAtomString(uri) };
+    // libxml2 gives the namespaces as prefix, URI pairs and each attribute as name, prefix, URI, value start and value end.
+    // They are checked and packed as the element's attributes here, stopping at the first that is not allowed, as the
+    // element is then made with those before it and parsing stops.
+    auto namespaces = unsafeMakeSpan(rawNamespaces, numNamespaces * 2);
+    record.attributes.attributes.reserveInitialCapacity(numNamespaces + numAttributes);
+    for (int i = 0; i < numNamespaces; ++i) {
+        auto namespacePrefix = toAtomString(namespaces[i * 2]);
+        if (namespacePrefix.isNull())
+            record.declaresDefaultNamespace = true;
+        if (record.attributesValid)
+            record.attributesValid = appendXMLNamespaceAttribute(record.attributes, namespacePrefix, toAtomString(namespaces[i * 2 + 1]));
+    }
+    auto attributes = unsafeMakeSpan(rawAttributes, numAttributes * 5);
+    for (int i = 0; i < numAttributes && record.attributesValid; ++i) {
+        auto attribute = attributes.subspan(i * 5, 5);
+        record.attributesValid = appendXMLAttributeRecord(record.attributes, { toAtomString(attribute[0]), toAtomString(attribute[1]), toAtomString(attribute[2]), toAtomString(unsafeMakeSpan(attribute[3], static_cast<size_t>(attribute[4] - attribute[3]))) });
+    }
+    return record;
+}
+
+static void startElementNsHandler(void* closure, const xmlChar* localname, const xmlChar* prefix, const xmlChar* uri, int numNamespaces, const xmlChar** namespaces, int numAttributes, int, const xmlChar** libxmlAttributes)
+{
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    XMLSAXCallbackAccess::receiveCallback(*parser, startElementRecord(localname, prefix, uri, numNamespaces, namespaces, numAttributes, libxmlAttributes));
+    parser->assertNoCustomElementRegion();
 }
 
 static void endElementNsHandler(void* closure, const xmlChar*, const xmlChar*, const xmlChar*)
 {
-    protect(getParser(closure))->endElementNs();
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    XMLSAXCallbackAccess::receiveEndElement(*parser);
+    parser->assertNoCustomElementRegion();
 }
 
 static void charactersHandler(void* closure, const xmlChar* s, int len)
 {
-    protect(getParser(closure))->characters(unsafeMakeSpan(s, len));
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    parser->characters(unsafeMakeSpan(s, len));
 }
 
 static void processingInstructionHandler(void* closure, const xmlChar* target, const xmlChar* data)
 {
-    protect(getParser(closure))->processingInstruction(target, data);
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    XMLSAXCallbackAccess::receiveCallback(*parser, { .kind = XMLPendingCallbackKind::ProcessingInstruction, .text = toString(target), .data = toString(data) });
 }
 
 static void cdataBlockHandler(void* closure, const xmlChar* s, int len)
 {
-    protect(getParser(closure))->cdataBlock(unsafeMakeSpan(s, len));
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    XMLSAXCallbackAccess::receiveCallback(*parser, { .kind = XMLPendingCallbackKind::CDATABlock, .text = toString(unsafeMakeSpan(s, len)) });
 }
 
 static void commentHandler(void* closure, const xmlChar* comment)
 {
-    protect(getParser(closure))->comment(comment);
+    RefPtr parser = getParser(closure);
+    if (!parser)
+        return;
+    XMLSAXCallbackAccess::receiveCallback(*parser, { .kind = XMLPendingCallbackKind::Comment, .text = toString(comment) });
 }
 
 WTF_ATTRIBUTE_PRINTF(2, 3)
@@ -1364,6 +900,9 @@ xmlEntityPtr XMLDocumentParser::getEntity(const xmlChar* name)
     return ent;
 }
 
+// shouldDeferEntityDeclaration in XMLDocumentParser.swift compares the type with 1, the value it gives itself of this one.
+static_assert(XML_INTERNAL_GENERAL_ENTITY == 1, "update internalGeneralEntity in XMLDocumentParser.swift");
+
 void XMLDocumentParser::entityDecl(const xmlChar* name, int type, const xmlChar* publicId, const xmlChar* systemId, xmlChar* content)
 {
     // External general parsed entities are the only external DTD construct WebKit still loads:
@@ -1376,7 +915,7 @@ void XMLDocumentParser::entityDecl(const xmlChar* name, int type, const xmlChar*
     }
 
     auto contentString = toString(content);
-    if (type == XML_INTERNAL_GENERAL_ENTITY && contentString.contains('&')) {
+    if (shouldDeferEntityDeclaration(type, String { contentString })) {
         m_deferredEntityDeclarations.append({
             toString(name),
             type,
@@ -1483,7 +1022,8 @@ static void startDocumentHandler(void* closure)
 {
     xmlParserCtxt* ctxt = static_cast<xmlParserCtxt*>(closure);
     switchToUTF16(ctxt);
-    protect(getParser(closure))->startDocument(ctxt->version, ctxt->encoding, ctxt->standalone);
+    if (RefPtr parser = getParser(closure))
+        XMLSAXCallbackAccess::handleStartDocument(*parser, toString(ctxt->version), toString(ctxt->encoding), ctxt->standalone);
     xmlSAX2StartDocument(closure);
 }
 
@@ -1495,25 +1035,16 @@ static void endDocumentHandler(void* closure)
 
 static void internalSubsetHandler(void* closure, const xmlChar* name, const xmlChar* externalID, const xmlChar* systemID)
 {
-    protect(getParser(closure))->internalSubset(name, externalID, systemID);
+    if (RefPtr parser = getParser(closure))
+        XMLSAXCallbackAccess::receiveCallback(*parser, { .kind = XMLPendingCallbackKind::InternalSubset, .text = toString(name), .data = toString(externalID), .systemID = toString(systemID) });
     xmlSAX2InternalSubset(closure, name, externalID, systemID);
 }
 
 static void externalSubsetHandler(void* closure, const xmlChar*, const xmlChar* externalId, const xmlChar*)
 {
-    String extId = toString(externalId);
-    if ((extId == "-//W3C//DTD XHTML 1.0 Transitional//EN"_s)
-        || (extId == "-//W3C//DTD XHTML 1.1//EN"_s)
-        || (extId == "-//W3C//DTD XHTML 1.0 Strict//EN"_s)
-        || (extId == "-//W3C//DTD XHTML 1.0 Frameset//EN"_s)
-        || (extId == "-//W3C//DTD XHTML Basic 1.0//EN"_s)
-        || (extId == "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN"_s)
-        || (extId == "-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN"_s)
-        || (extId == "-//W3C//DTD MathML 2.0//EN"_s)
-        || (extId == "-//WAPFORUM//DTD XHTML Mobile 1.0//EN"_s)
-        || (extId == "-//WAPFORUM//DTD XHTML Mobile 1.1//EN"_s)
-        || (extId == "-//WAPFORUM//DTD XHTML Mobile 1.2//EN"_s))
-        getParser(closure)->setIsXHTMLDocument(true); // controls if we replace entities or not.
+    RefPtr parser = getParser(closure);
+    if (parser && isXHTMLDoctypePublicID(toString(externalId)))
+        parser->setIsXHTMLDocument(true); // controls if we replace entities or not.
 }
 
 NODELETE static void ignorableWhitespaceHandler(void*, const xmlChar*, int)
@@ -1559,6 +1090,36 @@ void XMLDocumentParser::initializeParserContext(const UTF8CString& chunk)
     }
 }
 
+void XMLDocumentParser::enterCustomElementRegion(Document& document)
+{
+    RELEASE_ASSERT(!m_customElementRegion);
+    m_customElementRegion = makeUnique<XMLCustomElementRegion>(document);
+    protect(document.eventLoop())->performMicrotaskCheckpoint(document.vm());
+}
+
+void XMLDocumentParser::armCustomElementReactions(Document& document)
+{
+    RELEASE_ASSERT(m_customElementRegion && !m_customElementRegion->reactions);
+    m_customElementRegion->reactions.emplace(document.globalObject());
+}
+
+void XMLDocumentParser::leaveCustomElementRegion()
+{
+    RELEASE_ASSERT(m_customElementRegion);
+    m_customElementRegion = nullptr;
+}
+
+#if ENABLE(XSLT)
+void XMLDocumentParser::installTransformSource()
+{
+    RefPtr document = this->document();
+    if (!document)
+        return;
+    xmlDocPtr doc = xmlDocPtrForString(protect(document->cachedResourceLoader()), m_originalSourceForTransform.toString(), document->url().string());
+    document->setTransformSource(makeUnique<TransformSource>(doc));
+}
+#endif
+
 void XMLDocumentParser::doEnd()
 {
     if (!isStopped()) {
@@ -1583,8 +1144,7 @@ void XMLDocumentParser::doEnd()
         XMLTreeViewer xmlTreeViewer(*document);
         xmlTreeViewer.transformDocumentToTreeView();
     } else if (m_sawXSLTransform) {
-        xmlDocPtr doc = xmlDocPtrForString(protect(document->cachedResourceLoader()), m_originalSourceForTransform.toString(), document->url().string());
-        document->setTransformSource(makeUnique<TransformSource>(doc));
+        installTransformSource();
 
         document->setParsing(false); // Make the document think it's done, so it will apply XSL stylesheets.
         document->applyPendingXSLTransformsNowIfScheduled();
@@ -1634,8 +1194,10 @@ TextPosition XMLDocumentParser::textPosition() const
     xmlParserCtxtPtr context = this->context();
     if (!context)
         return TextPosition();
-    return TextPosition(OrdinalNumber::fromOneBasedInt(context->input->line),
-                        OrdinalNumber::fromOneBasedInt(context->input->col));
+    // FIXME: Remove this view when XMLDocumentParser's members that read the parser context are Swift.
+    auto position = xmlTextPosition(XMLParserContextView { .line = context->input->line, .column = context->input->col });
+    return TextPosition(OrdinalNumber::fromOneBasedInt(position.line),
+        OrdinalNumber::fromOneBasedInt(position.column));
 }
 
 bool XMLDocumentParser::shouldAssociateConsoleMessagesWithTextPosition() const
@@ -1661,13 +1223,10 @@ void XMLDocumentParser::resumeParsing()
     m_parserPaused = false;
 
     // First, execute any pending callbacks
-    while (!m_pendingCallbacks->isEmpty()) {
-        m_pendingCallbacks->callAndRemoveFirstCallback(this);
-
-        // A callback paused the parser
-        if (m_parserPaused)
-            return;
-    }
+    replayPendingCallbacks();
+    // A callback paused the parser
+    if (m_parserPaused)
+        return;
 
     // There is normally only one string left, so toString() shouldn't copy.
     // In any case, the XML parser runs on the main thread and it's OK if
@@ -1678,7 +1237,7 @@ void XMLDocumentParser::resumeParsing()
 
     // Finally, if finish() has been called and write() didn't result
     // in any further callbacks being queued, call end()
-    if (m_finishCalled && m_pendingCallbacks->isEmpty())
+    if (m_finishCalled && !hasPendingRecord())
         end();
 }
 

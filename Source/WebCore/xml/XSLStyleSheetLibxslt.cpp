@@ -98,16 +98,6 @@ bool XSLStyleSheet::isLoading() const
     return false;
 }
 
-void XSLStyleSheet::checkLoaded()
-{
-    if (isLoading())
-        return;
-    if (RefPtr styleSheet = parentStyleSheet())
-        styleSheet->checkLoaded();
-    if (RefPtr ownerNode = this->ownerNode())
-        ownerNode->sheetLoaded();
-}
-
 xmlDocPtr XSLStyleSheet::document()
 {
     if (m_embedded && ownerDocument() && ownerDocument()->transformSource())
@@ -135,14 +125,6 @@ void XSLStyleSheet::clearXSLStylesheetDocument()
     m_stylesheetDoc = nullptr;
 }
 
-CachedResourceLoader* XSLStyleSheet::cachedResourceLoader()
-{
-    RefPtr document = ownerDocument();
-    if (!document)
-        return nullptr;
-    return &document->cachedResourceLoader();
-}
-
 bool XSLStyleSheet::parseString(const String& string)
 {
     // Parse in a single chunk into an xmlDocPtr
@@ -153,7 +135,8 @@ bool XSLStyleSheet::parseString(const String& string)
     if (RefPtr frame = ownerDocument()->frame())
         console = &frame->console();
 
-    XMLDocumentParserScope scope(protect(cachedResourceLoader()), XSLTProcessor::genericErrorFunc, XSLTProcessor::parseErrorFunc, console);
+    RefPtr loader = cachedResourceLoader();
+    XMLDocumentParserScope scope(loader.get(), XSLTProcessor::genericErrorFunc, XSLTProcessor::parseErrorFunc, console);
 
     auto upconvertedCharacters = StringView(string).upconvertedCharacters();
     const char* buffer = reinterpret_cast<const char*>(upconvertedCharacters.get());
@@ -276,20 +259,6 @@ xsltStylesheetPtr XSLStyleSheet::compileStyleSheet()
     return result;
 }
 
-void XSLStyleSheet::setParentStyleSheet(XSLStyleSheet* parent)
-{
-    m_parentStyleSheet = parent;
-}
-
-Document* XSLStyleSheet::ownerDocument()
-{
-    for (RefPtr styleSheet = this; styleSheet; styleSheet = styleSheet->parentStyleSheet()) {
-        if (RefPtr node = styleSheet->ownerNode())
-            return &node->document();
-    }
-    return nullptr;
-}
-
 xmlDocPtr XSLStyleSheet::locateStylesheetSubResource(xmlDocPtr parentDoc, const xmlChar* uri)
 {
     bool matchedParent = (parentDoc == document());
@@ -323,14 +292,6 @@ xmlDocPtr XSLStyleSheet::locateStylesheetSubResource(xmlDocPtr parentDoc, const 
     }
 
     return 0;
-}
-
-void XSLStyleSheet::markAsProcessed()
-{
-    ASSERT(!m_processed);
-    ASSERT(!m_stylesheetDocTaken);
-    m_processed = true;
-    m_stylesheetDocTaken = true;
 }
 
 String XSLStyleSheet::debugDescription() const

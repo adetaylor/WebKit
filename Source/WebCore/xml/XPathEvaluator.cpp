@@ -31,7 +31,6 @@
 #include "NativeXPathNSResolver.h"
 #include "XPathExpression.h"
 #include "XPathResult.h"
-#include "XPathUtil.h"
 
 namespace WebCore {
 
@@ -47,7 +46,7 @@ Ref<XPathNSResolver> XPathEvaluator::createNSResolver(Node& nodeResolver)
 
 ExceptionOr<Ref<XPathResult>> XPathEvaluator::evaluate(const String& expression, Node& contextNode, RefPtr<XPathNSResolver>&& resolver, unsigned short type, XPathResult* result)
 {
-    if (!XPath::isValidContextNode(contextNode))
+    if (!XPathExpression::isValidContextNode(contextNode))
         return Exception { ExceptionCode::NotSupportedError };
 
     auto createResult = createExpression(expression, WTF::move(resolver));

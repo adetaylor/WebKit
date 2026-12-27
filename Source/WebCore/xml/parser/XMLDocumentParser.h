@@ -29,10 +29,13 @@
 #include "ScriptableDocumentParser.h"
 #include "SegmentedString.h"
 #include "XMLErrors.h"
+#include "XMLXPathMarkupBoundaryTypes.h"
 #include <libxml/tree.h>
 #include <libxml/xmlstring.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/Deque.h>
 #include <wtf/HashMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/text/AtomStringHash.h>
 #include <wtf/text/CString.h>
@@ -43,8 +46,9 @@ class ContainerNode;
 class CachedResourceLoader;
 class DocumentFragment;
 class Element;
-class PendingCallbacks;
+class Node;
 class Text;
+struct XMLCustomElementRegion;
 
 class XMLParserContext : public RefCounted<XMLParserContext> {
 public:
@@ -62,7 +66,7 @@ private:
     xmlParserCtxtPtr m_context;
 };
 
-class XMLDocumentParser final : public ScriptableDocumentParser, public PendingScriptClient, public CanMakeCheckedPtr<XMLDocumentParser> {
+class SWIFT_PRIVATE_FILEID("WebCore/XMLDocumentParser.swift") XMLDocumentParser final : public ScriptableDocumentParser, public PendingScriptClient, public CanMakeCheckedPtr<XMLDocumentParser> {
     WTF_MAKE_TZONE_ALLOCATED(XMLDocumentParser);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(XMLDocumentParser);
 public:
@@ -79,8 +83,8 @@ public:
     XMLDocumentParser() = delete;
     ~XMLDocumentParser();
 
-    void ref() const final { DocumentParser::ref(); }
-    void deref() const final { DocumentParser::deref(); }
+    SWIFT_UNSAFE void ref() const final { DocumentParser::ref(); }
+    SWIFT_UNSAFE void deref() const final { DocumentParser::deref(); }
 
     // Exposed for callbacks:
     void handleError(XMLErrors::Type, const char* message, TextPosition);
@@ -88,7 +92,7 @@ public:
     void setIsXHTMLDocument(bool isXHTML) { m_isXHTMLDocument = isXHTML; }
     bool isXHTMLDocument() const { return m_isXHTMLDocument; }
 
-    static bool parseDocumentFragment(const String&, DocumentFragment&, Element* parent = nullptr, OptionSet<ParserContentPolicy> = { ParserContentPolicy::AllowScriptingContent });
+    static bool parseDocumentFragment(String, DocumentFragment&, Element* parent = nullptr, OptionSet<ParserContentPolicy> = { ParserContentPolicy::AllowScriptingContent });
 
     // Used by XMLHttpRequest to check if the responseXML was well formed.
     bool wellFormed() const final { return !m_sawError; }
@@ -98,6 +102,11 @@ public:
 private:
     explicit XMLDocumentParser(Document&, IsInFrameView, OptionSet<ParserContentPolicy>);
     XMLDocumentParser(DocumentFragment&, HashMap<AtomString, AtomString>&&, const AtomString&, OptionSet<ParserContentPolicy>);
+
+    // FIXME: Remove when Swift can build and fill a HashMap, and call DocumentParser::detach, without unsafe.
+    static Ref<XMLDocumentParser> createForFragmentParsing(DocumentFragment& fragment, AtomString defaultNamespaceURI, OptionSet<ParserContentPolicy> policy) { return create(fragment, { }, defaultNamespaceURI, policy); }
+    void addPrefixNamespace(AtomString prefix, AtomString namespaceURI) { m_prefixToNamespaceMap.set(WTF::move(prefix), WTF::move(namespaceURI)); }
+    void detachFragmentParser() { detach(); }
 
     // CheckedPtr interface
     uint32_t checkedPtrCount() const final { return CanMakeCheckedPtr::checkedPtrCount(); }
@@ -133,28 +142,85 @@ public:
     // the parser implementation, but outside this class.
 
     void error(XMLErrors::Type, const char* message, va_list args) WTF_ATTRIBUTE_PRINTF(3, 0);
-    void startElementNs(const xmlChar* xmlLocalName, const xmlChar* xmlPrefix, const xmlChar* xmlURI,
-        int numNamespaces, const xmlChar** namespaces,
-        int numAttributes, int numDefaulted, const xmlChar** libxmlAttributes);
     void endElementNs();
     void characters(std::span<const xmlChar>);
-    void processingInstruction(const xmlChar* target, const xmlChar* data);
-    void cdataBlock(std::span<const xmlChar>);
-    void comment(const xmlChar*);
-    void startDocument(const xmlChar* version, const xmlChar* encoding, int standalone);
-    void internalSubset(const xmlChar* name, const xmlChar* externalID, const xmlChar* systemID);
     void endDocument();
+    void assertNoCustomElementRegion() const { RELEASE_ASSERT(!m_customElementRegion); }
     xmlEntityPtr getEntity(const xmlChar* name);
     void entityDecl(const xmlChar* name, int type, const xmlChar* publicId, const xmlChar* systemId, xmlChar* content);
 
 private:
+    // The SAX callbacks: a callback is delivered by value, held back while a script runs, and replayed when parsing
+    // resumes. Private, so only the parser delivers one; the SAX handlers in XMLDocumentParserLibxml2.cpp, which are free
+    // functions, reach receiveCallback and handleStartDocument through XMLSAXCallbackAccess.
+    friend struct XMLSAXCallbackAccess;
+    void receiveCallback(XMLPendingCallback);
+    // receiveCallback for an end element, which carries nothing: the SAX handler delivers it without a record.
+    void receiveEndElement();
+    void appendPendingEndElement() { appendPendingRecord({ .kind = XMLPendingCallbackKind::EndElement }); }
+    void handleStartDocument(String version, String encoding, int standalone);
+    void replayPendingCallbacks();
+    void appendPendingRecord(XMLPendingCallback record) { m_pendingRecords.append(WTF::move(record)); }
+
     void initializeParserContext(const UTF8CString& chunk = UTF8CString());
     void flushDeferredEntityDeclarations();
     uint64_t computeTransitiveEntityReferenceCount(const AtomString& name, const HashMap<AtomString, String>& entityContents, HashSet<AtomString>& visiting);
 
-    void pushCurrentNode(ContainerNode*);
+    // The node stack. m_ownedCurrentNode holds the current node (null while it is the document, which the parser does
+    // not retain) and m_currentNodeStack the owned nodes above it, so no node is referenced or released by hand.
+    void pushCurrentNode(ContainerNode&);
+    void appendCurrentNode(ContainerNode&);
     void popCurrentNode();
     void clearCurrentNodeStack();
+    unsigned currentNodeDepth() const { return m_currentNodeStack.size(); }
+    ContainerNode* currentNode() const { return m_currentNode.get(); }
+
+    // The tree changes the parser makes: ContainerNode::parserAppendChild can make a cycle when the child is an ancestor
+    // of the parent, so nothing else can call these. The parent stays alive while the append runs a mutation event.
+    static void appendParsedChild(ContainerNode& parent, Node& child);
+
+    // handleError, with the message and one-based position by value.
+    void reportError(XMLErrors::Type, String message, int line, int column);
+    // handleError for a held-back error, which is reported even when the document is gone since (a script removed the
+    // frame): reportError returns then, which would drop the error and with it the parser error block.
+    void reportReplayedError(XMLErrors::Type, String message, int line, int column);
+
+    // The held-back callbacks, taken one record at a time.
+    XMLPendingCallback takePendingRecord() { RELEASE_ASSERT(!m_pendingRecords.isEmpty()); return m_pendingRecords.takeFirst(); }
+    bool hasPendingRecord() const { return !m_pendingRecords.isEmpty(); }
+
+    // Runs the script an element that has just ended holds, or starts loading it. Returns false when the script
+    // detached this parser, in which case the caller returns without popping the node.
+    bool runElementScript(Element&);
+
+    // The region held open around creating a custom element in startElement: dynamic markup insertion throws, and
+    // reactions are queued until it ends. Enter, arm and leave must be paired by the caller: enter with a region
+    // open, arm without one (or twice) and leave without one trap, and the SAX handlers and the destructor check
+    // that none is left open.
+    void enterCustomElementRegion(Document&);
+    void armCustomElementReactions(Document&);
+    void leaveCustomElementRegion();
+#if ENABLE(XSLT)
+    void installTransformSource();
+#endif
+
+    // Ends the current element: the caller holds a protector, as the script this can run may detach the parser.
+    void finishCurrentElement();
+
+    // What the callbacks read and set of the parser's state.
+    bool isParserPaused() const { return m_parserPaused; }
+    bool isParsingFragment() const { return m_parsingFragment; }
+    bool isInFrameView() const { return m_isInFrameView == IsInFrameView::Yes; }
+    bool scriptingContentAllowed() const { return scriptingContentIsAllowed(parserContentPolicy()); }
+    // Whether a script element the parser is not going to run is marked already started.
+    bool marksInertScriptsAlreadyStarted() const { return !parserContentPolicy().contains(ParserContentPolicy::DoNotMarkAlreadyStarted); }
+    // Whether the first element has been seen, and from now on it has.
+    bool markFirstElementSeen() { return !std::exchange(m_sawFirstElement, true); }
+    void recordScriptStartPosition() { m_scriptStartPosition = textPosition(); }
+    // The namespace of an element in a fragment that names none: the nearest ancestor's, else the fragment's default.
+    AtomString fragmentNamespaceURI(const AtomString& prefix, bool declaresDefaultNamespace) const;
+    void noteProcessingInstruction(bool isCSS, bool isXSL);
+    void appendBufferedCharacters(String);
 
     void insertErrorMessageBlock();
 
@@ -164,6 +230,13 @@ private:
     void doWrite(String&&);
     void doEnd();
 
+    // append's state, by value, for appendSource.
+    void appendSource(String);
+    void didChangeStyleSheetEnvironment();
+    bool sawXSLTransform() const { return m_sawXSLTransform; }
+    bool sawFirstElement() const { return m_sawFirstElement; }
+    void appendOriginalSource(String source) { m_originalSourceForTransform.append(source); }
+    void appendPendingSource(String source) { m_pendingSrc.append(source); }
     xmlParserCtxtPtr context() const { return m_context ? m_context->context() : nullptr; };
 
     IsInFrameView m_isInFrameView { IsInFrameView::No };
@@ -171,11 +244,14 @@ private:
     SegmentedString m_originalSourceForTransform;
 
     RefPtr<XMLParserContext> m_context;
-    const UniqueRef<PendingCallbacks> m_pendingCallbacks;
     Vector<xmlChar> m_bufferedText;
 
     WeakPtr<ContainerNode, WeakPtrImplWithEventTargetData> m_currentNode;
-    Vector<WeakPtr<ContainerNode, WeakPtrImplWithEventTargetData>> m_currentNodeStack;
+    RefPtr<ContainerNode> m_ownedCurrentNode;
+    Vector<RefPtr<ContainerNode>> m_currentNodeStack;
+    Deque<XMLPendingCallback> m_pendingRecords;
+
+    std::unique_ptr<XMLCustomElementRegion> m_customElementRegion;
 
     RefPtr<Text> m_leafTextNode;
 
