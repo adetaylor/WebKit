@@ -72,7 +72,6 @@ editing/CompositeEditCommand.cpp
 editing/EditingStyle.cpp
 [ macOS ] editing/Editor.cpp
 editing/InsertParagraphSeparatorCommand.cpp
-editing/MarkupAccumulator.cpp
 editing/ReplaceSelectionCommand.cpp
 editing/TextCheckingHelper.cpp
 editing/TextIterator.cpp
@@ -304,7 +303,5 @@ testing/InternalsSetLike.cpp
 testing/MockContentFilter.cpp
 testing/MockGamepadProvider.cpp
 workers/service/background-fetch/BackgroundFetchRegistration.cpp
-xml/XPathNodeSet.cpp
-xml/XPathPath.cpp
 xml/parser/XMLDocumentParser.cpp
 xml/parser/XMLDocumentParserLibxml2.cpp

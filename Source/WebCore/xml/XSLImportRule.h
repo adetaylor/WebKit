@@ -34,8 +34,9 @@ namespace WebCore {
 
 class CachedXSLStyleSheet;
 
-class XSLImportRule : public RefCounted<XSLImportRule>, private CachedStyleSheetClient {
+class SWIFT_PRIVATE_FILEID("WebCore/XSLImportRule.swift") XSLImportRule : public RefCounted<XSLImportRule>, private CachedStyleSheetClient {
     WTF_MAKE_TZONE_ALLOCATED(XSLImportRule);
+    friend class XSLStyleSheet;
 public:
     NODELETE static Ref<XSLImportRule> create(XSLStyleSheet& parentSheet, const String& href);
     virtual ~XSLImportRule();
@@ -47,17 +48,26 @@ public:
     void setParentStyleSheet(XSLStyleSheet* styleSheet) { m_parentStyleSheet = styleSheet; }
 
     bool isLoading();
-    void loadSheet();
 
     // CachedResourceClient.
     SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
     SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
-    
+
 private:
     XSLImportRule(XSLStyleSheet& parentSheet, const String& href);
 
     void setXSLStyleSheet(const String& href, const URL& baseURL, const String& sheet) override;
-    
+
+    // Implemented in XSLImportRule.swift. Its caller holds the rule.
+    void loadSheet();
+    // Implemented in XSLImportRule.swift, which matches only a member taking its parameters by value: the
+    // setXSLStyleSheet shell holds the parent sheet and calls it.
+    void applyStyleSheet(String href, URL baseURL, String sheet, XSLStyleSheet* parent);
+    // FIXME: Remove when Swift can read a URL's string without `unsafe`.
+    String absoluteHref() const;
+    // FIXME: Remove when Swift can call CachedResourceLoader::defaultCachedResourceOptions and CachedResourceHandle.
+    void requestSheet(CachedResourceLoader&, String absHref);
+
     WeakPtr<XSLStyleSheet> m_parentStyleSheet;
     String m_strHref;
     RefPtr<XSLStyleSheet> m_styleSheet;

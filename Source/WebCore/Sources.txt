@@ -1427,7 +1427,6 @@ editing/InsertNestedListCommand.cpp @cost:5
 editing/InsertNodeBeforeCommand.cpp
 editing/InsertParagraphSeparatorCommand.cpp @header:RenderStyleGetters
 editing/InsertTextCommand.cpp
-editing/MarkupAccumulator.cpp @cost:5
 editing/MergeIdenticalElementsCommand.cpp
 editing/ModifySelectionListLevel.cpp @cost:5
 editing/MoveSelectionCommand.cpp
@@ -3612,23 +3611,11 @@ xml/XMLHttpRequest.cpp
 xml/XMLHttpRequestProgressEvent.cpp
 xml/XMLHttpRequestProgressEventThrottle.cpp
 xml/XMLHttpRequestUpload.cpp
-xml/XMLSerializer.cpp
 xml/XMLTreeViewer.cpp
 xml/XPathEvaluator.cpp
 xml/XPathExpression.cpp
-xml/XPathExpressionNode.cpp
-xml/XPathFunctions.cpp
-xml/XPathGrammar.cpp
 xml/XPathNSResolver.cpp
-xml/XPathNodeSet.cpp
-xml/XPathParser.cpp
-xml/XPathPath.cpp
-xml/XPathPredicate.cpp
 xml/XPathResult.cpp
-xml/XPathStep.cpp
-xml/XPathUtil.cpp
-xml/XPathValue.cpp
-xml/XPathVariableReference.cpp
 xml/XSLImportRule.cpp
 xml/XSLStyleSheetLibxslt.cpp
 xml/XSLTExtensions.cpp

@@ -30,15 +30,18 @@
 
 #include <libxml/parser.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/text/StringBuilder.h>
 #include <wtf/text/TextPosition.h>
 
 namespace WebCore {
 
+class ContainerNode;
 class Document;
+class Node;
 
-class XMLErrors {
+class SWIFT_PRIVATE_FILEID("WebCore/XMLErrors.swift") XMLErrors {
     WTF_MAKE_TZONE_ALLOCATED(XMLErrors);
 public:
     explicit XMLErrors(Document&);
@@ -50,7 +53,15 @@ public:
     void insertErrorMessageBlock();
 
 private:
+    // XMLErrors.swift builds the parser error block; private, so no other Swift file can insert it.
+    static void insertParserErrorBlock(Document&, String);
     void appendErrorMessage(ASCIILiteral typeString, TextPosition, const char* message);
+
+    // The tree changes of insertParserErrorBlock, which only XMLErrors.swift makes: ContainerNode::parserAppendChild,
+    // parserInsertBefore and parserRemoveChild can make a cycle, so no other Swift file can call these.
+    static void appendChild(ContainerNode& parent, Node& child);
+    static void insertBefore(ContainerNode& parent, Node& child, Node& before);
+    static void removeChild(ContainerNode& parent, Node& child);
 
     CheckedRef<Document> m_document;
     int m_errorCount { 0 };

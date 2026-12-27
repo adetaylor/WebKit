@@ -31,50 +31,40 @@
 #include "ExceptionOr.h"
 #include "NodeDocument.h"
 #include "XPathNSResolver.h"
-#include "XPathParser.h"
 #include "XPathResult.h"
-#include "XPathUtil.h"
 
 namespace WebCore {
-    
-inline XPathExpression::XPathExpression(std::unique_ptr<XPath::Expression> expression)
-    : m_topExpression(WTF::move(expression))
+
+inline XPathExpression::XPathExpression()
+    : m_swiftState(createXPathExpressionState())
 {
 }
 
 ExceptionOr<Ref<XPathExpression>> XPathExpression::createExpression(const String& expression, RefPtr<XPathNSResolver>&& resolver)
 {
-    auto parseResult = XPath::Parser::parseStatement(expression, WTF::move(resolver));
-    if (parseResult.hasException())
-        return parseResult.releaseException();
+    Ref xpathExpression = adoptRef(*new XPathExpression);
+    auto status = xpathExpression->parseExpression(expression, resolver.get());
+    if (!status.succeeded)
+        return Exception { status.code };
 
-    return adoptRef(*new XPathExpression(parseResult.releaseReturnValue()));
+    return xpathExpression;
 }
 
-XPathExpression::~XPathExpression() = default;
+XPathExpression::~XPathExpression()
+{
+    destroyXPathExpressionState(m_swiftState);
+}
 
 // FIXME: Why does this take an XPathResult that it ignores?
 ExceptionOr<Ref<XPathResult>> XPathExpression::evaluate(Node& contextNode, unsigned short type, XPathResult*)
 {
-    if (!XPath::isValidContextNode(contextNode))
+    if (!isValidContextNode(contextNode))
         return Exception { ExceptionCode::NotSupportedError };
 
-    auto& evaluationContext = XPath::Expression::evaluationContext();
-    evaluationContext.node = contextNode;
-    evaluationContext.size = 1;
-    evaluationContext.position = 1;
-    evaluationContext.hadTypeConversionError = false;
-    auto result = XPathResult::create(protect(contextNode.document()).get(), m_topExpression->evaluate());
-    evaluationContext.node = nullptr; // Do not hold a reference to the context node, as this may prevent the whole document from being destroyed in time.
-
-    if (evaluationContext.hadTypeConversionError)
-        return Exception { ExceptionCode::SyntaxError };
-
-    if (type != XPathResult::ANY_TYPE) {
-        auto convertToResult = result->convertTo(type);
-        if (convertToResult.hasException())
-            return convertToResult.releaseException();
-    }
+    auto result = XPathResult::create();
+    auto status = evaluateInSwift(contextNode, type, result.get());
+    if (!status.succeeded)
+        return Exception { status.code };
 
     return result;
 }

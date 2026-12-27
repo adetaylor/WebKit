@@ -56,52 +56,27 @@ XSLImportRule::~XSLImportRule()
 
 void XSLImportRule::setXSLStyleSheet(const String& href, const URL& baseURL, const String& sheet)
 {
-    if (m_styleSheet)
-        styleSheet()->setParentStyleSheet(nullptr);
-
     // FIXME: parentStyleSheet() should never be null here.
     RefPtr parent = parentStyleSheet();
-    m_styleSheet = XSLStyleSheet::create(parent.get(), href, baseURL);
-
-    protect(styleSheet())->parseString(sheet);
-    m_loading = false;
+    applyStyleSheet(href, baseURL, sheet, parent.get());
 
     if (parent)
         parent->checkLoaded();
 }
 
-bool XSLImportRule::isLoading()
+String XSLImportRule::absoluteHref() const
 {
-    return (m_loading || (m_styleSheet && protect(m_styleSheet)->isLoading()));
+    return URL(protect(parentStyleSheet())->baseURL(), m_strHref).string();
 }
 
-void XSLImportRule::loadSheet()
+void XSLImportRule::requestSheet(CachedResourceLoader& cachedResourceLoader, String absHref)
 {
-    RefPtr rootSheet = parentStyleSheet();
-    while (RefPtr parentSheet = rootSheet->parentStyleSheet())
-        rootSheet = parentSheet;
-
-    RefPtr cachedResourceLoader = rootSheet->cachedResourceLoader();
-
-    String absHref = m_strHref;
-    RefPtr parentSheet = parentStyleSheet();
-    if (!parentSheet->baseURL().isNull())
-        // use parent styleheet's URL as the base URL
-        absHref = URL(parentSheet->baseURL(), m_strHref).string();
-
-    // Check for a cycle in our import chain.  If we encounter a stylesheet
-    // in our parent chain with the same URL, then just bail.
-    for (RefPtr parentSheet = parentStyleSheet(); parentSheet; parentSheet = parentSheet->parentStyleSheet()) {
-        if (absHref == parentSheet->baseURL().string())
-            return;
-    }
-
     if (m_cachedSheet)
         protect(m_cachedSheet)->removeClient(*this);
 
     auto options = CachedResourceLoader::defaultCachedResourceOptions();
     options.mode = FetchOptions::Mode::SameOrigin;
-    if (auto result = cachedResourceLoader->requestXSLStyleSheet({ ResourceRequest(protect(cachedResourceLoader->document())->encodingParseURL(absHref)), options }))
+    if (auto result = cachedResourceLoader.requestXSLStyleSheet({ ResourceRequest(protect(cachedResourceLoader.document())->encodingParseURL(absHref)), options }))
         m_cachedSheet = WTF::move(result.value());
     else
         m_cachedSheet = nullptr;

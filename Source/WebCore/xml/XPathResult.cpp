@@ -27,99 +27,112 @@
 #include "config.h"
 #include "XPathResult.h"
 
+#include "Attr.h"
 #include "Document.h"
+#include "ElementInlines.h"
 #include "ExceptionOr.h"
+#include "TreeScope.h"
 #include "WebCoreOpaqueRootInlines.h"
+#include "XMLNames.h"
 #include "XPathEvaluator.h"
 #include <JavaScriptCore/SlotVisitorMacros.h>
+#include <unicode/uchar.h>
 #include <wtf/Locker.h>
 
 namespace WebCore {
 
-XPathResult::XPathResult(Document& document, const XPath::Value& value)
-    : m_value(value)
+XPathNameCharacterClass xpathNameCharacterClass(char16_t character)
 {
-    WTF::switchOn(m_value,
-        [&](bool) {
-            m_resultType = BOOLEAN_TYPE;
-        },
-        [&](double) {
-            m_resultType = NUMBER_TYPE;
-        },
-        [&](const String&) {
-            m_resultType = STRING_TYPE;
-        },
-        [&](const XPath::NodeSet& nodeSet) {
-            m_resultType = UNORDERED_NODE_ITERATOR_TYPE;
-            m_nodeSetPosition = 0;
-            {
-                Locker locker { m_nodeSetLock };
-                m_nodeSet = nodeSet;
-            }
-            lazyInitialize(m_document, Ref { document });
-            m_domTreeVersion = document.domTreeVersion();
-        }
-    );
+    auto mask = U_GET_GC_MASK(character);
+    if (mask & (U_GC_LU_MASK | U_GC_LL_MASK | U_GC_LO_MASK | U_GC_LT_MASK | U_GC_NL_MASK))
+        return XPathNameCharacterClass::NameStart;
+    if (mask & (U_GC_M_MASK | U_GC_LM_MASK | U_GC_ND_MASK))
+        return XPathNameCharacterClass::NameContinue;
+    return XPathNameCharacterClass::NotPartOfName;
 }
 
-XPathResult::~XPathResult()
+unsigned xpathAttributeCount(const Element& element)
 {
-#if ASSERT_ENABLED
-    if (!m_value.isNodeSet())
-        return;
-
-    auto& valueNodeSet = m_value.toNodeSet();
-    ASSERT(valueNodeSet.size() == m_nodeSet.size());
-    HashSet<const Node*> set;
-    for (auto& node : m_nodeSet)
-        set.add(node.ptr());
-    for (auto& node : valueNodeSet)
-        ASSERT(set.contains(node.ptr()));
-#endif
+    return element.hasAttributes() ? element.attributeCount() : 0;
 }
 
-ExceptionOr<void> XPathResult::convertTo(unsigned short type)
+RefPtr<Attr> xpathAttrAt(Element& element, unsigned index, XPathAttrCreation creation)
 {
-    switch (type) {
-    case ANY_TYPE:
-        break;
-    case NUMBER_TYPE:
-        m_resultType = type;
-        m_value = m_value.toNumber();
-        break;
-    case STRING_TYPE:
-        m_resultType = type;
-        m_value = m_value.toString();
-        break;
-    case BOOLEAN_TYPE:
-        m_resultType = type;
-        m_value = m_value.toBoolean();
-        break;
-    case UNORDERED_NODE_ITERATOR_TYPE:
-    case UNORDERED_NODE_SNAPSHOT_TYPE:
-    case ANY_UNORDERED_NODE_TYPE:
-    case FIRST_ORDERED_NODE_TYPE: // This is correct - singleNodeValue() will take care of ordering.
-        if (!m_value.isNodeSet())
-            return Exception { ExceptionCode::TypeError };
-        m_resultType = type;
-        break;
-    case ORDERED_NODE_ITERATOR_TYPE:
-        if (!m_value.isNodeSet())
-            return Exception { ExceptionCode::TypeError };
-        {
-            Locker locker { m_nodeSetLock };
-            m_nodeSet.sort();
-        }
-        m_resultType = type;
-        break;
-    case ORDERED_NODE_SNAPSHOT_TYPE:
-        if (!m_value.isNodeSet())
-            return Exception { ExceptionCode::TypeError };
-        m_value.toNodeSet().sort();
-        m_resultType = type;
-        break;
+    if (!element.elementData() || index >= element.elementData()->length())
+        return nullptr;
+    QualifiedName name = element.attributeAt(index).name();
+    return creation == XPathAttrCreation::IfNeeded ? element.ensureAttr(name) : element.attrIfExists(name);
+}
+
+std::optional<String> xpathXMLLangAttribute(const Element& element)
+{
+    if (!element.hasAttributes())
+        return std::nullopt;
+    auto* attribute = element.findAttributeByName(XMLNames::langAttr);
+    if (!attribute)
+        return std::nullopt;
+    return String { attribute->value() };
+}
+
+RefPtr<Element> xpathOwnerElement(const Node& node)
+{
+    RefPtr attr = dynamicDowncast<Attr>(node);
+    return attr ? attr->ownerElement() : nullptr;
+}
+
+AtomString xpathNamespaceURI(const Node& node)
+{
+    return node.namespaceURI();
+}
+
+AtomString xpathLocalName(const Node& node)
+{
+    return node.localName();
+}
+
+AtomString xpathPrefix(const Node& node)
+{
+    return node.prefix();
+}
+
+RefPtr<Element> xpathElementById(const Node& contextNode, const String& id)
+{
+    Ref contextScope = contextNode.treeScope();
+    return contextScope->getElementById(id);
+}
+
+XPathResult::~XPathResult() = default;
+
+void XPathResult::setBoolean(bool value)
+{
+    m_resultType = BOOLEAN_TYPE;
+    m_boolean = value;
+}
+
+void XPathResult::setNumber(double value)
+{
+    m_resultType = NUMBER_TYPE;
+    m_number = value;
+}
+
+void XPathResult::setString(String&& value)
+{
+    m_resultType = STRING_TYPE;
+    m_string = WTF::move(value);
+}
+
+void XPathResult::setNodeSet(Document& document, XPathResultType type, XPathNodeList&& nodes, bool isSorted)
+{
+    RELEASE_ASSERT(!m_document);
+    m_resultType = type;
+    m_nodeSetPosition = 0;
+    {
+        Locker locker { m_nodeSetLock };
+        m_nodeSet = WTF::move(nodes.m_nodes);
+        m_nodeSetIsSorted = isSorted;
     }
-    return { };
+    lazyInitialize(m_document, Ref { document });
+    m_domTreeVersion = document.domTreeVersion();
 }
 
 unsigned short XPathResult::resultType() const
@@ -131,21 +144,21 @@ ExceptionOr<double> XPathResult::numberValue() const
 {
     if (resultType() != NUMBER_TYPE)
         return Exception { ExceptionCode::TypeError };
-    return m_value.toNumber();
+    return m_number;
 }
 
 ExceptionOr<String> XPathResult::stringValue() const
 {
     if (resultType() != STRING_TYPE)
         return Exception { ExceptionCode::TypeError };
-    return m_value.toString();
+    return String { m_string };
 }
 
 ExceptionOr<bool> XPathResult::booleanValue() const
 {
     if (resultType() != BOOLEAN_TYPE)
         return Exception { ExceptionCode::TypeError };
-    return m_value.toBoolean();
+    return m_boolean;
 }
 
 ExceptionOr<Node*> XPathResult::singleNodeValue() const
@@ -153,11 +166,29 @@ ExceptionOr<Node*> XPathResult::singleNodeValue() const
     if (resultType() != ANY_UNORDERED_NODE_TYPE && resultType() != FIRST_ORDERED_NODE_TYPE)
         return Exception { ExceptionCode::TypeError };
 
-    auto& nodes = m_value.toNodeSet();
-    if (resultType() == FIRST_ORDERED_NODE_TYPE)
-        return nodes.firstNode();
-    else
-        return nodes.anyNode();
+    if (resultType() == FIRST_ORDERED_NODE_TYPE) {
+        XPathNodeList unsortedNodes;
+        {
+            Locker locker { m_nodeSetLock };
+            if (m_nodeSet.isEmpty())
+                return nullptr;
+            if (!m_nodeSetIsSorted) {
+                for (auto& node : m_nodeSet)
+                    unsortedNodes.append(node);
+            }
+        }
+        if (unsortedNodes.size()) {
+            auto sortedNodes = sortedInDocumentOrder(WTF::move(unsortedNodes));
+            Locker locker { m_nodeSetLock };
+            m_nodeSet = WTF::move(sortedNodes.m_nodes);
+            m_nodeSetIsSorted = true;
+        }
+    }
+
+    auto& nodes = nodeSetOnMainThread();
+    if (nodes.isEmpty())
+        return nullptr;
+    return nodes[0].ptr();
 }
 
 bool XPathResult::invalidIteratorState() const
@@ -174,7 +205,7 @@ ExceptionOr<unsigned> XPathResult::snapshotLength() const
     if (resultType() != UNORDERED_NODE_SNAPSHOT_TYPE && resultType() != ORDERED_NODE_SNAPSHOT_TYPE)
         return Exception { ExceptionCode::TypeError };
 
-    return m_value.toNodeSet().size();
+    return nodeSetOnMainThread().size();
 }
 
 ExceptionOr<Node*> XPathResult::iterateNext()
@@ -185,11 +216,11 @@ ExceptionOr<Node*> XPathResult::iterateNext()
     if (invalidIteratorState())
         return Exception { ExceptionCode::InvalidStateError };
 
-    Locker locker { m_nodeSetLock };
-    if (m_nodeSetPosition >= m_nodeSet.size())
+    auto& nodes = nodeSetOnMainThread();
+    if (m_nodeSetPosition >= nodes.size())
         return nullptr;
 
-    return m_nodeSet[m_nodeSetPosition++];
+    return nodes[m_nodeSetPosition++].ptr();
 }
 
 ExceptionOr<Node*> XPathResult::snapshotItem(unsigned index)
@@ -197,11 +228,11 @@ ExceptionOr<Node*> XPathResult::snapshotItem(unsigned index)
     if (resultType() != UNORDERED_NODE_SNAPSHOT_TYPE && resultType() != ORDERED_NODE_SNAPSHOT_TYPE)
         return Exception { ExceptionCode::TypeError };
 
-    auto& nodes = m_value.toNodeSet();
+    auto& nodes = nodeSetOnMainThread();
     if (index >= nodes.size())
         return nullptr;
 
-    return nodes[index];
+    return nodes[index].ptr();
 }
 
 template<typename Visitor>

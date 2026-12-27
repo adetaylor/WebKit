@@ -28,6 +28,7 @@
 #include "XSLStyleSheet.h"
 #include <libxml/xmlversion.h>
 #include <wtf/HashMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/StringHash.h>
 
 // Forward declaration: the libxml2 headers are not importable by Swift on every port.
@@ -40,7 +41,7 @@ class Document;
 class DocumentFragment;
 class LocalFrame;
 
-class XSLTProcessor : public RefCounted<XSLTProcessor> {
+class SWIFT_PRIVATE_FILEID("WebCore/XSLTProcessor.swift") XSLTProcessor : public RefCounted<XSLTProcessor> {
 public:
     static Ref<XSLTProcessor> create() { return adoptRef(*new XSLTProcessor); }
     WEBCORE_EXPORT ~XSLTProcessor();
@@ -78,6 +79,14 @@ public:
 
 private:
     XSLTProcessor() = default;
+
+    // Implemented in XSLTProcessor.swift, which matches only a member taking its parameters by value: the exported
+    // members above forward to these.
+    void setParameterValue(String localName, String value);
+    String parameterValue(String localName) const;
+    void removeParameterValue(String localName);
+    // FIXME: Remove when Swift can call HashMap::set.
+    void setParameterEntry(String localName, String value) { m_parameters.set(WTF::move(localName), WTF::move(value)); }
 
     RefPtr<XSLStyleSheet> m_stylesheet;
     RefPtr<Node> m_stylesheetRootNode;

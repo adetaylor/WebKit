@@ -7,5 +7,3 @@ style/PseudoClassChangeInvalidation.h
 style/StyleRelations.h
 style/StyleResolver.cpp
 style/StyleTreeResolver.h
-xml/XPathGrammar.cpp
-xml/XPathGrammar.h

@@ -1603,6 +1603,10 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     editing/ICUSearcher.h
     editing/InlineRunAndOffset.h
     editing/MarkupExclusionRule.h
+    editing/MarkupFragmentReads.h
+    editing/MarkupSerializationReads.h
+    editing/MarkupSerializationTypes.h
+    editing/MarkupStyledReads.h
     editing/SelectionGeometryGatherer.h
     editing/SerializedAttachmentData.h
     editing/SmartReplace.h
@@ -1734,12 +1738,12 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/HTMLQuoteElement.h
     html/HTMLScriptElement.h
     html/HTMLSelectElement.h
+    html/HTMLSlotElement.h
+    html/HTMLSourceElement.h
     html/HTMLStyleElement.h
     html/HTMLSummaryElement.h
     html/HTMLTableCaptionElement.h
     html/HTMLTableCellElement.h
-    html/HTMLSlotElement.h
-    html/HTMLSourceElement.h
     html/HTMLTableColElement.h
     html/HTMLTableElement.h
     html/HTMLTablePartElement.h
@@ -2159,11 +2163,11 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     loader/cache/CachedResourceHandle.h
     loader/cache/CachedResourceLoader.h
     loader/cache/CachedResourceRequest.h
+    loader/cache/CachedScript.h
     loader/cache/CachedSVGDocument.h
     loader/cache/CachedSVGDocumentClient.h
     loader/cache/CachedStyleSheetClient.h
     loader/cache/KeepaliveRequestTracker.h
-    loader/cache/CachedScript.h
     loader/cache/MemoryCache.h
     loader/cache/TrustedFonts.h
     loader/cache/VisibleInViewportState.h
@@ -2199,6 +2203,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     page/AutoplayEvent.h
     page/AutoplayPolicy.h
     page/AutoscrollController.h
+    page/BlankFrameURLs.h
     page/CacheStorageProvider.h
     page/CaptionUserPreferences.h
     page/CaptionUserPreferencesMediaAF.h
@@ -2271,6 +2276,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     page/LocalFrameViewInlines.h
     page/LocalFrameViewLayoutContext.h
     page/LoginStatus.h
+    page/MarkupPageReads.h
     page/MediaCanStartListener.h
     page/MediaControlsContextMenuItem.h
     page/MediaProducer.h
@@ -3310,13 +3316,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/text/TextFlags.h
     platform/text/TextSpacing.h
     platform/text/UnicodeBidi.h
+    platform/text/UnicodeHelpers.h
     platform/text/WritingMode.h
 
     platform/video-codecs/BitReader.h
     platform/video-codecs/VideoCodecType.h
 
     platform/xr/PlatformXR.h
-    platform/text/UnicodeHelpers.h
     platform/xr/XRAnchorIdentifier.h
     platform/xr/XRHitTestSourceIdentifier.h
 
@@ -4073,14 +4079,18 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     workers/shared/context/SharedWorkerThreadProxy.h
 
     xml/CustomXPathNSResolver.h
+    xml/XMLErrors.h
+    xml/XMLSerializer.h
+    xml/XMLXPathMarkupBoundaryTypes.h
     xml/XPathExpression.h
     xml/XPathNSResolver.h
-    xml/XPathNodeSet.h
     xml/XPathResult.h
-    xml/XPathValue.h
     xml/XSLImportRule.h
     xml/XSLStyleSheet.h
     xml/XSLTProcessor.h
+
+    xml/parser/XMLDocumentParser.h
+    xml/parser/XMLParserNodeSupport.h
 
     ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyNames.h
     ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyParsing.h

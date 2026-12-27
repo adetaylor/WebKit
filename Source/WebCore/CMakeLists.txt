@@ -3474,6 +3474,9 @@ set(_webcore_swift_interop_sources_all_ports
     css/StyleProperties.cpp
 
     dom/TextEncoderStreamEncoder.cpp
+
+    editing/markup.cpp
+
     ${_webcore_style_transforms_swift_interop_sources}
     html/parser/HTMLPreloadScanner.cpp
     html/parser/HTMLDocumentParser.cpp
@@ -4463,6 +4466,29 @@ if (APPLE)
         ${WEBCORE_DIR}/html/parser/HTMLConstructionSite.swift
         ${WEBCORE_DIR}/html/parser/HTMLElementStack.swift
         ${WEBCORE_DIR}/html/parser/HTMLEntityParser.swift
+        ${WEBCORE_DIR}/xml/XPathExpression.swift
+        ${WEBCORE_DIR}/xml/XPathAST.swift
+        ${WEBCORE_DIR}/xml/XPathFunctions.swift
+        ${WEBCORE_DIR}/xml/XPathLexer.swift
+        ${WEBCORE_DIR}/xml/XPathNodeSet.swift
+        ${WEBCORE_DIR}/xml/XPathParser.swift
+        ${WEBCORE_DIR}/xml/XPathPath.swift
+        ${WEBCORE_DIR}/xml/XPathPredicate.swift
+        ${WEBCORE_DIR}/xml/XPathStep.swift
+        ${WEBCORE_DIR}/xml/XPathValue.swift
+        ${WEBCORE_DIR}/xml/WTFStringSupport.swift
+        ${WEBCORE_DIR}/editing/MarkupPolicy.swift
+        ${WEBCORE_DIR}/editing/StyledMarkup.swift
+        ${WEBCORE_DIR}/editing/MarkupFragments.swift
+        ${WEBCORE_DIR}/editing/MarkupSerializer.swift
+        ${WEBCORE_DIR}/xml/XMLSerializer.swift
+        ${WEBCORE_DIR}/editing/MarkupSerialization.swift
+        ${WEBCORE_DIR}/page/PageSerializerMarkup.swift
+        ${WEBCORE_DIR}/xml/parser/XMLDocumentParser.swift
+        ${WEBCORE_DIR}/xml/parser/XMLErrors.swift
+        ${WEBCORE_DIR}/xml/XSLImportRule.swift
+        ${WEBCORE_DIR}/xml/XSLStyleSheet.swift
+        ${WEBCORE_DIR}/xml/XSLTProcessor.swift
         ${WEBCORE_DIR}/html/parser/HTMLFastPathParser.swift
         ${WEBCORE_DIR}/html/parser/HTMLPreloadScanner.swift
         ${WEBCORE_DIR}/html/parser/HTMLTokenizer.swift
@@ -4958,6 +4984,29 @@ else ()
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabaseTransaction.swift
         ${WEBCORE_DIR}/dom/TextEncodingDOM.swift
         ${WEBCORE_DIR}/html/parser/HTMLEntityParser.swift
+        ${WEBCORE_DIR}/xml/XPathExpression.swift
+        ${WEBCORE_DIR}/xml/XPathAST.swift
+        ${WEBCORE_DIR}/xml/XPathFunctions.swift
+        ${WEBCORE_DIR}/xml/XPathLexer.swift
+        ${WEBCORE_DIR}/xml/XPathNodeSet.swift
+        ${WEBCORE_DIR}/xml/XPathParser.swift
+        ${WEBCORE_DIR}/xml/XPathPath.swift
+        ${WEBCORE_DIR}/xml/XPathPredicate.swift
+        ${WEBCORE_DIR}/xml/XPathStep.swift
+        ${WEBCORE_DIR}/xml/XPathValue.swift
+        ${WEBCORE_DIR}/xml/WTFStringSupport.swift
+        ${WEBCORE_DIR}/editing/MarkupPolicy.swift
+        ${WEBCORE_DIR}/editing/StyledMarkup.swift
+        ${WEBCORE_DIR}/editing/MarkupFragments.swift
+        ${WEBCORE_DIR}/editing/MarkupSerializer.swift
+        ${WEBCORE_DIR}/xml/XMLSerializer.swift
+        ${WEBCORE_DIR}/editing/MarkupSerialization.swift
+        ${WEBCORE_DIR}/page/PageSerializerMarkup.swift
+        ${WEBCORE_DIR}/xml/parser/XMLDocumentParser.swift
+        ${WEBCORE_DIR}/xml/parser/XMLErrors.swift
+        ${WEBCORE_DIR}/xml/XSLImportRule.swift
+        ${WEBCORE_DIR}/xml/XSLStyleSheet.swift
+        ${WEBCORE_DIR}/xml/XSLTProcessor.swift
         ${WEBCORE_DIR}/html/parser/HTMLFastPathParser.swift
         ${WEBCORE_DIR}/html/parser/HTMLPreloadScanner.swift
         ${WEBCORE_DIR}/html/parser/HTMLTokenizer.swift
