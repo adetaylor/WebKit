@@ -41,6 +41,7 @@ DECLARE_SYSTEM_HEADER
 typedef enum {
     kTCCAccessPreflightGranted,
     kTCCAccessPreflightDenied,
+    kTCCAccessPreflightUnknown,
 } TCCAccessPreflightResult;
 
 #if HAVE(TCC_IOS_14_BIG_SUR_SPI)
