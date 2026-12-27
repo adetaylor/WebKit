@@ -55,7 +55,7 @@ Object::Object()
 #endif
 {
 #if DELEGATE_REF_COUNTING_TO_COCOA
-    ASSERT(m_wrapper);
+    RELEASE_ASSERT(m_wrapper);
 #endif
     WebKit::InitializeWebKit2();
 }
