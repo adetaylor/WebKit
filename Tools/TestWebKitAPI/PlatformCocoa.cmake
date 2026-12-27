@@ -433,6 +433,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKPage/cocoa/XPCEndpoint.mm
 
     Tests/WebKit/WKWebView/AnimationControl.mm
+    Tests/WebKit/WKWebView/CocoaAPIBench.mm
     Tests/WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm
     Tests/WebKit/WKWebView/FormControlsBench.mm
     Tests/WebKit/WKWebView/FormControlsTests.mm

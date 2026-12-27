@@ -1254,6 +1254,7 @@
 				WebKit/WKPage/WKStringJSString.cpp,
 				WebKit/WKWebView/AnimationControl.mm,
 				WebKit/WKWebView/CGDrawBench.mm,
+				WebKit/WKWebView/CocoaAPIBench.mm,
 				WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm,
 				WebKit/WKWebView/FormControlsBench.mm,
 				WebKit/WKWebView/FormControlsTests.mm,
