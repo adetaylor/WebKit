@@ -325,14 +325,14 @@ public:
             std::numeric_limits<double>::min(), std::numeric_limits<double>::denorm_min(),
             std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
         };
-        for (double value : doubles)
+        for ([[maybe_unused]] double value : doubles)
             ALWAYS_LOG(LOGIDENTIFIER, "double ", value);
 
         static constexpr std::array floats {
             0.0f, -0.0f, 1.0f, 0.1f, 1.5f, 16777216.0f, 1e21f, 1e-7f, 3.4028235e38f, std::numeric_limits<float>::denorm_min(),
             std::numeric_limits<float>::quiet_NaN(), -std::numeric_limits<float>::infinity(),
         };
-        for (float value : floats)
+        for ([[maybe_unused]] float value : floats)
             ALWAYS_LOG(LOGIDENTIFIER, "float ", value);
     }
 
@@ -343,7 +343,7 @@ public:
 
     void runLambda()
     {
-        auto lambda = [this] {
+        auto lambda = [&] {
             ALWAYS_LOG(LOGIDENTIFIER, "in lambda");
         };
         lambda();

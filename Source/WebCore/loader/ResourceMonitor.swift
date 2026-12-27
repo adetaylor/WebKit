@@ -37,7 +37,7 @@ internal import WebCore_Private.Core.ResourceMonitorDispatch
 
 #if canImport(os)
 /// The ResourceMonitoring log channel, which the resource monitors and their checker share.
-var resourceMonitoringLogger: os.Logger {
+var resourceMonitoringLogger: WTFLogChannel.ReleaseLogger {
     WebCore.LogChannel.ResourceMonitoring().releaseLog
 }
 #else
