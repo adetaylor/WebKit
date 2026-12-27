@@ -2062,9 +2062,10 @@ public:
 
     void updateCORSDisablingPatterns(Vector<String>&&);
 
+    uint64_t webPageProxyID() const { return messageSenderDestinationID(); }
+
 #if ENABLE(IPC_TESTING_API)
     bool ipcTestingAPIEnabled() const { return m_ipcTestingAPIEnabled; }
-    uint64_t webPageProxyID() const { return messageSenderDestinationID(); }
     VisitedLinkTableIdentifier visitedLinkTableID() const { return m_visitedLinkTableID; }
 #endif
 
