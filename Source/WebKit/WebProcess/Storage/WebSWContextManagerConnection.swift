@@ -52,6 +52,16 @@ private struct WebSWContextManagerConnectionState {
 
 private let contextManagerStates = StateTable<WebSWContextManagerConnectionState>()
 
+// Carries a value that is not Sendable to another thread inside a @Sendable closure. Each use hands the value to one
+// other thread and the thread that built the closure does not touch it again.
+private struct ThreadHop<Value>: @unchecked Sendable {
+    let value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
+
 // Typed channel for all WorkQueue -> MainRunLoop hops in WebSWContextManagerConnection.
 private enum MainRunLoopAction {
     case updatePreferencesStore(WebKit.WebPreferencesStore)
@@ -230,10 +240,10 @@ extension WebKit.WebSWContextManagerConnection {
     @implementation
     func close() {
         if !WTF.isMainRunLoop() {
-            let manager = self
+            let manager = ThreadHop(self)
             WebKit.callOnMainRunLoopHandler(
-                consuming: .init {
-                    manager.close()
+                consuming: .init(isolation: nil) { @Sendable in
+                    manager.value.close()
                 }
             )
             return
@@ -262,7 +272,7 @@ extension WebKit.WebSWContextManagerConnection {
     @implementation
     func updatePreferencesStore(_ store: WebKit.WebPreferencesStore) {
         if !WTF.isMainRunLoop() {
-            dispatchToMainRunLoop(.updatePreferencesStore(store))
+            dispatchToMainRunLoop(.updatePreferencesStore(store.isolatedCopy()))
             return
         }
         m_preferencesStore = Self.OptionalWebPreferencesStore(store)
@@ -748,11 +758,11 @@ extension WebKit.WebSWContextManagerConnection {
         _ serverConnectionIdentifier: WebCore.SWServerConnectionIdentifier,
         _ fetchIdentifier: WebCore.FetchIdentifier
     ) {
-        let manager = self
+        let manager = ThreadHop(self)
         dispatchToWorkQueueCompletion(
-            consuming: .init {
-                manager.assertIsOnWorkQueue()
-                _ = manager.takeNavigationFetchTask(serverConnectionIdentifier, fetchIdentifier)
+            consuming: .init(isolation: nil) { @Sendable in
+                manager.value.assertIsOnWorkQueue()
+                _ = manager.value.takeNavigationFetchTask(serverConnectionIdentifier, fetchIdentifier)
             }
         )
     }
@@ -848,12 +858,15 @@ extension WebKit.WebSWContextManagerConnection {
     // MARK: Private MainRunLoop dispatch channel
 
     private func wrapBoolForWorkQueue(_ cb: WebKit.BoolCallbackArgument) -> WebKit.BoolCallbackArgument {
-        let manager = self
+        // Built on the main run loop, and called by the service worker on its own thread.
+        let hop = ThreadHop((self, cb))
         return .init(
-            consuming: .init { result in
+            consuming: .init(isolation: nil) { @Sendable result in
+                let (manager, cb) = hop.value
+                let callback = ThreadHop(cb)
                 manager.dispatchToWorkQueueCompletion(
-                    consuming: .init {
-                        var handler = cb.take()
+                    consuming: .init(isolation: nil) { @Sendable in
+                        var handler = callback.value.take()
                         handler(result)
                     }
                 )
@@ -862,9 +875,10 @@ extension WebKit.WebSWContextManagerConnection {
     }
 
     private func dispatchToMainRunLoop(_ action: MainRunLoopAction) {
-        let manager = self
+        let hop = ThreadHop((self, action))
         WebKit.callOnMainRunLoopHandler(
-            consuming: .init {
+            consuming: .init(isolation: nil) { @Sendable in
+                let (manager, action) = hop.value
                 switch action {
                 case .updatePreferencesStore(let store):
                     manager.m_preferencesStore = Self.OptionalWebPreferencesStore(store)
