@@ -128,16 +128,22 @@ static const size_t minimumObjectAlignment = alignof(std::max_align_t);
 static_assert(minimumObjectAlignment >= alignof(void*), "Objects should always be at least pointer-aligned.");
 static const size_t maximumExtraSpaceForAlignment = minimumObjectAlignment - alignof(void*);
 
+// m_wrapper is an Objective-C object, so retaining and releasing it is the runtime's objc_retain and objc_release, which
+// CFRetain and CFRelease reach only after their own type checks. These are declared by hand because <objc/objc-internal.h>
+// marks the functions unavailable to ARC code.
+extern "C" const void* apiObjectRetain(const void*) __asm__("_objc_retain");
+extern "C" void apiObjectRelease(const void*) __asm__("_objc_release");
+
 namespace API {
 
 void Object::ref() const
 {
-    SUPPRESS_UNRETAINED_ARG CFRetain(m_wrapper);
+    SUPPRESS_UNRETAINED_ARG apiObjectRetain(m_wrapper);
 }
 
 void Object::deref() const
 {
-    SUPPRESS_UNRETAINED_ARG CFRelease(m_wrapper);
+    SUPPRESS_UNRETAINED_ARG apiObjectRelease(m_wrapper);
 }
 
 id Object::wrapper() const
