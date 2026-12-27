@@ -123,6 +123,7 @@
 
 /* Begin PBXBuildFile section */
 		03EF0F9558D3DE5CEDBBB272 /* InspectorBrowserAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A7071014158E4694F72DB2 /* InspectorBrowserAgent.swift */; };
+		0795E76C837BDEDE456ACDB6 /* WKContextHistoryClientImpl.h in Headers */ = {isa = PBXBuildFile; fileRef = 49EDDBB9BC151C8C2079F38A /* WKContextHistoryClientImpl.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		083E886B6E320F97329ACA36 /* InspectorStorageAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5682BF43C8C5A31B4C2169 /* InspectorStorageAgent.swift */; };
 		0E5AF296AEB31E6E59594045 /* BidiInputAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470BADD543469BFD868DA00 /* BidiInputAgent.swift */; };
 		175C3C467C4FE579C1B40A88 /* WasmDebuggerDebuggable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C6431FFBBD498E84055839 /* WasmDebuggerDebuggable.swift */; };
@@ -3975,6 +3976,7 @@
 		316059E56CBADA6D03C91101 /* BidiUserContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiUserContext.swift; sourceTree = "<group>"; };
 		38932E9012A9E83B1B42F0C0 /* WebPageInspectorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPageInspectorController.swift; sourceTree = "<group>"; };
 		41FBA512761588DFCAFBD948 /* PageInspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageInspectorTargetProxy.swift; sourceTree = "<group>"; };
+		49EDDBB9BC151C8C2079F38A /* WKContextHistoryClientImpl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKContextHistoryClientImpl.h; sourceTree = "<group>"; };
 		51A7071014158E4694F72DB2 /* InspectorBrowserAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorBrowserAgent.swift; sourceTree = "<group>"; };
 		53CB3C0997FDE5636E239081 /* WebDriverBidiProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDriverBidiProcessor.swift; sourceTree = "<group>"; };
 		568656CA8D10B93A86108581 /* DebuggerPauseCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebuggerPauseCoordinator.swift; sourceTree = "<group>"; };
@@ -18067,6 +18069,7 @@
 				1AE52F9419201F6B00A1FA37 /* WKContextConfigurationRef.h */,
 				5C2D5747257FFA1200679A72 /* WKContextDownloadClient.h */,
 				1A445BA0184D5FC1004B3414 /* WKContextHistoryClient.h */,
+				49EDDBB9BC151C8C2079F38A /* WKContextHistoryClientImpl.h */,
 				1A445B9E184D5FB5004B3414 /* WKContextInjectedBundleClient.h */,
 				A1EA02351DABFF7E0096021F /* WKContextMenuListener.cpp */,
 				A1EA02361DABFF7E0096021F /* WKContextMenuListener.h */,
@@ -21096,6 +21099,7 @@
 				1AE52F981920267200A1FA37 /* WKContextConfigurationRef.h in Headers */,
 				5C2D5748257FFA4B00679A72 /* WKContextDownloadClient.h in Headers */,
 				1A445BA1184D5FC1004B3414 /* WKContextHistoryClient.h in Headers */,
+				0795E76C837BDEDE456ACDB6 /* WKContextHistoryClientImpl.h in Headers */,
 				1A445B9F184D5FB5004B3414 /* WKContextInjectedBundleClient.h in Headers */,
 				5C795D70229F373F003FF1C4 /* WKContextMenuElementInfo.h in Headers */,
 				5C795D71229F3757003FF1C4 /* WKContextMenuElementInfoPrivate.h in Headers */,
