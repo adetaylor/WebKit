@@ -173,6 +173,7 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WebKitSwiftOverlay.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKContentWorld.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKContextMenuElementInfoAdapter.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKScrollGeometry.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKUserContentController.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+SwiftOverlay.swift
     ${WEBKIT_DIR}/UIProcess/API/C/WKWebsiteDataStoreConfigurationRef.swift
@@ -188,6 +189,9 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKWebsiteDataStoreConfiguration+Settings.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKWebsiteDataStoreConfiguration+Storage.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebView+RefreshControl.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKAutomationSessionConfiguration.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKExperimentalFeature.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKInternalDebugFeature.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKRectEdge+Extras.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKViewportFitEdges.swift
 

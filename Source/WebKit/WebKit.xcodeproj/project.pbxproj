@@ -1366,6 +1366,10 @@
 		F3E9C2EADF27473B8A90C872 /* _WKUserContentExtensionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33191FB06DD24342B3EACA51 /* _WKUserContentExtensionStore.swift */; };
 		5A2C14679C0F482EB2C4DADD /* _WKContentRuleListAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D1352A3AF4E4CEFB71AF88C /* _WKContentRuleListAction.swift */; };
 		CBD6F350BF6B4592AE83C471 /* WKContentRuleListStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11EBFCAC9C944B0A8A2BDF8 /* WKContentRuleListStore.swift */; };
+		0E5C0A022F6B000100A10001 /* WKScrollGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E5C0A012F6B000100A10001 /* WKScrollGeometry.swift */; };
+		48A6A1D7E78CDAD822E174D8 /* _WKInternalDebugFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 630D85CD1D166E678839E922 /* _WKInternalDebugFeature.swift */; };
+		A202C6E1B8EDB1CD7EA1EA2D /* _WKExperimentalFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CD781EAFF709AAD1925BEB5 /* _WKExperimentalFeature.swift */; };
+		083F1A0DF0B7B6265E05C417 /* _WKAutomationSessionConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01C8993BEB69EB847CB8F54 /* _WKAutomationSessionConfiguration.swift */; };
 		06721C8416604305B620C563 /* WKContentRuleList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B32A73DCB644C599DC694C8 /* WKContentRuleList.swift */; };
 		0BFFD1A49CCD47C38745DF55 /* WKUserContentExtensionStoreRef.swift in Sources */ = {isa = PBXBuildFile; fileRef = F83258EF8647431395170661 /* WKUserContentExtensionStoreRef.swift */; };
 		32D97B0D88EA4964AAAC53B1 /* ContentRuleListStoreSourceCallbackHolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B914C214DA94856AE2E1C20 /* ContentRuleListStoreSourceCallbackHolder.swift */; };
@@ -4321,7 +4325,6 @@
 		079DD3022FAC583900592E03 /* WKDeferringGestureRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKDeferringGestureRecognizer.swift; sourceTree = "<group>"; };
 		07B7204B30A599F400781C62 /* WKPanGestureRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKPanGestureRecognizer.swift; sourceTree = "<group>"; };
 		07A33C992D67BE2200F30A05 /* WKScrollGeometry.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WKScrollGeometry.h; sourceTree = "<group>"; };
-		07A33C9B2D67BF3000F30A05 /* WKScrollGeometry.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = WKScrollGeometry.mm; sourceTree = "<group>"; };
 		07A33C9E2D67EEF600F30A05 /* ViewModifierContexts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModifierContexts.swift; sourceTree = "<group>"; };
 		07A4CEC62D0933E700764F5E /* WebPageNavigationAction+SwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebPageNavigationAction+SwiftUI.swift"; sourceTree = "<group>"; };
 		07A5EBB91C7BA43E00B9CA69 /* WKFrameHandleRef.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WKFrameHandleRef.cpp; sourceTree = "<group>"; };
@@ -6071,7 +6074,7 @@
 		317FE7C11C487A6600A0CA89 /* APIFeature.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = APIFeature.cpp; sourceTree = "<group>"; };
 		317FE7C21C487A6600A0CA89 /* APIFeature.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = APIFeature.h; sourceTree = "<group>"; };
 		317FE7C71C487D9D00A0CA89 /* _WKExperimentalFeature.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = _WKExperimentalFeature.h; sourceTree = "<group>"; };
-		317FE7C81C487D9D00A0CA89 /* _WKExperimentalFeature.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = _WKExperimentalFeature.mm; sourceTree = "<group>"; };
+		3CD781EAFF709AAD1925BEB5 /* _WKExperimentalFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = _WKExperimentalFeature.swift; sourceTree = "<group>"; };
 		318A1F04204F4764003480BC /* SystemPreviewController.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SystemPreviewController.cpp; sourceTree = "<group>"; };
 		318BE17014743DB100A8FBB2 /* WKNotificationManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKNotificationManager.h; sourceTree = "<group>"; };
 		318BE17414743DD600A8FBB2 /* WKNotificationManager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WKNotificationManager.cpp; sourceTree = "<group>"; };
@@ -6096,7 +6099,7 @@
 		31A2EC75148D65BB00810D71 /* WKNotificationPermissionRequest.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WKNotificationPermissionRequest.cpp; sourceTree = "<group>"; };
 		31A505F71680025500A930EB /* WebContextClient.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebContextClient.cpp; sourceTree = "<group>"; };
 		31A505F81680025500A930EB /* WebContextClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebContextClient.h; sourceTree = "<group>"; };
-		31B362922141EBAC007BFA53 /* _WKInternalDebugFeature.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = _WKInternalDebugFeature.mm; sourceTree = "<group>"; };
+		630D85CD1D166E678839E922 /* _WKInternalDebugFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = _WKInternalDebugFeature.swift; sourceTree = "<group>"; };
 		31B362942141EBAD007BFA53 /* _WKInternalDebugFeature.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = _WKInternalDebugFeature.h; sourceTree = "<group>"; };
 		31BA9248148830810062EDB5 /* WebNotificationManagerMessageReceiver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebNotificationManagerMessageReceiver.cpp; sourceTree = "<group>"; };
 		1BE68F81DE5A6ACC81EF201E /* WebNotificationManagerMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebNotificationManagerMessageReceiver.swift; sourceTree = "<group>"; };
@@ -7696,6 +7699,7 @@
 		5CD286491E722F440094FDC8 /* _WKUserContentFilterPrivate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = _WKUserContentFilterPrivate.h; sourceTree = "<group>"; };
 		5CD2864A1E722F440094FDC8 /* WKContentRuleList.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKContentRuleList.h; sourceTree = "<group>"; };
 		5CD2864B1E722F440094FDC8 /* WKContentRuleList.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WKContentRuleList.mm; sourceTree = "<group>"; };
+		0E5C0A012F6B000100A10001 /* WKScrollGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKScrollGeometry.swift; sourceTree = "<group>"; };
 		4B32A73DCB644C599DC694C8 /* WKContentRuleList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKContentRuleList.swift; sourceTree = "<group>"; };
 		5CD2864C1E722F440094FDC8 /* WKContentRuleListInternal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKContentRuleListInternal.h; sourceTree = "<group>"; };
 		5CD2864D1E722F440094FDC8 /* WKContentRuleListStore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKContentRuleListStore.h; sourceTree = "<group>"; };
@@ -8561,7 +8565,7 @@
 		996D00432D7AA0CD0049C7D8 /* BidiScript.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = BidiScript.json; sourceTree = "<group>"; };
 		996D00452D7AA0FD0049C7D8 /* CombinedWebDriverBidiDomains.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = CombinedWebDriverBidiDomains.json; path = DerivedSources/WebKit/CombinedWebDriverBidiDomains.json; sourceTree = BUILT_PRODUCTS_DIR; };
 		99788AC91F421DCA00C08000 /* _WKAutomationSessionConfiguration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = _WKAutomationSessionConfiguration.h; sourceTree = "<group>"; };
-		99788ACA1F421DCA00C08000 /* _WKAutomationSessionConfiguration.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = _WKAutomationSessionConfiguration.mm; sourceTree = "<group>"; };
+		B01C8993BEB69EB847CB8F54 /* _WKAutomationSessionConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = _WKAutomationSessionConfiguration.swift; sourceTree = "<group>"; };
 		9979659A25310A4800B31AE3 /* WebInspectorUIExtensionControllerMessages.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebInspectorUIExtensionControllerMessages.h; sourceTree = "<group>"; };
 		9979659B25310A4800B31AE3 /* WebInspectorUIExtensionControllerMessageReceiver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebInspectorUIExtensionControllerMessageReceiver.cpp; sourceTree = "<group>"; };
 		997965A2253128C700B31AE3 /* _WKInspectorExtensionHost.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = _WKInspectorExtensionHost.h; sourceTree = "<group>"; };
@@ -14034,7 +14038,7 @@
 				990D28A71C6404B000986977 /* _WKAutomationSession.h */,
 				990D28AD1C65190400986977 /* _WKAutomationSession.mm */,
 				99788AC91F421DCA00C08000 /* _WKAutomationSessionConfiguration.h */,
-				99788ACA1F421DCA00C08000 /* _WKAutomationSessionConfiguration.mm */,
+				B01C8993BEB69EB847CB8F54 /* _WKAutomationSessionConfiguration.swift */,
 				990D28A81C6404B000986977 /* _WKAutomationSessionDelegate.h */,
 				990D28AF1C65203900986977 /* _WKAutomationSessionInternal.h */,
 				BC35BB81026B48A6A3BDAA80 /* _WKAutomationSessionPrivateForTesting.h */,
@@ -14065,7 +14069,7 @@
 				1AD01BC71905D37E00C9C45F /* _WKErrorRecoveryAttempting.h */,
 				1AD01BC61905D37E00C9C45F /* _WKErrorRecoveryAttempting.mm */,
 				317FE7C71C487D9D00A0CA89 /* _WKExperimentalFeature.h */,
-				317FE7C81C487D9D00A0CA89 /* _WKExperimentalFeature.mm */,
+				3CD781EAFF709AAD1925BEB5 /* _WKExperimentalFeature.swift */,
 				DD8CD360296D03A300C04CA1 /* _WKFeature.h */,
 				DD8CD35F296D03A300C04CA1 /* _WKFeature.mm */,
 				DD8CD361296D03A400C04CA1 /* _WKFeatureInternal.h */,
@@ -14106,7 +14110,7 @@
 				A5C0F0A92000656E00536536 /* _WKInspectorWindow.mm */,
 				63DCF6AF2980C0E50016E213 /* _WKInspectorWindowInternal.h */,
 				31B362942141EBAD007BFA53 /* _WKInternalDebugFeature.h */,
-				31B362922141EBAC007BFA53 /* _WKInternalDebugFeature.mm */,
+				630D85CD1D166E678839E922 /* _WKInternalDebugFeature.swift */,
 				FA8B4F792E4A5F7300E419CD /* _WKJSHandle.h */,
 				2D790A9C1AD7050D00AB90B3 /* _WKLayoutMode.h */,
 				51C0C9791DDD78540032CAD3 /* _WKLinkIconParameters.h */,
@@ -14395,7 +14399,7 @@
 				5109099423D41F13003B1E4C /* WKScriptMessageHandlerWithReply.h */,
 				7CC99A3518EF7CBC0048C8B4 /* WKScriptMessageInternal.h */,
 				07A33C992D67BE2200F30A05 /* WKScrollGeometry.h */,
-				07A33C9B2D67BF3000F30A05 /* WKScrollGeometry.mm */,
+				0E5C0A012F6B000100A10001 /* WKScrollGeometry.swift */,
 				51CD1C5F1B34B9C900142CA5 /* WKSecurityOrigin.h */,
 				51CD1C601B34B9C900142CA5 /* WKSecurityOrigin.mm */,
 				51CD1C611B34B9C900142CA5 /* WKSecurityOriginInternal.h */,
@@ -24744,6 +24748,10 @@
 				E31869C42B1A7C2400571519 /* WKProcessExtension.mm in Sources */,
 				796DC0D3B1A166F82E3A24F3 /* WKRevealItemPresenter.swift in Sources */,
 				07AF79E12D693DD7004E8D3A /* WKScrollGeometryAdapter.swift in Sources */,
+				0E5C0A022F6B000100A10001 /* WKScrollGeometry.swift in Sources */,
+				48A6A1D7E78CDAD822E174D8 /* _WKInternalDebugFeature.swift in Sources */,
+				A202C6E1B8EDB1CD7EA1EA2D /* _WKExperimentalFeature.swift in Sources */,
+				083F1A0DF0B7B6265E05C417 /* _WKAutomationSessionConfiguration.swift in Sources */,
 				B66A6BD92EF5581B00FC8EA5 /* WKSeparatedImageView+Analysis.swift in Sources */,
 				B66A6BDB2EF5582C00FC8EA5 /* WKSeparatedImageView+Generation.swift in Sources */,
 				B66A6BD72EF5580700FC8EA5 /* WKSeparatedImageView+Rendering.swift in Sources */,
