@@ -40,6 +40,7 @@
 #include "WKAPICast.h"
 #include "WKArray.h"
 #include "WKContextConfigurationRef.h"
+#include "WKContextHistoryClientImpl.h"
 #include "WKRetainPtr.h"
 #include "WKString.h"
 #include "WKWebsiteDataStoreRef.h"
@@ -61,9 +62,6 @@
 namespace API {
 template<> struct ClientTraits<WKContextDownloadClientBase> {
     typedef std::tuple<WKContextDownloadClientV0, WKContextDownloadClientV1> Versions;
-};
-template<> struct ClientTraits<WKContextHistoryClientBase> {
-    typedef std::tuple<WKContextHistoryClientV0> Versions;
 };
 }
 
@@ -106,64 +104,8 @@ void WKContextSetInjectedBundleClient(WKContextRef contextRef, const WKContextIn
 
 void WKContextSetHistoryClient(WKContextRef contextRef, const WKContextHistoryClientBase* wkClient)
 {
-    class HistoryClient final : public API::Client<WKContextHistoryClientBase>, public API::LegacyContextHistoryClient {
-        WTF_MAKE_TZONE_ALLOCATED_INLINE(HistoryClient);
-    public:
-        explicit HistoryClient(const WKContextHistoryClientBase* client)
-        {
-            initialize(client);
-        }
-
-    private:
-        void didNavigateWithNavigationData(WebKit::WebProcessPool& processPool, WebKit::WebPageProxy& page, const WebKit::WebNavigationDataStore& navigationDataStore, WebKit::WebFrameProxy& frame) override
-        {
-            if (!m_client.didNavigateWithNavigationData)
-                return;
-
-            RefPtr<API::NavigationData> navigationData = API::NavigationData::create(navigationDataStore);
-            m_client.didNavigateWithNavigationData(WebKit::toAPI(&processPool), WebKit::toAPI(&page), WebKit::toAPI(navigationData.get()), WebKit::toAPI(&frame), m_client.base.clientInfo);
-        }
-
-        void didPerformClientRedirect(WebKit::WebProcessPool& processPool, WebKit::WebPageProxy& page, const String& sourceURL, const String& destinationURL, WebKit::WebFrameProxy& frame) override
-        {
-            if (!m_client.didPerformClientRedirect)
-                return;
-
-            m_client.didPerformClientRedirect(WebKit::toAPI(&processPool), WebKit::toAPI(&page), WebKit::toURLRef(sourceURL), WebKit::toURLRef(destinationURL), WebKit::toAPI(&frame), m_client.base.clientInfo);
-        }
-
-        void didPerformServerRedirect(WebKit::WebProcessPool& processPool, WebKit::WebPageProxy& page, const String& sourceURL, const String& destinationURL, WebKit::WebFrameProxy& frame) override
-        {
-            if (!m_client.didPerformServerRedirect)
-                return;
-
-            m_client.didPerformServerRedirect(WebKit::toAPI(&processPool), WebKit::toAPI(&page), WebKit::toURLRef(sourceURL), WebKit::toURLRef(destinationURL), WebKit::toAPI(&frame), m_client.base.clientInfo);
-        }
-
-        void didUpdateHistoryTitle(WebKit::WebProcessPool& processPool, WebKit::WebPageProxy& page, const String& title, const String& url, WebKit::WebFrameProxy& frame) override
-        {
-            if (!m_client.didUpdateHistoryTitle)
-                return;
-
-            m_client.didUpdateHistoryTitle(WebKit::toAPI(&processPool), WebKit::toAPI(&page), WebKit::toAPI(title), WebKit::toURLRef(url), WebKit::toAPI(&frame), m_client.base.clientInfo);
-        }
-
-        void populateVisitedLinks(WebKit::WebProcessPool& processPool) override
-        {
-            if (!m_client.populateVisitedLinks)
-                return;
-
-            m_client.populateVisitedLinks(WebKit::toAPI(&processPool), m_client.base.clientInfo);
-        }
-
-        bool addsVisitedLinks() const override
-        {
-            return m_client.populateVisitedLinks;
-        }
-    };
-
     Ref processPool = *WebKit::toImpl(contextRef);
-    processPool->setHistoryClient(makeUnique<HistoryClient>(wkClient));
+    processPool->setHistoryClient(makeUnique<WebKit::ContextHistoryClient>(wkClient));
 
     bool addsVisitedLinks = processPool->historyClient().addsVisitedLinks();
 
