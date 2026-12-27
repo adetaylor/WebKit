@@ -69,7 +69,7 @@ private let blendOperators: [(name: Swift.String, mode: WebCore.BlendMode)] = [
 ]
 
 // A String's == of an ASCII literal: the same code units, compared in place.
-private func equalsASCII(_ string: borrowing WTF.String, _ literal: Swift.String) -> Bool {
+private func stringEqualsASCII(_ string: borrowing WTF.String, _ literal: Swift.String) -> Bool {
     let expected: Span<UInt8> = literal.utf8.span
     guard Int(string.length()) == expected.count else {
         return false
@@ -93,7 +93,7 @@ extension WebCore {
     @cxx
     @implementation
     public static func parseBlendMode(_ s: WTF.String) -> WebCore.OptionalBlendMode {
-        for blendOperator in blendOperators where equalsASCII(s, blendOperator.name) {
+        for blendOperator in blendOperators where stringEqualsASCII(s, blendOperator.name) {
             return .init(blendOperator.mode)
         }
         return .init()
@@ -106,7 +106,7 @@ extension WebCore {
     public static func parseCompositeAndBlendOperator(_ s: WTF.String) -> WebCore.OptionalCompositeAndBlendOperator {
         // "darker" is a legacy, non-standard name for PlusDarker and is not a valid <composite-mode>, so don't accept it.
         for compositeOperator in compositeOperators where compositeOperator.operation != .PlusDarker {
-            if equalsASCII(s, compositeOperator.name) {
+            if stringEqualsASCII(s, compositeOperator.name) {
                 return .init(WebCore.CompositeMode(operation: compositeOperator.operation, blendMode: .Normal))
             }
         }

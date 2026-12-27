@@ -126,7 +126,7 @@ extension WebCore.XMLDocumentParser {
             prepareToStopParsing()
         }
 
-        guard let document = document() else {
+        guard let document = documentIfNotDetached() else {
             return
         }
         document.setReadyState(.Interactive)
@@ -303,7 +303,7 @@ extension WebCore.XMLDocumentParser {
     @cxx
     @implementation
     func handleStartDocument(_ version: WTF.String, _ encoding: WTF.String, _ standalone: Int32) {
-        guard let document = document() else {
+        guard let document = documentIfNotDetached() else {
             preconditionFailure("a document starts with a document")
         }
         if standalone == noXMLDeclaration {
@@ -440,7 +440,7 @@ extension WebCore.XMLDocumentParser {
     }
 
     private func internalSubset(_ record: borrowing WebCore.XMLPendingCallback) {
-        guard let document = document() else {
+        guard let document = documentIfNotDetached() else {
             return
         }
         let doctype = WebCore.DocumentType.create(document, record.text, record.data, record.systemID).get()
