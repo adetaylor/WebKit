@@ -124,7 +124,7 @@
 #import "_WKWebExtensionSidebarInternal.h"
 #endif
 
-static const size_t minimumObjectAlignment = alignof(std::max_align_t);
+static const size_t minimumObjectAlignment = std::max(alignof(std::max_align_t), static_cast<size_t>(__STDCPP_DEFAULT_NEW_ALIGNMENT__));
 static_assert(minimumObjectAlignment >= alignof(void*), "Objects should always be at least pointer-aligned.");
 static const size_t maximumExtraSpaceForAlignment = minimumObjectAlignment - alignof(void*);
 
