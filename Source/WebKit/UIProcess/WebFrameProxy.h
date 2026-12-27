@@ -210,9 +210,10 @@ public:
     void setHasPDFPlugin(bool hasPDFPlugin) { m_hasPDFPlugin = hasPDFPlugin; }
 #endif
 
-    void getWebArchive(CompletionHandler<void(API::Data*)>&&);
-    void getMainResourceData(CompletionHandler<void(API::Data*)>&&);
-    void getResourceData(API::URL*, CompletionHandler<void(API::Data*)>&&);
+    using ResourceDataCompletionHandler = CompletionHandler<void(API::Data*)>;
+    void getWebArchive(ResourceDataCompletionHandler&&);
+    void getMainResourceData(ResourceDataCompletionHandler&&);
+    void getResourceData(API::URL*, ResourceDataCompletionHandler&&);
 
     void didStartProvisionalLoad(URL&&);
     void didExplicitOpen(URL&&, String&& mimeType, ShouldClearProvisionalURL);

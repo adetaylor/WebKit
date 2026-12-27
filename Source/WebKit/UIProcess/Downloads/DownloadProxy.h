@@ -87,7 +87,8 @@ public:
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
     API::Data* legacyResumeData() const LIFETIME_BOUND { return m_legacyResumeData.get(); }
 
-    void cancel(CompletionHandler<void(API::Data*)>&&);
+    using ResumeDataCompletionHandler = CompletionHandler<void(API::Data*)>;
+    void cancel(ResumeDataCompletionHandler&&);
 
     void invalidate();
     void processDidClose();
