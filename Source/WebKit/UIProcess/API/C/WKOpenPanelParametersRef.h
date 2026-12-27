@@ -28,6 +28,7 @@
 #define WKOpenPanelParametersRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifndef __cplusplus
 #include <stdbool.h>
@@ -42,17 +43,17 @@ WK_EXPORT WKTypeID WKOpenPanelParametersGetTypeID(void);
 WK_EXPORT bool WKOpenPanelParametersGetAllowsDirectories(WKOpenPanelParametersRef parameters);
 WK_EXPORT bool WKOpenPanelParametersGetAllowsMultipleFiles(WKOpenPanelParametersRef parameters);
 
-WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAcceptedMIMETypes(WKOpenPanelParametersRef parameters);
-WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAcceptedFileExtensions(WKOpenPanelParametersRef parameters);
+WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAcceptedMIMETypes(WKOpenPanelParametersRef parameters) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAcceptedFileExtensions(WKOpenPanelParametersRef parameters) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAllowedMIMETypes(WKOpenPanelParametersRef parameters);
+WK_EXPORT WKArrayRef WKOpenPanelParametersCopyAllowedMIMETypes(WKOpenPanelParametersRef parameters) WK_SWIFT_RETURNS_RETAINED;
 
 /* DEPRECATED - Please use WKOpenPanelParametersGetCaptureEnabled() instead. */
-WK_EXPORT WKStringRef WKOpenPanelParametersCopyCapture(WKOpenPanelParametersRef parameters);
+WK_EXPORT WKStringRef WKOpenPanelParametersCopyCapture(WKOpenPanelParametersRef parameters) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT bool WKOpenPanelParametersGetMediaCaptureType(WKOpenPanelParametersRef parametersRef);
 
-WK_EXPORT WKArrayRef WKOpenPanelParametersCopySelectedFileNames(WKOpenPanelParametersRef parametersRef);
+WK_EXPORT WKArrayRef WKOpenPanelParametersCopySelectedFileNames(WKOpenPanelParametersRef parametersRef) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

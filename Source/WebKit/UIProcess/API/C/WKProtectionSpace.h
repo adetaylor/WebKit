@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKProtectionSpaceTypes.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,9 +36,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKProtectionSpaceGetTypeID();
 
-WK_EXPORT WKStringRef WKProtectionSpaceCopyHost(WKProtectionSpaceRef);
+WK_EXPORT WKStringRef WKProtectionSpaceCopyHost(WKProtectionSpaceRef) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT int WKProtectionSpaceGetPort(WKProtectionSpaceRef);
-WK_EXPORT WKStringRef WKProtectionSpaceCopyRealm(WKProtectionSpaceRef);
+WK_EXPORT WKStringRef WKProtectionSpaceCopyRealm(WKProtectionSpaceRef) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKProtectionSpaceGetIsProxy(WKProtectionSpaceRef);
 WK_EXPORT WKProtectionSpaceServerType WKProtectionSpaceGetServerType(WKProtectionSpaceRef);
 WK_EXPORT bool WKProtectionSpaceGetReceivesCredentialSecurely(WKProtectionSpaceRef);

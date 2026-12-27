@@ -27,6 +27,7 @@
 #define WKBackForwardListRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,8 +45,8 @@ WK_EXPORT void WKBackForwardListClear(WKBackForwardListRef list);
 WK_EXPORT unsigned WKBackForwardListGetBackListCount(WKBackForwardListRef list);
 WK_EXPORT unsigned WKBackForwardListGetForwardListCount(WKBackForwardListRef list);
 
-WK_EXPORT WKArrayRef WKBackForwardListCopyBackListWithLimit(WKBackForwardListRef list, unsigned limit);
-WK_EXPORT WKArrayRef WKBackForwardListCopyForwardListWithLimit(WKBackForwardListRef list, unsigned limit);
+WK_EXPORT WKArrayRef WKBackForwardListCopyBackListWithLimit(WKBackForwardListRef list, unsigned limit) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKBackForwardListCopyForwardListWithLimit(WKBackForwardListRef list, unsigned limit) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

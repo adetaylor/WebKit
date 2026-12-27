@@ -27,6 +27,7 @@
 #define WKSessionStateRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,9 +35,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKSessionStateGetTypeID();
 
-WK_EXPORT WKSessionStateRef WKSessionStateCreateFromData(WKDataRef data);
+WK_EXPORT WKSessionStateRef WKSessionStateCreateFromData(WKDataRef data) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKDataRef WKSessionStateCopyData(WKSessionStateRef sessionState);
+WK_EXPORT WKDataRef WKSessionStateCopyData(WKSessionStateRef sessionState) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

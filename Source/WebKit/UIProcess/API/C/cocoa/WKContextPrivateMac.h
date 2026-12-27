@@ -31,6 +31,7 @@
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDeprecated.h>
 #include <WebKit/WKPluginLoadPolicy.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,7 +42,7 @@ WK_EXPORT bool WKContextIsPlugInUpdateAvailable(WKContextRef context, WKStringRe
 WK_EXPORT void WKContextSetPluginLoadClientPolicy(WKContextRef context, WKPluginLoadClientPolicy policy, WKStringRef host, WKStringRef bundleIdentifier, WKStringRef versionString);
 WK_EXPORT void WKContextClearPluginClientPolicies(WKContextRef context);
 
-WK_EXPORT WKDictionaryRef WKContextCopyPlugInInfoForBundleIdentifier(WKContextRef context, WKStringRef plugInBundleIdentifier);
+WK_EXPORT WKDictionaryRef WKContextCopyPlugInInfoForBundleIdentifier(WKContextRef context, WKStringRef plugInBundleIdentifier) WK_SWIFT_RETURNS_RETAINED;
 
 typedef void (^WKContextGetInfoForInstalledPlugInsBlock)(WKArrayRef, WKErrorRef);
 WK_EXPORT void WKContextGetInfoForInstalledPlugIns(WKContextRef context, WKContextGetInfoForInstalledPlugInsBlock block);

@@ -26,6 +26,7 @@
 #pragma once
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,7 +34,7 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKJSHandleGetTypeID();
 
-WK_EXPORT WKFrameInfoRef WKJSHandleCopyFrameInfo(WKJSHandleRef handle);
+WK_EXPORT WKFrameInfoRef WKJSHandleCopyFrameInfo(WKJSHandleRef handle) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

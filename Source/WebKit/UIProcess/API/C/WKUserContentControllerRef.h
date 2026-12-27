@@ -27,6 +27,7 @@
 #define WKUserContentControllerRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,9 +35,9 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKUserContentControllerGetTypeID(void);
 
-WK_EXPORT WKUserContentControllerRef WKUserContentControllerCreate(void);
+WK_EXPORT WKUserContentControllerRef WKUserContentControllerCreate(void) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKArrayRef WKUserContentControllerCopyUserScripts(WKUserContentControllerRef userContentController);
+WK_EXPORT WKArrayRef WKUserContentControllerCopyUserScripts(WKUserContentControllerRef userContentController) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT void WKUserContentControllerAddUserScript(WKUserContentControllerRef userContentController, WKUserScriptRef userScript);
 WK_EXPORT void WKUserContentControllerRemoveAllUserScripts(WKUserContentControllerRef userContentController);
 

@@ -27,6 +27,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDeprecated.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,7 +56,7 @@ enum WKWebsitePopUpPolicy {
     kWKWebsitePopUpPolicyBlock,
 };
 
-WK_EXPORT WKWebsitePoliciesRef WKWebsitePoliciesCreate();
+WK_EXPORT WKWebsitePoliciesRef WKWebsitePoliciesCreate() WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT bool WKWebsitePoliciesGetContentBlockersEnabled(WKWebsitePoliciesRef);
 WK_EXPORT void WKWebsitePoliciesSetContentBlockersEnabled(WKWebsitePoliciesRef, bool);
@@ -63,7 +64,7 @@ WK_EXPORT void WKWebsitePoliciesSetContentBlockersEnabled(WKWebsitePoliciesRef, 
 WK_EXPORT bool WKWebsitePoliciesGetGlobalPrivacyControlEnabled(WKWebsitePoliciesRef);
 WK_EXPORT void WKWebsitePoliciesSetGlobalPrivacyControlEnabled(WKWebsitePoliciesRef, bool);
 
-WK_EXPORT WKDictionaryRef WKWebsitePoliciesCopyCustomHeaderFields(WKWebsitePoliciesRef) WK_C_API_DEPRECATED;
+WK_EXPORT WKDictionaryRef WKWebsitePoliciesCopyCustomHeaderFields(WKWebsitePoliciesRef) WK_SWIFT_RETURNS_RETAINED WK_C_API_DEPRECATED;
 WK_EXPORT void WKWebsitePoliciesSetCustomHeaderFields(WKWebsitePoliciesRef, WKDictionaryRef) WK_C_API_DEPRECATED;
 
 WK_EXPORT WKWebsiteAutoplayQuirk WKWebsitePoliciesGetAllowedAutoplayQuirks(WKWebsitePoliciesRef);
