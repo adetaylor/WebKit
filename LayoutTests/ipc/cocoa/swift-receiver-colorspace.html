@@ -5,9 +5,12 @@
 <body>
 <script>
 
+let cachedMessages;
+const messages = () => cachedMessages ??= IPC.messages;
+
 function takeInvalidMessageString()
 {
-    const reply = IPC.sendSyncMessage('UI', 0, IPC.messages.WebProcessProxy_TakeInvalidMessageStringForTesting.name, 1000, []);
+    const reply = IPC.sendSyncMessage('UI', 0, messages().WebProcessProxy_TakeInvalidMessageStringForTesting.name, 1000, []);
     return reply?.arguments?.[0]?.value ?? '';
 }
 
@@ -42,7 +45,7 @@ const indexedWithBase = (table, base) => [{ type: 'bool', value: 1 }, { type: 'u
 promise_test(async t => {
     if (!window.IPC)
         return;
-    IPC.sendSyncMessage('UI', 0, IPC.messages.IPCTester_AddReceiverForSwiftTypesTesting.name, 1000, []).arguments[0].value;
+    IPC.sendSyncMessage('UI', 0, messages().IPCTester_AddReceiverForSwiftTypesTesting.name, 1000, []).arguments[0].value;
     takeInvalidMessageString();
     try {
         const cases = [];
@@ -65,13 +68,13 @@ promise_test(async t => {
 
         let accepted = 0;
         for (const [description, args] of cases) {
-            const swift = await describe(IPC.messages.IPCTesterReceiver_DescribeColorSpaceSwift.name, args);
-            const cxx = await describe(IPC.messages.IPCTesterReceiver_DescribeCxxDecodedColorSpaceSwift.name, args);
+            const swift = await describe(messages().IPCTesterReceiver_DescribeColorSpaceSwift.name, args);
+            const cxx = await describe(messages().IPCTesterReceiver_DescribeCxxDecodedColorSpaceSwift.name, args);
             assert_equals(swift, cxx, `Swift and C++ decode ${description} alike`);
             if (swift === null)
                 continue;
             ++accepted;
-            const compared = await send(IPC.messages.IPCTesterReceiver_CompareColorSpacesSwift.name, [...args, ...args]);
+            const compared = await send(messages().IPCTesterReceiver_CompareColorSpacesSwift.name, [...args, ...args]);
             assert_true(compared?.arguments[0].value === true || compared?.arguments[0].value === 1, `Swift and C++ make equal color spaces of ${description}`);
             takeInvalidMessageString();
         }
@@ -80,10 +83,10 @@ promise_test(async t => {
         // Swift rejects an indexed color space, which C++ makes no color space of. Only Swift is sent these.
         for (const base of [named(19), named(9), cgName('not a color space')]) {
             for (const table of [iccProfile, [0, 0, 0, 255, 255, 255]])
-                assert_equals(await describe(IPC.messages.IPCTesterReceiver_DescribeColorSpaceSwift.name, indexedWithBase(table, base)), null);
+                assert_equals(await describe(messages().IPCTesterReceiver_DescribeColorSpaceSwift.name, indexedWithBase(table, base)), null);
         }
     } finally {
-        IPC.sendSyncMessage('UI', 0, IPC.messages.IPCTester_RemoveReceiverForSwiftTypesTesting.name, 1000, []);
+        IPC.sendSyncMessage('UI', 0, messages().IPCTester_RemoveReceiverForSwiftTypesTesting.name, 1000, []);
     }
     done();
 }, "A Swift receiver decodes a ColorSpace into a color space equal to the one C++ decodes, and rejects what C++ rejects.");
