@@ -540,6 +540,7 @@ if (ENABLE_WEBKIT)
         Tests/WebKit/UIProcessServicesBench.cpp
 
         Tests/WebKit/WKPage/AboutBlankLoad.cpp
+        Tests/WebKit/WKPage/CAPIBench.cpp
         Tests/WebKit/WKPage/CanHandleRequest.cpp
         Tests/WebKit/WKPage/CloseFromWithinCreatePage.cpp
         Tests/WebKit/WKPage/CloseThenTerminate.cpp
