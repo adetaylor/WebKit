@@ -136,6 +136,18 @@ extension WebKit.BackgroundFetchStoreManager {
 
 // MARK: - BackgroundFetchStoreImpl
 
+// Carries a value that is not Sendable to another thread inside a @Sendable closure. Each use hands the value to one
+// other thread, and the thread that built the closure does not touch it again.
+// Safety: each use is a one-way hand-off between the work queue and the main run loop, which the callers' own
+// `// Safety:` comments state.
+private struct ThreadHop<Value>: @unchecked Sendable {
+    let value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
+
 private struct BackgroundFetchOriginKey: Hashable {
     let topOrigin: Swift.String
     let clientOrigin: Swift.String
@@ -377,8 +389,9 @@ extension WebKit.BackgroundFetchStoreImpl {
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 guard let bgManager else {
+                    // Safety: the handler runs once on the main run loop, and `finish` is a main-actor closure.
                     Self.dispatchToMainRunLoop(
-                        .init {
+                        .init(isolation: nil) { @Sendable in
                             MainActor.assumeIsolated {
                                 finish(WebKit.BackgroundFetchStoreManager.StoredFetches())
                             }
@@ -387,11 +400,15 @@ extension WebKit.BackgroundFetchStoreImpl {
                     return
                 }
                 bgManager.initializeFetches(
-                    consuming: .init { fetches in
+                    consuming: .init(isolation: nil) { @Sendable fetches in
+                        // Safety: the fetches are built on this work queue and handed to the main run loop, which is
+                        // their only user from then on. They are moved, not copied, so no String reference count is
+                        // touched here after the hand-off and the parameter is not destroyed on this queue.
+                        let hop = ThreadHop(consume fetches)
                         Self.dispatchToMainRunLoop(
-                            .init {
+                            .init(isolation: nil) { @Sendable in
                                 MainActor.assumeIsolated {
-                                    finish(fetches)
+                                    finish(hop.value)
                                 }
                             }
                         )
@@ -424,7 +441,11 @@ extension WebKit.BackgroundFetchStoreImpl {
                             dispatchToBackgroundFetchManager(
                                 origin,
                                 WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                                    bgManager?.clearFetch(WTF.String(utf16Units: storageIDUnits), consuming: .init {})
+                                    bgManager?
+                                        .clearFetch(
+                                            WTF.String(utf16Units: storageIDUnits),
+                                            consuming: .init(isolation: nil) { @Sendable in }
+                                        )
                                 }
                             )
                             return
@@ -494,9 +515,10 @@ extension WebKit.BackgroundFetchStoreImpl {
         dispatchToBackgroundFetchManager(
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                let finish = {
+                // Safety: `finish` runs `complete` once on the main run loop, which is a main-actor closure.
+                let finish: @Sendable () -> Void = {
                     Self.dispatchToMainRunLoop(
-                        .init {
+                        .init(isolation: nil) { @Sendable in
                             MainActor.assumeIsolated {
                                 complete()
                             }
@@ -507,7 +529,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                     finish()
                     return
                 }
-                bgManager.clearFetch(WTF.String(fetchStorageIdentifier), consuming: .init { finish() })
+                bgManager.clearFetch(WTF.String(fetchStorageIdentifier), consuming: .init(isolation: nil) { @Sendable in finish() })
             }
         )
     }
@@ -561,9 +583,10 @@ extension WebKit.BackgroundFetchStoreImpl {
         dispatchToBackgroundFetchManager(
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                let finish = {
+                // Safety: `finish` runs `complete` once on the main run loop, which is a main-actor closure.
+                let finish: @Sendable () -> Void = {
                     Self.dispatchToMainRunLoop(
-                        .init {
+                        .init(isolation: nil) { @Sendable in
                             MainActor.assumeIsolated {
                                 complete()
                             }
@@ -578,7 +601,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                 for storageID in removedIdentifiers {
                     cxxIdentifiers.append(consuming: WTF.String(storageID))
                 }
-                bgManager.clearAllFetches(cxxIdentifiers, consuming: .init { finish() })
+                bgManager.clearAllFetches(cxxIdentifiers, consuming: .init(isolation: nil) { @Sendable in finish() })
             }
         )
     }
@@ -641,9 +664,10 @@ extension WebKit.BackgroundFetchStoreImpl {
         dispatchToBackgroundFetchManager(
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                let finish: (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
+                // Safety: `finish` runs `complete` once on the main run loop, which is a main-actor closure.
+                let finish: @Sendable (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
                     Self.dispatchToMainRunLoop(
-                        .init {
+                        .init(isolation: nil) { @Sendable in
                             MainActor.assumeIsolated {
                                 complete(result)
                             }
@@ -660,7 +684,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                     uploadTotal,
                     responseBodyIndexToClear,
                     consuming: fetchData,
-                    consuming: .init { result in finish(result) }
+                    consuming: .init(isolation: nil) { @Sendable result in finish(result) }
                 )
             }
         )
@@ -705,9 +729,10 @@ extension WebKit.BackgroundFetchStoreImpl {
         dispatchToBackgroundFetchManager(
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
-                let finish: (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
+                // Safety: `finish` runs `complete` once on the main run loop, which is a main-actor closure.
+                let finish: @Sendable (WebCore.BackgroundFetchStore.StoreResult) -> Void = { result in
                     Self.dispatchToMainRunLoop(
-                        .init {
+                        .init(isolation: nil) { @Sendable in
                             MainActor.assumeIsolated {
                                 complete(result)
                             }
@@ -722,7 +747,7 @@ extension WebKit.BackgroundFetchStoreImpl {
                     WTF.String(existingID),
                     index,
                     bufferCopy,
-                    consuming: .init { result in finish(result) }
+                    consuming: .init(isolation: nil) { @Sendable result in finish(result) }
                 )
             }
         )
@@ -762,14 +787,28 @@ extension WebKit.BackgroundFetchStoreImpl {
             origin,
             WebKit.BackgroundFetchStoreImpl.DispatchManagerCallback { bgManager in
                 guard let bgManager else {
-                    Self.dispatchToMainRunLoop(.init { MainActor.assumeIsolated { complete(WebKit.SharedBufferRefPtr()) } })
+                    // Safety: the handler runs once on the main run loop, and `complete` is a main-actor closure.
+                    Self.dispatchToMainRunLoop(
+                        .init(isolation: nil) { @Sendable in
+                            // Safety: this runs on the main run loop, which is the main actor's executor.
+                            MainActor.assumeIsolated { complete(WebKit.SharedBufferRefPtr()) }
+                        }
+                    )
                     return
                 }
                 bgManager.retrieveResponseBody(
                     WTF.String(existingID),
                     index,
-                    consuming: .init { buffer in
-                        Self.dispatchToMainRunLoop(.init { MainActor.assumeIsolated { complete(buffer) } })
+                    consuming: .init(isolation: nil) { @Sendable buffer in
+                        // Safety: the buffer is built on this work queue and handed to the main run loop, which is its
+                        // only user from then on. It is moved, not copied.
+                        let hop = ThreadHop(consume buffer)
+                        Self.dispatchToMainRunLoop(
+                            .init(isolation: nil) { @Sendable in
+                                // Safety: this runs on the main run loop, which is the main actor's executor.
+                                MainActor.assumeIsolated { complete(hop.value) }
+                            }
+                        )
                     }
                 )
             }
