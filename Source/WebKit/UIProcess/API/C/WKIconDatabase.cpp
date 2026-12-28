@@ -32,53 +32,13 @@
 
 using namespace WebKit;
 
+// The other entries of WKIconDatabase.h are in WKIconDatabase.swift. WebIconDatabase is not visible to Swift.
+
 WKTypeID WKIconDatabaseGetTypeID()
 {
     return toAPI(WebIconDatabase::APIType);
 }
 
 void WKIconDatabaseSetIconDatabaseClient(WKIconDatabaseRef, const WKIconDatabaseClientBase*)
-{
-}
-
-void WKIconDatabaseRetainIconForURL(WKIconDatabaseRef, WKURLRef)
-{
-}
-
-void WKIconDatabaseReleaseIconForURL(WKIconDatabaseRef, WKURLRef)
-{
-}
-
-void WKIconDatabaseSetIconDataForIconURL(WKIconDatabaseRef, WKDataRef, WKURLRef)
-{
-}
-
-void WKIconDatabaseSetIconURLForPageURL(WKIconDatabaseRef, WKURLRef, WKURLRef)
-{
-}
-
-WKURLRef WKIconDatabaseCopyIconURLForPageURL(WKIconDatabaseRef, WKURLRef)
-{
-    return nullptr;
-}
-
-WKDataRef WKIconDatabaseCopyIconDataForPageURL(WKIconDatabaseRef, WKURLRef)
-{
-    return nullptr;
-}
-
-void WKIconDatabaseEnableDatabaseCleanup(WKIconDatabaseRef)
-{
-}
-
-void WKIconDatabaseRemoveAllIcons(WKIconDatabaseRef)
-{
-}
-
-void WKIconDatabaseCheckIntegrityBeforeOpening(WKIconDatabaseRef)
-{
-}
-
-void WKIconDatabaseClose(WKIconDatabaseRef)
 {
 }

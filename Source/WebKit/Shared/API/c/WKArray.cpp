@@ -30,11 +30,6 @@
 #include "WKAPICast.h"
 #include <wtf/StdLibExtras.h>
 
-WKTypeID WKArrayGetTypeID()
-{
-    return WebKit::toAPI(API::Array::APIType);
-}
-
 WKArrayRef WKArrayCreate(WKTypeRef* rawValues, size_t numberOfValues)
 {
     auto values = unsafeMakeSpan(rawValues, numberOfValues);

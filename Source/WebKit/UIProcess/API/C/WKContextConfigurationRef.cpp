@@ -33,33 +33,16 @@
 
 using namespace WebKit;
 
-WKContextConfigurationRef WKContextConfigurationCreate()
+void WKContextConfigurationSetOverrideLanguages(WKContextConfigurationRef, WKArrayRef overrideLanguages)
 {
-    return toAPILeakingRef(API::ProcessPoolConfiguration::create());
+    // FIXME: This is an SPI function, and is only (supposed to be) used for testing.
+    // However, playwright automation tests rely on it.
+    // See https://bugs.webkit.org/show_bug.cgi?id=242827 for details.
+    WebKit::setOverrideLanguages(protect(toImpl(overrideLanguages))->toStringVector());
 }
 
-WKContextConfigurationRef WKContextConfigurationCreateWithLegacyOptions()
-{
-    return WKContextConfigurationCreate();
-}
-
-WKStringRef WKContextConfigurationCopyDiskCacheDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetDiskCacheDirectory(WKContextConfigurationRef, WKStringRef)
-{
-}
-
-WKStringRef WKContextConfigurationCopyIndexedDBDatabaseDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetIndexedDBDatabaseDirectory(WKContextConfigurationRef, WKStringRef)
-{
-}
+// The entries below take a handle and do one member call: they stay in C++ because a Swift @c entry costs three
+// message sends and four retain or release calls per call where this costs one message send (a measured slowdown).
 
 WKStringRef WKContextConfigurationCopyInjectedBundlePath(WKContextConfigurationRef configuration)
 {
@@ -69,51 +52,6 @@ WKStringRef WKContextConfigurationCopyInjectedBundlePath(WKContextConfigurationR
 void WKContextConfigurationSetInjectedBundlePath(WKContextConfigurationRef configuration, WKStringRef injectedBundlePath)
 {
     protect(toImpl(configuration))->setInjectedBundlePath(protect(toImpl(injectedBundlePath))->string());
-}
-
-WKArrayRef WKContextConfigurationCopyCustomClassesForParameterCoder(WKContextConfigurationRef configuration)
-{
-    return toAPILeakingRef(API::Array::createStringArray(Vector<String>()));
-}
-
-void WKContextConfigurationSetCustomClassesForParameterCoder(WKContextConfigurationRef configuration, WKArrayRef classesForCoder)
-{
-}
-
-WKStringRef WKContextConfigurationCopyLocalStorageDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetLocalStorageDirectory(WKContextConfigurationRef, WKStringRef)
-{
-}
-
-WKStringRef WKContextConfigurationCopyWebSQLDatabaseDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetWebSQLDatabaseDirectory(WKContextConfigurationRef, WKStringRef)
-{
-}
-
-WKStringRef WKContextConfigurationCopyMediaKeysStorageDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetMediaKeysStorageDirectory(WKContextConfigurationRef, WKStringRef)
-{
-}
-
-WKStringRef WKContextConfigurationCopyResourceLoadStatisticsDirectory(WKContextConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKContextConfigurationSetResourceLoadStatisticsDirectory(WKContextConfigurationRef, WKStringRef)
-{
 }
 
 bool WKContextConfigurationFullySynchronousModeIsAllowedForTesting(WKContextConfigurationRef configuration)
@@ -134,20 +72,6 @@ bool WKContextConfigurationIgnoreSynchronousMessagingTimeoutsForTesting(WKContex
 void WKContextConfigurationSetIgnoreSynchronousMessagingTimeoutsForTesting(WKContextConfigurationRef configuration, bool ignore)
 {
     toImpl(configuration)->setIgnoreSynchronousMessagingTimeoutsForTesting(ignore);
-}
-
-WKArrayRef WKContextConfigurationCopyOverrideLanguages(WKContextConfigurationRef)
-{
-    // FIXME: Delete this function.
-    return toAPILeakingRef(API::Array::create());
-}
-
-void WKContextConfigurationSetOverrideLanguages(WKContextConfigurationRef, WKArrayRef overrideLanguages)
-{
-    // FIXME: This is an SPI function, and is only (supposed to be) used for testing.
-    // However, playwright automation tests rely on it.
-    // See https://bugs.webkit.org/show_bug.cgi?id=242827 for details.
-    WebKit::setOverrideLanguages(protect(toImpl(overrideLanguages))->toStringVector());
 }
 
 bool WKContextConfigurationProcessSwapsOnNavigation(WKContextConfigurationRef configuration)
@@ -188,19 +112,6 @@ bool WKContextConfigurationAlwaysKeepAndReuseSwappedProcesses(WKContextConfigura
 void WKContextConfigurationSetAlwaysKeepAndReuseSwappedProcesses(WKContextConfigurationRef configuration, bool keepAndReuse)
 {
     toImpl(configuration)->setAlwaysKeepAndReuseSwappedProcesses(keepAndReuse);
-}
-
-int64_t WKContextConfigurationDiskCacheSizeOverride(WKContextConfigurationRef configuration)
-{
-    return 0;
-}
-
-void WKContextConfigurationSetDiskCacheSizeOverride(WKContextConfigurationRef configuration, int64_t size)
-{
-}
-
-void WKContextConfigurationSetShouldCaptureAudioInUIProcess(WKContextConfigurationRef, bool)
-{
 }
 
 void WKContextConfigurationSetShouldConfigureJSCForTesting(WKContextConfigurationRef configuration, bool value)

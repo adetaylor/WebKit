@@ -41,7 +41,10 @@ public:
         return adoptRef(*new WebCredential(credential));
     }
 
-    NODELETE const WebCore::Credential& credential() LIFETIME_BOUND;
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE const WebCore::Credential& credential() LIFETIME_BOUND;
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    WebCore::Credential credentialForSwift() { return credential(); }
+    String userForSwift() { return credential().user(); }
 
 private:
     explicit WebCredential(const WebCore::Credential&);

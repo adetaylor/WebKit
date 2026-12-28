@@ -34,11 +34,6 @@
 #include <wtf/StdLibExtras.h>
 #include <wtf/unicode/UTF8Conversion.h>
 
-WKTypeID WKStringGetTypeID()
-{
-    return WebKit::toAPI(API::String::APIType);
-}
-
 WKStringRef WKStringCreateWithUTF8CString(const char* string)
 {
     return WebKit::toAPILeakingRef(API::String::create(WTF::String::fromUTF8(string)));
@@ -47,11 +42,6 @@ WKStringRef WKStringCreateWithUTF8CString(const char* string)
 WKStringRef WKStringCreateWithUTF8CStringWithLength(const char* string, size_t stringLength)
 {
     return WebKit::toAPILeakingRef(API::String::create(WTF::String::fromUTF8(unsafeMakeSpan(string, stringLength))));
-}
-
-bool WKStringIsEmpty(WKStringRef stringRef)
-{
-    return WebKit::toImpl(stringRef)->stringView().isEmpty();
 }
 
 size_t WKStringGetLength(WKStringRef stringRef)
@@ -68,11 +58,6 @@ size_t WKStringGetCharacters(WKStringRef stringRef, WKChar* buffer, size_t buffe
 
     substring.getCharacters(unsafeMakeSpan(reinterpret_cast<char16_t*>(buffer), bufferLength));
     return substring.length();
-}
-
-size_t WKStringGetMaximumUTF8CStringSize(WKStringRef stringRef)
-{
-    return static_cast<size_t>(WebKit::toImpl(stringRef)->stringView().length()) * 3 + 1;
 }
 
 enum StrictType { NonStrict = false, Strict = true };
@@ -111,11 +96,6 @@ size_t WKStringGetUTF8CString(WKStringRef stringRef, char* buffer, size_t buffer
 size_t WKStringGetUTF8CStringNonStrict(WKStringRef stringRef, char* buffer, size_t bufferSize)
 {
     return WKStringGetUTF8CStringImpl<StrictType::NonStrict>(stringRef, buffer, bufferSize);
-}
-
-bool WKStringIsEqual(WKStringRef aRef, WKStringRef bRef)
-{
-    return WebKit::toImpl(aRef)->stringView() == WebKit::toImpl(bRef)->stringView();
 }
 
 bool WKStringIsEqualToUTF8CString(WKStringRef aRef, const char* b)

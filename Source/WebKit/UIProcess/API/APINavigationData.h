@@ -42,7 +42,10 @@ public:
 
     WTF::String title() const { return m_store.title; }
     WTF::String url() const { return m_store.url; }
-    const WebCore::ResourceRequest& originalRequest() const LIFETIME_BOUND { return m_store.originalRequest; }
+    SWIFT_UNAVAILABLE_IN_SWIFT const WebCore::ResourceRequest& originalRequest() const LIFETIME_BOUND { return m_store.originalRequest; }
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    WebCore::ResourceRequest originalRequestForSwift() const { return m_store.originalRequest; }
+    WTF::URL originalRequestURLForSwift() const { return m_store.originalRequest.url(); }
     const WebCore::ResourceResponse& response() const LIFETIME_BOUND { return m_store.response; }
 
 private:

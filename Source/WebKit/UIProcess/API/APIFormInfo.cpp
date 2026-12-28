@@ -30,6 +30,7 @@ namespace API {
 
 class FrameInfo;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 FormInfo::FormInfo(API::FrameInfo& frame, API::FrameInfo& sourceFrame, const WTF::URL& submissionURL, const WTF::String& httpMethod, const Vector<std::pair<WTF::String, WTF::String>>& formValues)
     : m_targetFrame(frame)
     , m_sourceFrame(sourceFrame)
@@ -39,8 +40,10 @@ FormInfo::FormInfo(API::FrameInfo& frame, API::FrameInfo& sourceFrame, const WTF
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 FormInfo::~FormInfo() = default;
 
+// FIXME: (rdar://192229199) Swift cannot implement a member that returns a foreign reference type at +0: move targetFrame and sourceFrame to Swift when it can.
 API::FrameInfo* FormInfo::targetFrame() const
 {
     return m_targetFrame.ptr();
@@ -51,16 +54,7 @@ API::FrameInfo* FormInfo::sourceFrame() const
     return m_sourceFrame.ptr();
 }
 
-const WTF::URL& FormInfo::submissionURL() const
-{
-    return m_submissionURL;
-}
-
-const WTF::String& FormInfo::httpMethod() const
-{
-    return m_httpMethod;
-}
-
+// FIXME: Swift cannot implement a member that returns a reference: move formValues to Swift when it can.
 const Vector<std::pair<WTF::String, WTF::String>>& FormInfo::formValues() const
 {
     return m_formValues;

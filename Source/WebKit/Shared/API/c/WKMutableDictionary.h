@@ -27,6 +27,7 @@
 #define WKMutableDictionary_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifndef __cplusplus
 #include <stdbool.h>
@@ -36,8 +37,8 @@
 extern "C" {
 #endif
 
-WK_EXPORT WKMutableDictionaryRef WKMutableDictionaryCreate(void);
-WK_EXPORT WKMutableDictionaryRef WKMutableDictionaryCreateWithCapacity(size_t);
+WK_EXPORT WKMutableDictionaryRef WKMutableDictionaryCreate(void) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKMutableDictionaryRef WKMutableDictionaryCreateWithCapacity(size_t) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT bool WKDictionarySetItem(WKMutableDictionaryRef dictionary, WKStringRef key, WKTypeRef item);
 

@@ -26,33 +26,18 @@
 #include "config.h"
 #include "WKNotificationManager.h"
 
-#include "APIArray.h"
 #include "APIData.h"
 #include "WKAPICast.h"
-#include "WebNotification.h"
 #include "WebNotificationManagerProxy.h"
 #include "WebNotificationProvider.h"
 
 using namespace WebKit;
 
-WKTypeID WKNotificationManagerGetTypeID()
-{
-    return toAPI(WebNotificationManagerProxy::APIType);
-}
-
+// The other WKNotificationManager entries are in WKNotificationManager.swift, and the shared service worker manager getter
+// (a +0 handle) is in WKHandleGetters.cpp. SetProvider makes a std::unique_ptr of a C++ class; the _b entry reads a byte span.
 void WKNotificationManagerSetProvider(WKNotificationManagerRef managerRef, const WKNotificationProviderBase* wkProvider)
 {
     protect(toImpl(managerRef))->setProvider(makeUnique<WebNotificationProvider>(wkProvider));
-}
-
-void WKNotificationManagerProviderDidShowNotification(WKNotificationManagerRef managerRef, uint64_t notificationID)
-{
-    protect(toImpl(managerRef))->providerDidShowNotification(WebNotificationIdentifier { notificationID });
-}
-
-void WKNotificationManagerProviderDidClickNotification(WKNotificationManagerRef managerRef, uint64_t notificationID)
-{
-    protect(toImpl(managerRef))->providerDidClickNotification(WebNotificationIdentifier { notificationID });
 }
 
 void WKNotificationManagerProviderDidClickNotification_b(WKNotificationManagerRef managerRef, WKDataRef identifier)
@@ -62,24 +47,4 @@ void WKNotificationManagerProviderDidClickNotification_b(WKNotificationManagerRe
         return;
 
     protect(toImpl(managerRef))->providerDidClickNotification(*uuid);
-}
-
-void WKNotificationManagerProviderDidCloseNotifications(WKNotificationManagerRef managerRef, WKArrayRef notificationIDs)
-{
-    protect(toImpl(managerRef))->providerDidCloseNotifications(protect(toImpl(notificationIDs)).get());
-}
-
-void WKNotificationManagerProviderDidUpdateNotificationPolicy(WKNotificationManagerRef managerRef, WKSecurityOriginRef origin, bool allowed)
-{
-    protect(toImpl(managerRef))->providerDidUpdateNotificationPolicy(protect(toImpl(origin)).get(), allowed);
-}
-
-void WKNotificationManagerProviderDidRemoveNotificationPolicies(WKNotificationManagerRef managerRef, WKArrayRef origins)
-{
-    protect(toImpl(managerRef))->providerDidRemoveNotificationPolicies(protect(toImpl(origins)).get());
-}
-
-WKNotificationManagerRef WKNotificationManagerGetSharedServiceWorkerNotificationManager()
-{
-    return toAPI(&WebNotificationManagerProxy::serviceWorkerManagerSingleton());
 }

@@ -28,52 +28,7 @@
 
 using namespace WebKit;
 
-WKTypeID WKUserMediaPermissionRequestGetTypeID()
-{
-    return toAPI(UserMediaPermissionRequestProxy::APIType);
-}
-
-
-void WKUserMediaPermissionRequestAllow(WKUserMediaPermissionRequestRef userMediaPermissionRequestRef, WKStringRef audioDeviceUID, WKStringRef videoDeviceUID)
-{
-    protect(toImpl(userMediaPermissionRequestRef))->allow(toWTFString(audioDeviceUID), toWTFString(videoDeviceUID));
-}
-
-static UserMediaPermissionRequestProxy::UserMediaAccessDenialReason toWK(UserMediaPermissionRequestDenialReason reason)
-{
-    switch (reason) {
-    case kWKNoConstraints:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::NoConstraints;
-        break;
-    case kWKUserMediaDisabled:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::UserMediaDisabled;
-        break;
-    case kWKNoCaptureDevices:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::NoCaptureDevices;
-        break;
-    case kWKInvalidConstraint:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::InvalidConstraint;
-        break;
-    case kWKHardwareError:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::HardwareError;
-        break;
-    case kWKPermissionDenied:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::PermissionDenied;
-        break;
-    case kWKOtherFailure:
-        return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::OtherFailure;
-        break;
-    }
-
-    ASSERT_NOT_REACHED();
-    return UserMediaPermissionRequestProxy::UserMediaAccessDenialReason::OtherFailure;
-    
-}
-
-void WKUserMediaPermissionRequestDeny(WKUserMediaPermissionRequestRef userMediaPermissionRequestRef, UserMediaPermissionRequestDenialReason reason)
-{
-    protect(toImpl(userMediaPermissionRequestRef))->deny(toWK(reason));
-}
+// The rest of WKUserMediaPermissionRequest.h is in WKUserMediaPermissionRequest.swift.
 
 WKArrayRef WKUserMediaPermissionRequestVideoDeviceUIDs(WKUserMediaPermissionRequestRef userMediaPermissionRef)
 {
@@ -93,19 +48,4 @@ WKArrayRef WKUserMediaPermissionRequestAudioDeviceUIDs(WKUserMediaPermissionRequ
         WKArrayAppendItem(array, toAPI(API::String::create(deviceUID).ptr()));
 #endif
     return array;
-}
-
-bool WKUserMediaPermissionRequestRequiresCameraCapture(WKUserMediaPermissionRequestRef userMediaPermissionRequestRef)
-{
-    return toImpl(userMediaPermissionRequestRef)->requiresVideoCapture();
-}
-
-bool WKUserMediaPermissionRequestRequiresDisplayCapture(WKUserMediaPermissionRequestRef userMediaPermissionRequestRef)
-{
-    return toImpl(userMediaPermissionRequestRef)->requiresDisplayCapture();
-}
-
-bool WKUserMediaPermissionRequestRequiresMicrophoneCapture(WKUserMediaPermissionRequestRef userMediaPermissionRequestRef)
-{
-    return toImpl(userMediaPermissionRequestRef)->requiresAudioCapture();
 }

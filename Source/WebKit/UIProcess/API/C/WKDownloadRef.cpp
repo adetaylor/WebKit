@@ -44,35 +44,8 @@ template<> struct ClientTraits<WKDownloadClientBase> {
 
 using namespace WebKit;
 
-WKTypeID WKDownloadGetTypeID()
-{
-    return toAPI(DownloadProxy::APIType);
-}
-
-WKURLRequestRef WKDownloadCopyRequest(WKDownloadRef download)
-{
-    return toAPILeakingRef(API::URLRequest::create(toImpl(download)->request()));
-}
-
-void WKDownloadCancel(WKDownloadRef download, const void* functionContext, WKDownloadCancelCallback callback)
-{
-    return protect(toImpl(download))->cancel([functionContext, callback](auto* resumeData) {
-        if (callback)
-            callback(toAPI(resumeData), functionContext);
-    });
-}
-
-WKPageRef WKDownloadGetOriginatingPage(WKDownloadRef download)
-{
-    RefPtr originatingPage = toImpl(download)->originatingPage();
-    return toAPI(originatingPage.get());
-}
-
-bool WKDownloadGetWasUserInitiated(WKDownloadRef download)
-{
-    return toImpl(download)->wasUserInitiated();
-}
-
+// The other WKDownloadRef entries are in WKDownloadRef.swift, and WKDownloadGetOriginatingPage is in WKHandleGetters.cpp.
+// The client below stays C++ because Swift cannot subclass a C++ class.
 void WKDownloadSetClient(WKDownloadRef download, WKDownloadClientBase* client)
 {
     class DownloadClient : public API::Client<WKDownloadClientBase>, public API::DownloadClient {

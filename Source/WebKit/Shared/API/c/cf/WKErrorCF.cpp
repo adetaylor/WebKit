@@ -29,11 +29,6 @@
 #include "APIError.h"
 #include "WKAPICast.h"
 
-WKErrorRef WKErrorCreateWithCFError(CFErrorRef cfError)
-{
-    return WebKit::toAPILeakingRef(API::Error::create(WebCore::ResourceError(cfError)));
-}
-
 CFErrorRef WKErrorCopyCFError(CFAllocatorRef alloc, WKErrorRef error)
 {
     WTF::RetainPtr<CFErrorRef> cfError = WebKit::toImpl(error)->platformError().cfError();

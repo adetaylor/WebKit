@@ -30,33 +30,8 @@
 #include "APIWebArchiveResource.h"
 #include "WKSharedAPICast.h"
 
-WKTypeID WKWebArchiveResourceGetTypeID()
-{
-    return WebKit::toAPI(API::WebArchiveResource::APIType);
-}
-
 WKWebArchiveResourceRef WKWebArchiveResourceCreate(WKDataRef dataRef, WKURLRef URLRef, WKStringRef MIMETypeRef, WKStringRef textEncodingRef)
 {
     auto webArchiveResource = API::WebArchiveResource::create(protect(WebKit::toImpl(dataRef)).get(), WebKit::toWTFString(URLRef), WebKit::toWTFString(MIMETypeRef), WebKit::toWTFString(textEncodingRef));
     return WebKit::toAPILeakingRef(WTF::move(webArchiveResource));
-}
-
-WKDataRef WKWebArchiveResourceCopyData(WKWebArchiveResourceRef webArchiveResourceRef)
-{
-    return WebKit::toAPILeakingRef(protect(WebKit::toImpl(webArchiveResourceRef))->data());
-}
-
-WKURLRef WKWebArchiveResourceCopyURL(WKWebArchiveResourceRef webArchiveResourceRef)
-{
-    return WebKit::toCopiedURLAPI(WebKit::toImpl(webArchiveResourceRef)->url());
-}
-
-WKStringRef WKWebArchiveResourceCopyMIMEType(WKWebArchiveResourceRef webArchiveResourceRef)
-{
-    return WebKit::toCopiedAPI(WebKit::toImpl(webArchiveResourceRef)->mimeType());
-}
-
-WKStringRef WKWebArchiveResourceCopyTextEncoding(WKWebArchiveResourceRef webArchiveResourceRef)
-{
-    return WebKit::toCopiedAPI(WebKit::toImpl(webArchiveResourceRef)->textEncoding());
 }

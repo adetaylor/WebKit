@@ -30,6 +30,7 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 UserScript::UserScript(WebCore::UserScript userScript, API::ContentWorld& world, WebKit::WebPageProxy* page)
     : m_userScript(userScript)
     , m_world(world)

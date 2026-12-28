@@ -40,6 +40,14 @@ public:
 
     const WebCore::ResourceResponse& resourceResponse() const LIFETIME_BOUND { return m_response; }
 
+    // FIXME: (rdar://TBD) Remove these by-value accessors, which only Swift calls, once Swift can borrow the getter above.
+    WTF::URL urlForSwift() const { return m_response.url(); }
+    WTF::String mimeTypeForSwift() const { return m_response.mimeType(); }
+    int32_t httpStatusCodeForSwift() const { return m_response.httpStatusCode(); }
+    WTF::String suggestedFilenameForSwift() const { return m_response.suggestedFilename(); }
+    bool isAttachmentForSwift() const { return m_response.isAttachment(); }
+    int64_t expectedContentLengthForSwift() const { return m_response.expectedContentLength(); }
+
 private:
     explicit URLResponse(const WebCore::ResourceResponse& response)
         : m_response(response)

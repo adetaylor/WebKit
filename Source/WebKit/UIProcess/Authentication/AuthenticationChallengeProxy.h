@@ -62,6 +62,8 @@ public:
 
     AuthenticationDecisionListener& listener() const LIFETIME_BOUND { return m_listener.get(); }
     const WebCore::AuthenticationChallenge& core() LIFETIME_BOUND { return m_coreAuthenticationChallenge; }
+    // A by-value read for Swift, which imports the reference getter as an UnsafePointer. core() stays: NetworkProcessProxy+Storage.swift calls it.
+    unsigned previousFailureCountForSwift() { return m_coreAuthenticationChallenge.previousFailureCount(); }
 
 private:
     AuthenticationChallengeProxy(WebCore::AuthenticationChallenge&&, AuthenticationChallengeIdentifier, Ref<IPC::Connection>&&, WeakPtrSecKeyProxyStore&&);

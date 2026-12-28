@@ -104,6 +104,10 @@ public:
 #else
     void removeAllUserScripts();
 #endif
+    // FIXME: (rdar://TBD) Remove these overloads for WKUserContentControllerRef.swift once Swift can call the defaulted-argument overloads above.
+    void removeAllUserScriptsForSwift() { removeAllUserScripts(); }
+    void addUserScriptForSwift(API::UserScript&);
+    Ref<API::Array> copyUserScriptsForSwift();
     WebCoreUserScriptData dataFromUserScript(const API::UserScript&, WebProcessProxy&) const;
 
     API::Array& userStyleSheets() LIFETIME_BOUND { return m_userStyleSheets.get(); }
@@ -137,6 +141,9 @@ public:
 #else
     void removeAllContentRuleLists();
 #endif
+    // For WKUserContentControllerRef.swift; same removal as removeAllUserScriptsForSwift.
+    void addContentRuleListForSwift(API::ContentRuleList& list) { addContentRuleList(list); }
+    void removeAllContentRuleListsForSwift() { removeAllContentRuleLists(); }
 
     const HashMap<String, std::pair<Ref<API::ContentRuleList>, URL>>& contentExtensionRules() LIFETIME_BOUND { return m_contentRuleLists; }
     Vector<std::pair<WebCompiledContentRuleListData, URL>> contentRuleListData() const;

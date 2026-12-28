@@ -27,6 +27,7 @@
 #define WKString_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 #include <stddef.h>
 
 #ifndef __cplusplus
@@ -46,8 +47,8 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKStringGetTypeID(void);
 
-WK_EXPORT WKStringRef WKStringCreateWithUTF8CString(const char* string);
-WK_EXPORT WKStringRef WKStringCreateWithUTF8CStringWithLength(const char* string, size_t stringLength);
+WK_EXPORT WKStringRef WKStringCreateWithUTF8CString(const char* string) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKStringCreateWithUTF8CStringWithLength(const char* string, size_t stringLength) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT bool WKStringIsEmpty(WKStringRef string);
 

@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDeprecated.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,7 +36,7 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKPageConfigurationGetTypeID(void);
 
-WK_EXPORT WKPageConfigurationRef WKPageConfigurationCreate(void);
+WK_EXPORT WKPageConfigurationRef WKPageConfigurationCreate(void) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKContextRef WKPageConfigurationGetContext(WKPageConfigurationRef configuration);
 WK_EXPORT void WKPageConfigurationSetContext(WKPageConfigurationRef configuration, WKContextRef context);

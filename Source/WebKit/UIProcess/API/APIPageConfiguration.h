@@ -108,16 +108,31 @@ enum class SelectionGranularity : bool {
 namespace API {
 
 class ApplicationManifest;
+class PageConfiguration;
 class WebsitePolicies;
 
-class PageConfiguration : public ObjectImpl<Object::Type::PageConfiguration> {
+// FIXME: (rdar://170854276) Swift cannot spell a Ref or RefPtr of a class, so it names these aliases.
+using PageConfigurationRef = Ref<PageConfiguration>;
+using WebExtensionControllerWeakPtr = WeakPtr<WebKit::WebExtensionController>;
+using WebExtensionControllerRefPtr = RefPtr<WebKit::WebExtensionController>;
+using ApplicationManifestRefPtr = RefPtr<ApplicationManifest>;
+using ProcessPoolRefPtr = RefPtr<WebKit::WebProcessPool>;
+using UserContentControllerRefPtr = RefPtr<WebKit::WebUserContentControllerProxy>;
+using PageGroupRefPtr = RefPtr<WebKit::WebPageGroup>;
+using PreferencesRefPtr = RefPtr<WebKit::WebPreferences>;
+using VisitedLinkStoreRefPtr = RefPtr<WebKit::VisitedLinkStore>;
+using WebsiteDataStoreRefPtr = RefPtr<WebKit::WebsiteDataStore>;
+using WebsitePoliciesRefPtr = RefPtr<WebsitePolicies>;
+using WebPageProxyWeakPtr = WeakPtr<WebKit::WebPageProxy>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIPageConfiguration.swift") PageConfiguration : public ObjectImpl<Object::Type::PageConfiguration> {
 public:
     static Ref<PageConfiguration> create();
 
     explicit PageConfiguration();
     virtual ~PageConfiguration();
 
-    Ref<PageConfiguration> copy() const;
+    PageConfigurationRef copy() const;
     void copyDataFrom(const PageConfiguration&);
     void ensureLazyInitializedRefsAreInitialized();
 
@@ -132,17 +147,18 @@ public:
     void setOpenerInfo(std::optional<OpenerInfo>&&);
     void consumeOpenerInfo();
 
-    NODELETE const WebCore::Site& openedSite() const LIFETIME_BOUND;
-    void setOpenedSite(const WebCore::Site&);
+    // FIXME: Swift cannot implement a member that returns a reference or takes an rvalue reference, so these return and take their values by value.
+    NODELETE WebCore::Site openedSite() const;
+    void setOpenedSite(WebCore::Site);
 
     bool processInheritedFromOpener() const { return m_data.processInheritedFromOpener; }
     void setProcessInheritedFromOpener(bool value) { m_data.processInheritedFromOpener = value; }
 
-    NODELETE const WTF::String& openedMainFrameName() const LIFETIME_BOUND;
-    void setOpenedMainFrameName(const WTF::String&);
+    NODELETE WTF::String openedMainFrameName() const;
+    void setOpenedMainFrameName(WTF::String);
 
-    NODELETE const WebCore::RegistrableDomain& openedByScriptDomain() const LIFETIME_BOUND;
-    void setOpenedByScriptDomain(WebCore::RegistrableDomain&&);
+    NODELETE WebCore::RegistrableDomain openedByScriptDomain() const;
+    void setOpenedByScriptDomain(WebCore::RegistrableDomain);
 
     WebCore::SandboxFlags initialSandboxFlags() const { return m_data.initialSandboxFlags; }
     NODELETE void setInitialSandboxFlags(WebCore::SandboxFlags);
@@ -151,30 +167,30 @@ public:
     NODELETE void setInitialReferrerPolicy(WebCore::ReferrerPolicy);
 
     NODELETE const std::optional<WebCore::WindowFeatures>& windowFeatures() const LIFETIME_BOUND;
-    void setWindowFeatures(WebCore::WindowFeatures&&);
+    void setWindowFeatures(WebCore::WindowFeatures);
 
     WebKit::WebProcessPool& processPool() const;
-    void setProcessPool(RefPtr<WebKit::WebProcessPool>&&);
+    void setProcessPool(ProcessPoolRefPtr);
 
-    WebKit::WebUserContentControllerProxy& userContentController() const LIFETIME_BOUND;
-    void setUserContentController(RefPtr<WebKit::WebUserContentControllerProxy>&&);
+    WebKit::WebUserContentControllerProxy& userContentController() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
+    void setUserContentController(UserContentControllerRefPtr);
 
 #if ENABLE(WK_WEB_EXTENSIONS)
     NODELETE const WTF::URL& requiredWebExtensionBaseURL() const LIFETIME_BOUND;
-    void setRequiredWebExtensionBaseURL(WTF::URL&&);
+    void setRequiredWebExtensionBaseURL(WTF::URL);
 
     NODELETE WebKit::WebExtensionController* webExtensionController() const;
-    void setWebExtensionController(RefPtr<WebKit::WebExtensionController>&&);
+    void setWebExtensionController(WebExtensionControllerRefPtr);
 
     NODELETE WebKit::WebExtensionController* weakWebExtensionController() const;
     NODELETE void setWeakWebExtensionController(WebKit::WebExtensionController*);
 #endif
 
     NODELETE WebKit::WebPageGroup* pageGroup();
-    void setPageGroup(RefPtr<WebKit::WebPageGroup>&&);
+    void setPageGroup(PageGroupRefPtr);
 
-    WebKit::WebPreferences& preferences() const LIFETIME_BOUND;
-    void setPreferences(RefPtr<WebKit::WebPreferences>&&);
+    WebKit::WebPreferences& preferences() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
+    void setPreferences(PreferencesRefPtr);
 
     NODELETE WebKit::WebPageProxy* relatedPage() const;
     void setRelatedPage(WeakPtr<WebKit::WebPageProxy>&& relatedPage) { m_data.relatedPage = WTF::move(relatedPage); }
@@ -183,20 +199,20 @@ public:
     void setPreferredProcessFromOpener(WeakPtr<WebKit::WebProcessProxy>&& process) { m_data.preferredProcessFromOpener = WTF::move(process); }
 
     NODELETE WebKit::WebPageProxy* pageToCloneSessionStorageFrom() const;
-    NODELETE void setPageToCloneSessionStorageFrom(WeakPtr<WebKit::WebPageProxy>&&);
+    NODELETE void setPageToCloneSessionStorageFrom(WebPageProxyWeakPtr);
 
     NODELETE WebKit::WebPageProxy* alternateWebViewForNavigationGestures() const;
-    NODELETE void setAlternateWebViewForNavigationGestures(WeakPtr<WebKit::WebPageProxy>&&);
+    NODELETE void setAlternateWebViewForNavigationGestures(WebPageProxyWeakPtr);
 
-    WebKit::VisitedLinkStore& visitedLinkStore() const LIFETIME_BOUND;
-    void setVisitedLinkStore(RefPtr<WebKit::VisitedLinkStore>&&);
+    WebKit::VisitedLinkStore& visitedLinkStore() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
+    void setVisitedLinkStore(VisitedLinkStoreRefPtr);
 
-    WebKit::WebsiteDataStore& websiteDataStore() const LIFETIME_BOUND;
+    WebKit::WebsiteDataStore& websiteDataStore() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
     NODELETE WebKit::WebsiteDataStore* websiteDataStoreIfExists() const;
-    void setWebsiteDataStore(RefPtr<WebKit::WebsiteDataStore>&&);
+    void setWebsiteDataStore(WebsiteDataStoreRefPtr);
 
-    WebsitePolicies& defaultWebsitePolicies() const LIFETIME_BOUND;
-    void setDefaultWebsitePolicies(RefPtr<WebsitePolicies>&&);
+    WebsitePolicies& defaultWebsitePolicies() const LIFETIME_BOUND_EXCEPT_IN_SWIFT;
+    void setDefaultWebsitePolicies(WebsitePoliciesRefPtr);
 
 #if PLATFORM(IOS_FAMILY)
     bool canShowWhileLocked() const { return m_data.canShowWhileLocked; }
@@ -281,7 +297,7 @@ public:
 
 #if ENABLE(APPLICATION_MANIFEST)
     NODELETE ApplicationManifest* applicationManifest() const;
-    void setApplicationManifest(RefPtr<ApplicationManifest>&&);
+    void setApplicationManifest(ApplicationManifestRefPtr);
 #endif
 
     RefPtr<WebKit::WebURLSchemeHandler> urlSchemeHandlerForURLScheme(const WTF::String&);
@@ -512,7 +528,7 @@ private:
             LazyInitializedRef() = default;
             LazyInitializedRef(const LazyInitializedRef&) = default;
             void operator=(const LazyInitializedRef& other) { m_value = other.m_value; }
-            void operator=(RefPtr<T>&& t) { m_value = WTF::move(t); }
+            void set(RefPtr<T> value) { m_value = WTF::move(value); }
             T& get() const
             {
                 if (!m_value)

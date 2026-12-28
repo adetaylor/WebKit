@@ -34,6 +34,7 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 NavigationResponse::NavigationResponse(API::FrameInfo& frame, const WebCore::ResourceRequest& request, const WebCore::ResourceResponse& response, bool canShowMIMEType, WTF::String&& downloadAttribute, Navigation* navigation)
     : m_frame(frame)
     , m_request(request)
@@ -42,6 +43,7 @@ NavigationResponse::NavigationResponse(API::FrameInfo& frame, const WebCore::Res
     , m_downloadAttribute(WTF::move(downloadAttribute))
     , m_navigation(navigation) { }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 NavigationResponse::~NavigationResponse() = default;
 
 FrameInfo* NavigationResponse::navigationInitiatingFrame()

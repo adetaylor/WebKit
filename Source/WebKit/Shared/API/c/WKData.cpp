@@ -30,11 +30,6 @@
 #include "WKAPICast.h"
 #include <wtf/StdLibExtras.h>
 
-WKTypeID WKDataGetTypeID()
-{
-    return WebKit::toAPI(API::Data::APIType);
-}
-
 WKDataRef WKDataCreate(const unsigned char* bytes, size_t size)
 {
     return WebKit::toAPILeakingRef(API::Data::create(unsafeMakeSpan(bytes, size)));
@@ -43,11 +38,6 @@ WKDataRef WKDataCreate(const unsigned char* bytes, size_t size)
 const unsigned char* WKDataGetBytes(WKDataRef dataRef)
 {
     return WebKit::toImpl(dataRef)->span().data();
-}
-
-size_t WKDataGetSize(WKDataRef dataRef)
-{
-    return WebKit::toImpl(dataRef)->size();
 }
 
 std::span<const uint8_t> WKDataGetSpan(WKDataRef dataRef)

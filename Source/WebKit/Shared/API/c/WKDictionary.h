@@ -27,6 +27,7 @@
 #define WKDictionary_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #include <stddef.h>
 
@@ -36,12 +37,12 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKDictionaryGetTypeID(void);
 
-WK_EXPORT WKDictionaryRef WKDictionaryCreate(const WKStringRef* keys, const WKTypeRef* values, size_t numberOfValues);
+WK_EXPORT WKDictionaryRef WKDictionaryCreate(const WKStringRef* keys, const WKTypeRef* values, size_t numberOfValues) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKTypeRef WKDictionaryGetItemForKey(WKDictionaryRef dictionary, WKStringRef key);
 WK_EXPORT size_t WKDictionaryGetSize(WKDictionaryRef dictionary);
 
-WK_EXPORT WKArrayRef WKDictionaryCopyKeys(WKDictionaryRef dictionary);
+WK_EXPORT WKArrayRef WKDictionaryCopyKeys(WKDictionaryRef dictionary) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

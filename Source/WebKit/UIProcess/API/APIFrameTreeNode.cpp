@@ -30,6 +30,7 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 FrameTreeNode::~FrameTreeNode() = default;
 
 } // namespace API

@@ -26,25 +26,24 @@
 
 #pragma once
 
+#include "APIArray.h"
 #include "APIObject.h"
 #include <WebCore/FileChooser.h>
 
 namespace API {
 
-class Array;
-
-class OpenPanelParameters : public API::ObjectImpl<API::Object::Type::OpenPanelParameters> {
+class SWIFT_PRIVATE_FILEID("WebKit/APIOpenPanelParameters.swift") OpenPanelParameters : public API::ObjectImpl<API::Object::Type::OpenPanelParameters> {
 public:
     static Ref<OpenPanelParameters> create(const WebCore::FileChooserSettings&);
     ~OpenPanelParameters();
 
     bool allowDirectories() const { return m_settings.allowsDirectories; }
     bool allowMultipleFiles() const { return m_settings.allowsMultipleFiles; }
-    Ref<API::Array> acceptMIMETypes() const;
-    Ref<API::Array> acceptFileExtensions() const;
-    Ref<API::Array> allowedMIMETypes() const;
-    Ref<API::Array> allowedFileExtensions() const;
-    Ref<API::Array> selectedFileNames() const;
+    RefAPIArray acceptMIMETypes() const;
+    RefAPIArray acceptFileExtensions() const;
+    RefAPIArray allowedMIMETypes() const;
+    RefAPIArray allowedFileExtensions() const;
+    RefAPIArray selectedFileNames() const;
 #if ENABLE(MEDIA_CAPTURE)
     WebCore::MediaCaptureType mediaCaptureType() const { return m_settings.mediaCaptureType; }
 #endif

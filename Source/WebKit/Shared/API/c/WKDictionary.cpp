@@ -30,11 +30,6 @@
 #include "APIDictionary.h"
 #include "WKAPICast.h"
 
-WKTypeID WKDictionaryGetTypeID()
-{
-    return WebKit::toAPI(API::Dictionary::APIType);
-}
-
 WK_EXPORT WKDictionaryRef WKDictionaryCreate(const WKStringRef* rawKeys, const WKTypeRef* rawValues, size_t numberOfValues)
 {
     auto keys = unsafeMakeSpan(rawKeys, numberOfValues);
@@ -51,14 +46,4 @@ WK_EXPORT WKDictionaryRef WKDictionaryCreate(const WKStringRef* rawKeys, const W
 WKTypeRef WKDictionaryGetItemForKey(WKDictionaryRef dictionaryRef, WKStringRef key)
 {
     return WebKit::toAPI(protect(WebKit::toImpl(dictionaryRef))->getProtected(protect(WebKit::toImpl(key))->string()).get());
-}
-
-size_t WKDictionaryGetSize(WKDictionaryRef dictionaryRef)
-{
-    return WebKit::toImpl(dictionaryRef)->size();
-}
-
-WKArrayRef WKDictionaryCopyKeys(WKDictionaryRef dictionaryRef)
-{
-    return WebKit::toAPILeakingRef(protect(WebKit::toImpl(dictionaryRef))->keys());
 }

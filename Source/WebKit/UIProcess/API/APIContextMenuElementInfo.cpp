@@ -30,12 +30,14 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ContextMenuElementInfo::ContextMenuElementInfo(const WebKit::InteractionInformationAtPosition& info)
     : m_interactionInformation(info)
     , m_userInfo(nullptr)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ContextMenuElementInfo::ContextMenuElementInfo(const WebKit::InteractionInformationAtPosition& info, NSDictionary *userInfo)
     : m_interactionInformation(info)
     , m_userInfo(userInfo)

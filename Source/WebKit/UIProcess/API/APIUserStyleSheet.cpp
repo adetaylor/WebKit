@@ -30,6 +30,7 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 UserStyleSheet::UserStyleSheet(WebCore::UserStyleSheet userStyleSheet, API::ContentWorld& world, WebKit::WebPageProxy* page)
     : m_userStyleSheet(userStyleSheet)
     , m_world(world)
@@ -38,6 +39,7 @@ UserStyleSheet::UserStyleSheet(WebCore::UserStyleSheet userStyleSheet, API::Cont
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 UserStyleSheet::~UserStyleSheet() = default;
 
 WebKit::WebPageProxy* UserStyleSheet::page() const

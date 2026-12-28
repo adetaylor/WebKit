@@ -50,12 +50,14 @@
 namespace API {
 using namespace WebKit;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 PageConfiguration::Data::Data()
     : openerInfo(Box<std::optional<OpenerInfo>>::create(std::nullopt))
     , openedSite(aboutBlankURL())
 {
 }
 
+// FIXME: (rdar://TBD) Data is a private nested struct, so Swift cannot name it to implement its static factories.
 Ref<WebKit::WebProcessPool> PageConfiguration::Data::createWebProcessPool()
 {
     return WebProcessPool::create(ProcessPoolConfiguration::create());
@@ -81,74 +83,21 @@ Ref<WebsitePolicies> PageConfiguration::Data::createWebsitePolicies()
     return WebsitePolicies::create();
 }
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<PageConfiguration> PageConfiguration::create()
 {
     return adoptRef(*new PageConfiguration);
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 PageConfiguration::PageConfiguration() = default;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 PageConfiguration::~PageConfiguration() = default;
-
-Ref<PageConfiguration> PageConfiguration::copy() const
-{
-    auto copy = create();
-    copy->m_data = m_data;
-    return copy;
-}
-
-void PageConfiguration::copyDataFrom(const PageConfiguration& other)
-{
-    m_data = other.m_data;
-}
-
-void PageConfiguration::ensureLazyInitializedRefsAreInitialized()
-{
-    m_data.processPool.get();
-    m_data.userContentController.get();
-    m_data.preferences.get();
-    m_data.visitedLinkStore.get();
-    m_data.defaultWebsitePolicies.get();
-}
 
 const std::optional<WebCore::WindowFeatures>& PageConfiguration::windowFeatures() const LIFETIME_BOUND
 {
     return m_data.windowFeatures;
-}
-
-void PageConfiguration::setWindowFeatures(WebCore::WindowFeatures&& windowFeatures)
-{
-    m_data.windowFeatures = WTF::move(windowFeatures);
-}
-
-const WebCore::Site& PageConfiguration::openedSite() const LIFETIME_BOUND
-{
-    return m_data.openedSite;
-}
-
-void PageConfiguration::setOpenedSite(const WebCore::Site& site)
-{
-    m_data.openedSite = site;
-}
-
-const WTF::String& PageConfiguration::openedMainFrameName() const LIFETIME_BOUND
-{
-    return m_data.openedMainFrameName;
-}
-
-void PageConfiguration::setOpenedMainFrameName(const WTF::String& name)
-{
-    m_data.openedMainFrameName = name;
-}
-
-const WebCore::RegistrableDomain& PageConfiguration::openedByScriptDomain() const LIFETIME_BOUND
-{
-    return m_data.openedByScriptDomain;
-}
-
-void PageConfiguration::setOpenedByScriptDomain(WebCore::RegistrableDomain&& domain)
-{
-    m_data.openedByScriptDomain = WTF::move(domain);
 }
 
 auto PageConfiguration::openerInfo() const LIFETIME_BOUND -> const std::optional<OpenerInfo>&
@@ -168,24 +117,9 @@ void PageConfiguration::consumeOpenerInfo()
 
 bool PageConfiguration::OpenerInfo::operator==(const OpenerInfo&) const = default;
 
-void PageConfiguration::setInitialSandboxFlags(WebCore::SandboxFlags sandboxFlags)
-{
-    m_data.initialSandboxFlags = sandboxFlags;
-}
-
-void PageConfiguration::setInitialReferrerPolicy(WebCore::ReferrerPolicy referrerPolicy)
-{
-    m_data.initialReferrerPolicy = referrerPolicy;
-}
-
 WebProcessPool& PageConfiguration::processPool() const
 {
     return m_data.processPool.get();
-}
-
-void PageConfiguration::setProcessPool(RefPtr<WebProcessPool>&& processPool)
-{
-    m_data.processPool = WTF::move(processPool);
 }
 
 WebUserContentControllerProxy& PageConfiguration::userContentController() const LIFETIME_BOUND
@@ -193,20 +127,11 @@ WebUserContentControllerProxy& PageConfiguration::userContentController() const 
     return m_data.userContentController.get();
 }
 
-void PageConfiguration::setUserContentController(RefPtr<WebUserContentControllerProxy>&& userContentController)
-{
-    m_data.userContentController = WTF::move(userContentController);
-}
-
 #if ENABLE(WK_WEB_EXTENSIONS)
+// FIXME: Swift cannot implement a member that returns a reference: move requiredWebExtensionBaseURL to Swift when it can.
 const WTF::URL& PageConfiguration::requiredWebExtensionBaseURL() const LIFETIME_BOUND
 {
     return m_data.requiredWebExtensionBaseURL;
-}
-
-void PageConfiguration::setRequiredWebExtensionBaseURL(WTF::URL&& baseURL)
-{
-    m_data.requiredWebExtensionBaseURL = WTF::move(baseURL);
 }
 
 WebExtensionController* PageConfiguration::webExtensionController() const
@@ -214,20 +139,11 @@ WebExtensionController* PageConfiguration::webExtensionController() const
     return m_data.webExtensionController.get();
 }
 
-void PageConfiguration::setWebExtensionController(RefPtr<WebExtensionController>&& webExtensionController)
-{
-    m_data.webExtensionController = WTF::move(webExtensionController);
-}
-
 WebExtensionController* PageConfiguration::weakWebExtensionController() const
 {
     return m_data.weakWebExtensionController.get();
 }
 
-void PageConfiguration::setWeakWebExtensionController(WebExtensionController* webExtensionController)
-{
-    m_data.weakWebExtensionController = webExtensionController;
-}
 #endif // ENABLE(WK_WEB_EXTENSIONS)
 
 
@@ -247,19 +163,9 @@ WebPageGroup* PageConfiguration::pageGroup()
     return m_data.pageGroup.get();
 }
 
-void PageConfiguration::setPageGroup(RefPtr<WebPageGroup>&& pageGroup)
-{
-    m_data.pageGroup = WTF::move(pageGroup);
-}
-
 WebPreferences& PageConfiguration::preferences() const LIFETIME_BOUND
 {
     return m_data.preferences.get();
-}
-
-void PageConfiguration::setPreferences(RefPtr<WebPreferences>&& preferences)
-{
-    m_data.preferences = WTF::move(preferences);
 }
 
 WebPageProxy* PageConfiguration::relatedPage() const
@@ -286,20 +192,9 @@ BrowsingContextGroup* PageConfiguration::preferredBrowsingContextGroup() const
     return nullptr;
 }
 
-WebCore::CrossOriginMode PageConfiguration::crossOriginMode() const
-{
-    RefPtr group = preferredBrowsingContextGroup();
-    return group ? group->crossOriginMode() : WebCore::CrossOriginMode::Shared;
-}
-
 WebPageProxy* PageConfiguration::pageToCloneSessionStorageFrom() const
 {
     return m_data.pageToCloneSessionStorageFrom.get();
-}
-
-void PageConfiguration::setPageToCloneSessionStorageFrom(WeakPtr<WebPageProxy>&& pageToCloneSessionStorageFrom)
-{
-    m_data.pageToCloneSessionStorageFrom = WTF::move(pageToCloneSessionStorageFrom);
 }
 
 WebPageProxy* PageConfiguration::alternateWebViewForNavigationGestures() const
@@ -307,19 +202,9 @@ WebPageProxy* PageConfiguration::alternateWebViewForNavigationGestures() const
     return m_data.alternateWebViewForNavigationGestures.get();
 }
 
-void PageConfiguration::setAlternateWebViewForNavigationGestures(WeakPtr<WebPageProxy>&& alternateWebViewForNavigationGestures)
-{
-    m_data.alternateWebViewForNavigationGestures = WTF::move(alternateWebViewForNavigationGestures);
-}
-
 WebKit::VisitedLinkStore& PageConfiguration::visitedLinkStore() const LIFETIME_BOUND
 {
     return m_data.visitedLinkStore.get();
-}
-
-void PageConfiguration::setVisitedLinkStore(RefPtr<WebKit::VisitedLinkStore>&& visitedLinkStore)
-{
-    m_data.visitedLinkStore = WTF::move(visitedLinkStore);
 }
 
 WebsiteDataStore& PageConfiguration::websiteDataStore() const LIFETIME_BOUND
@@ -334,21 +219,12 @@ WebKit::WebsiteDataStore* PageConfiguration::websiteDataStoreIfExists() const
     return m_data.websiteDataStore.get();
 }
 
-void PageConfiguration::setWebsiteDataStore(RefPtr<WebsiteDataStore>&& websiteDataStore)
-{
-    m_data.websiteDataStore = WTF::move(websiteDataStore);
-}
-
 WebsitePolicies& PageConfiguration::defaultWebsitePolicies() const LIFETIME_BOUND
 {
     return m_data.defaultWebsitePolicies.get();
 }
 
-void PageConfiguration::setDefaultWebsitePolicies(RefPtr<WebsitePolicies>&& policies)
-{
-    m_data.defaultWebsitePolicies = WTF::move(policies);
-}
-
+// FIXME: (rdar://TBD) Swift marks an implementation of this function @unsafe.
 RefPtr<WebURLSchemeHandler> PageConfiguration::urlSchemeHandlerForURLScheme(const WTF::String& scheme)
 {
     return m_data.urlSchemeHandlers.get(scheme);
@@ -359,49 +235,10 @@ void PageConfiguration::setURLSchemeHandlerForURLScheme(Ref<WebURLSchemeHandler>
     m_data.urlSchemeHandlers.set(scheme, WTF::move(handler));
 }
 
-bool PageConfiguration::lockdownModeEnabled() const
-{
-    if (RefPtr policies = m_data.defaultWebsitePolicies.getIfExists())
-        return policies->lockdownModeEnabled();
-    return lockdownModeEnabledBySystem();
-}
-
-bool PageConfiguration::isEnhancedSecurityEnabled() const
-{
-    if (auto* policies = m_data.defaultWebsitePolicies.getIfExists())
-        return policies->isEnhancedSecurityEnabled();
-    return false;
-}
-
-bool PageConfiguration::isEnhancedSecurityEnabledByDefault(bool isLockdownModeActive) const
-{
-    return !isLockdownModeActive && protect(processPool())->shouldEnableEnhancedSecurityByDefault(protect(preferences()).get());
-}
-
-void PageConfiguration::setAllowPostingLegacySynchronousMessages(bool allow)
-{
-    m_data.allowPostingLegacySynchronousMessages = allow;
-}
-
-bool PageConfiguration::allowPostingLegacySynchronousMessages() const
-{
-    return m_data.allowPostingLegacySynchronousMessages;
-}
-
 void PageConfiguration::setDelaysWebProcessLaunchUntilFirstLoad(bool delaysWebProcessLaunchUntilFirstLoad)
 {
     RELEASE_LOG(Process, "%p - PageConfiguration::setDelaysWebProcessLaunchUntilFirstLoad(%d)", this, delaysWebProcessLaunchUntilFirstLoad);
     m_data.delaysWebProcessLaunchUntilFirstLoad = delaysWebProcessLaunchUntilFirstLoad;
-}
-
-bool PageConfiguration::defaultDelaysWebProcessLaunchUntilFirstLoad() const
-{
-#if PLATFORM(IOS_FAMILY)
-    // Delayed process launch is currently disabled without Site Isolation for performance reasons (rdar://problem/49074131).
-    return protect(preferences())->siteIsolationEnabled();
-#else
-    return true;
-#endif
 }
 
 bool PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() const
@@ -422,40 +259,11 @@ bool PageConfiguration::delaysWebProcessLaunchUntilFirstLoad() const
     return defaultDelaysWebProcessLaunchUntilFirstLoad();
 }
 
-bool PageConfiguration::isLockdownModeExplicitlySet() const
-{
-    if (auto* policies = m_data.defaultWebsitePolicies.getIfExists())
-        return policies->isLockdownModeExplicitlySet();
-    return false;
-}
-
 #if ENABLE(APPLICATION_MANIFEST)
 ApplicationManifest* PageConfiguration::applicationManifest() const
 {
     return m_data.applicationManifest.get();
 }
-
-void PageConfiguration::setApplicationManifest(RefPtr<ApplicationManifest>&& applicationManifest)
-{
-    m_data.applicationManifest = WTF::move(applicationManifest);
-}
-#endif
-
-#if ENABLE(APPLE_PAY)
-
-bool PageConfiguration::applePayEnabled() const
-{
-    if (auto applePayEnabledOverride = m_data.applePayEnabledOverride)
-        return *applePayEnabledOverride;
-
-    return protect(preferences())->applePayEnabled();
-}
-
-void PageConfiguration::setApplePayEnabled(bool enabled)
-{
-    m_data.applePayEnabledOverride = enabled;
-}
-
 #endif
 
 } // namespace API

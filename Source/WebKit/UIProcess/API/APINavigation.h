@@ -49,6 +49,7 @@
 #include <wtf/ListHashSet.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/Ref.h>
+#include <wtf/RefCountable.h>
 #include <wtf/Variant.h>
 
 namespace WebCore {
@@ -86,7 +87,15 @@ struct SubstituteData {
     WebCore::SubstituteData::SessionHistoryVisibility sessionHistoryVisibility { WebCore::SubstituteData::SessionHistoryVisibility::Hidden };
 };
 
-class Navigation : public ObjectImpl<Object::Type::Navigation> {
+// FIXME: (rdar://170854276) Swift cannot spell RefPtr<AgentClusterKeyingReservation>, so it names this alias.
+using AgentClusterKeyingReservationRefPtr = RefPtr<WebKit::AgentClusterKeyingReservation>;
+// FIXME: (rdar://170854276) Swift cannot spell RefPtr<BrowsingWarning>, so it names this alias.
+using BrowsingWarningRefPtr = RefPtr<WebKit::BrowsingWarning>;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names these aliases.
+using SafeBrowsingCheckCallback = WTF::MoveOnlyArgument<Function<void()>>;
+using SafeBrowsingCheckCallbacks = Vector<Function<void()>>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APINavigation.swift") Navigation : public ObjectImpl<Object::Type::Navigation> {
     WTF_MAKE_NONCOPYABLE(Navigation);
 public:
     static Ref<Navigation> create(WebCore::ProcessIdentifier processID, RefPtr<WebKit::WebBackForwardListItem>&& currentAndTargetItem)
@@ -123,7 +132,8 @@ public:
     uint64_t sequenceNumber() const { return m_sequenceNumber; }
 
     const WebCore::ResourceRequest& originalRequest() const LIFETIME_BOUND { return m_originalRequest; }
-    void setCurrentRequest(WebCore::ResourceRequest&&);
+    // FIXME: (rdar://192229333) Swift cannot implement a member that takes an rvalue or a const reference, so these take their arguments by value.
+    void setCurrentRequest(WebCore::ResourceRequest);
     void upgradeCurrentInsecureRequest();
     const WebCore::ResourceRequest& currentRequest() const LIFETIME_BOUND { return m_currentRequest; }
 
@@ -140,7 +150,7 @@ public:
 
     void appendRedirectionURL(const WTF::URL&);
     Vector<WTF::URL> takeRedirectChain() { return WTF::move(m_redirectChain); }
-    size_t redirectChainIndex(const WTF::URL&);
+    size_t redirectChainIndex(WTF::URL);
 
     bool wasUserInitiated() const { return m_lastNavigationAction && !!m_lastNavigationAction->userGestureTokenIdentifier; }
     NODELETE bool isRequestFromClientOrUserInput() const;
@@ -219,7 +229,7 @@ public:
     WebCore::BrowsingContextGroupSwitchDecision browsingContextGroupSwitchDecisionForEmptyDocument() const { return m_browsingContextGroupSwitchDecisionForEmptyDocument; }
 
     // The most recent assignment handed out for this navigation, and the origin it was computed for.
-    void setAgentClusterAssignment(const WebCore::SecurityOriginData&, const WebCore::AgentClusterAssignment&, RefPtr<WebKit::AgentClusterKeyingReservation>&& = nullptr);
+    void setAgentClusterAssignment(WebCore::SecurityOriginData, WebCore::AgentClusterAssignment, AgentClusterKeyingReservationRefPtr = nullptr);
     void clearAgentClusterKeyingReservation();
     const WebCore::SecurityOriginData& agentClusterOrigin() const LIFETIME_BOUND { return m_agentClusterOrigin; }
     const std::optional<WebCore::AgentClusterAssignment>& agentClusterAssignment() const LIFETIME_BOUND { return m_agentClusterAssignment; }
@@ -230,9 +240,9 @@ public:
     void setSafeBrowsingCheckOngoing(size_t, bool);
     NODELETE bool safeBrowsingCheckOngoing(size_t);
     NODELETE bool safeBrowsingCheckOngoing();
-    void setSafeBrowsingWarning(RefPtr<WebKit::BrowsingWarning>&&);
-    NODELETE RefPtr<WebKit::BrowsingWarning> safeBrowsingWarning();
-    void whenSafeBrowsingCheckCompletes(Function<void()>&&);
+    void setSafeBrowsingWarning(BrowsingWarningRefPtr);
+    NODELETE BrowsingWarningRefPtr safeBrowsingWarning();
+    void whenSafeBrowsingCheckCompletes(SafeBrowsingCheckCallback);
     void fireSafeBrowsingCheckCompletionCallbacks();
     bool hadSafeBrowsingWarning() const { return m_hadSafeBrowsingWarning; }
     MonotonicTime requestStart() const { return m_requestStart; }

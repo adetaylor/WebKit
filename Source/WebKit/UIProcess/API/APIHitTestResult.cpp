@@ -22,6 +22,7 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<HitTestResult> HitTestResult::create(const WebKit::WebHitTestResultData& hitTestResultData, WebKit::WebPageProxy* page, RefPtr<JSHandle>&& domNodeHandle)
 {
     return adoptRef(*new HitTestResult(hitTestResultData, page, WTF::move(domNodeHandle)));

@@ -29,6 +29,7 @@
 #include "APIJSHandle.h"
 #include "APINavigation.h"
 #include "APIObject.h"
+#include "APIURLRequest.h"
 #include "APIUserInitiatedAction.h"
 #include "NavigationActionData.h"
 #include "WebHitTestResultData.h"
@@ -48,7 +49,9 @@ public:
     FrameInfo* targetFrame() const LIFETIME_BOUND { return m_targetFrame.get(); }
     const WTF::String& targetFrameName() const LIFETIME_BOUND { return m_targetFrameName; }
 
-    const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
+    SWIFT_UNAVAILABLE_IN_SWIFT const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
+    // For Swift, which imports a reference getter as an UnsafePointer: builds the API object with the one copy.
+    Ref<API::URLRequest> requestForSwift() const { return API::URLRequest::create(m_request); }
     const WTF::URL& originalURL() const LIFETIME_BOUND { return !m_originalURL.isNull() ? m_originalURL : m_request.url(); }
 
     WebCore::NavigationType navigationType() const { return m_navigationActionData.navigationType; }

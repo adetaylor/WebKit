@@ -38,12 +38,7 @@
 namespace API {
 using namespace WebKit;
 
-TargetedElementInfo::TargetedElementInfo(WebPageProxy& page, WebCore::TargetedElementInfo&& info)
-    : m_info(WTF::move(info))
-    , m_page(page)
-{
-}
-
+// FIXME: Move this to Swift when ObjectIdentifier and WeakPtr compare from Swift.
 bool TargetedElementInfo::isSameElement(const TargetedElementInfo& other) const
 {
     return m_info.nodeIdentifier == other.m_info.nodeIdentifier
@@ -51,6 +46,14 @@ bool TargetedElementInfo::isSameElement(const TargetedElementInfo& other) const
         && m_page == other.m_page;
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
+TargetedElementInfo::TargetedElementInfo(WebPageProxy& page, WebCore::TargetedElementInfo&& info)
+    : m_info(WTF::move(info))
+    , m_page(page)
+{
+}
+
+// FIXME: Move this to Swift when PageClient imports as a shared reference.
 WebCore::FloatRect TargetedElementInfo::boundsInWebView() const
 {
     RefPtr page = m_page.get();
@@ -60,15 +63,6 @@ WebCore::FloatRect TargetedElementInfo::boundsInWebView() const
     if (!pageClient)
         return { };
     return pageClient->rootViewToWebView(boundsInRootView());
-}
-
-void TargetedElementInfo::takeSnapshot(CompletionHandler<void(std::optional<WebCore::ShareableBitmapHandle>&&)>&& completion)
-{
-    RefPtr page = m_page.get();
-    if (!page)
-        return completion({ });
-
-    page->takeSnapshotForTargetedElement(*this, WTF::move(completion));
 }
 
 } // namespace API

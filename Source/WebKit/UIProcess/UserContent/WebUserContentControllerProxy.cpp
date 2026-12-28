@@ -192,6 +192,16 @@ Vector<std::pair<WebCompiledContentRuleListData, URL>> WebUserContentControllerP
 }
 #endif
 
+Ref<API::Array> WebUserContentControllerProxy::copyUserScriptsForSwift()
+{
+    return protect(userScripts())->copy();
+}
+
+void WebUserContentControllerProxy::addUserScriptForSwift(API::UserScript& userScript)
+{
+    addUserScript(userScript, InjectUserScriptImmediately::No);
+}
+
 void WebUserContentControllerProxy::addUserScript(API::UserScript& userScript, InjectUserScriptImmediately immediately)
 {
     Ref<API::ContentWorld> world = userScript.contentWorld();

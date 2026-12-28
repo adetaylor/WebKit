@@ -27,13 +27,11 @@
 
 #include "APIObject.h"
 #include <WebCore/ElementTargetingTypes.h>
+#include <WebCore/ShareableBitmap.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
+#include <wtf/RefCountable.h>
 #include <wtf/WeakPtr.h>
-
-namespace WebCore {
-class ShareableBitmapHandle;
-}
 
 namespace WebKit {
 class WebPageProxy;
@@ -41,7 +39,11 @@ class WebPageProxy;
 
 namespace API {
 
-class TargetedElementInfo final : public ObjectImpl<Object::Type::TargetedElementInfo> {
+// FIXME: (rdar://170854276) Swift cannot spell WebCore::RectEdges<bool>, so it names this alias.
+using TargetedElementOffsetEdges = WebCore::RectEdges<bool>;
+using SnapshotCompletion = WTF::MoveOnlyArgument<CompletionHandler<void(std::optional<WebCore::ShareableBitmapHandle>&&)>>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APITargetedElementInfo.swift") TargetedElementInfo final : public ObjectImpl<Object::Type::TargetedElementInfo> {
 public:
     static Ref<TargetedElementInfo> create(WebKit::WebPageProxy& page, WebCore::TargetedElementInfo&& info)
     {
@@ -50,32 +52,33 @@ public:
 
     explicit TargetedElementInfo(WebKit::WebPageProxy&, WebCore::TargetedElementInfo&&);
 
-    WebCore::RectEdges<bool> offsetEdges() const { return m_info.offsetEdges; }
+    TargetedElementOffsetEdges offsetEdges() const;
 
     const WTF::String& renderedText() const LIFETIME_BOUND { return m_info.renderedText; }
     const WTF::String& searchableText() const LIFETIME_BOUND { return m_info.searchableText; }
     const WTF::String& screenReaderText() const LIFETIME_BOUND { return m_info.screenReaderText; }
     const Vector<Vector<WTF::String>>& selectors() const LIFETIME_BOUND { return m_info.selectors; }
-    WebCore::PositionType positionType() const { return m_info.positionType; }
-    WebCore::FloatRect boundsInRootView() const { return m_info.boundsInRootView; }
+    WebCore::PositionType positionType() const;
+    WebCore::FloatRect boundsInRootView() const;
     WebCore::FloatRect boundsInWebView() const;
-    WebCore::FloatRect boundsInClientCoordinates() const { return m_info.boundsInClientCoordinates; }
+    WebCore::FloatRect boundsInClientCoordinates() const;
 
-    bool isNearbyTarget() const { return m_info.isNearbyTarget; }
-    bool isPseudoElement() const { return m_info.isPseudoElement; }
-    bool isInShadowTree() const { return m_info.isInShadowTree; }
-    bool isInVisibilityAdjustmentSubtree() const { return m_info.isInVisibilityAdjustmentSubtree; }
-    bool hasLargeReplacedDescendant() const { return m_info.hasLargeReplacedDescendant; }
-    bool hasAudibleMedia() const { return m_info.hasAudibleMedia; }
+    bool isNearbyTarget() const;
+    bool isPseudoElement() const;
+    bool isInShadowTree() const;
+    bool isInVisibilityAdjustmentSubtree() const;
+    bool hasLargeReplacedDescendant() const;
+    bool hasAudibleMedia() const;
 
     const HashSet<WTF::URL>& mediaAndLinkURLs() const LIFETIME_BOUND { return m_info.mediaAndLinkURLs; }
 
+    // FIXME: Move this to Swift when ObjectIdentifier and WeakPtr compare from Swift.
     NODELETE bool isSameElement(const TargetedElementInfo&) const;
 
-    WebCore::NodeIdentifier nodeIdentifier() const { return m_info.nodeIdentifier; }
-    WebCore::ScriptExecutionContextIdentifier documentIdentifier() const { return m_info.documentIdentifier; }
+    WebCore::NodeIdentifier nodeIdentifier() const;
+    WebCore::ScriptExecutionContextIdentifier documentIdentifier() const;
 
-    void takeSnapshot(CompletionHandler<void(std::optional<WebCore::ShareableBitmapHandle>&&)>&&);
+    void takeSnapshot(SnapshotCompletion);
 
 private:
     WebCore::TargetedElementInfo m_info;

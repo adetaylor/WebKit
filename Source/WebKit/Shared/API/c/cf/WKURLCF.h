@@ -28,12 +28,13 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-WK_EXPORT WKURLRef WKURLCreateWithCFURL(CFURLRef URL);
+WK_EXPORT WKURLRef WKURLCreateWithCFURL(CFURLRef URL) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT CFURLRef WKURLCopyCFURL(CFAllocatorRef alloc, WKURLRef URL) CF_RETURNS_RETAINED;
 
 #ifdef __cplusplus

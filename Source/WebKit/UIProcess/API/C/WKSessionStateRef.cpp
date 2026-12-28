@@ -32,10 +32,8 @@
 #include "SessionState.h"
 #include "WKAPICast.h"
 
-WKTypeID WKSessionStateGetTypeID()
-{
-    return WebKit::toAPI(API::SessionState::APIType);
-}
+// FIXME: (rdar://TBD) Move this to WKSessionStateRef.swift once Swift can pass API::Data::span() to decodeLegacySessionState
+// without `unsafe`.
 
 WKSessionStateRef WKSessionStateCreateFromData(WKDataRef data)
 {
@@ -44,9 +42,4 @@ WKSessionStateRef WKSessionStateCreateFromData(WKDataRef data)
         return nullptr;
 
     return WebKit::toAPILeakingRef(API::SessionState::create(WTF::move(sessionState)));
-}
-
-WKDataRef WKSessionStateCopyData(WKSessionStateRef sessionState)
-{
-    return WebKit::toAPILeakingRef(WebKit::encodeLegacySessionState(WebKit::toImpl(sessionState)->sessionState()));
 }

@@ -28,11 +28,13 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<Feature> Feature::uncheckedCreate(const WTF::String& name, const WTF::String& key, FeatureStatus status, FeatureCategory category, const WTF::String& details, bool defaultValue, bool hidden)
 {
     return adoptRef(*new Feature(name, key, status, category, details, defaultValue, hidden));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Feature::Feature(const WTF::String& name, const WTF::String& key, FeatureStatus status, FeatureCategory category, const WTF::String& details, bool defaultValue, bool hidden)
     : m_name(name)
     , m_key(key)

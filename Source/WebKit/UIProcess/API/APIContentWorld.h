@@ -38,9 +38,14 @@ class WebUserContentControllerProxy;
 
 namespace API {
 
-class ContentWorld final : public API::ObjectImpl<API::Object::Type::ContentWorld>, public CanMakeWeakPtr<ContentWorld> {
+class ContentWorld;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names these aliases.
+using ContentWorldWeakPtr = WeakPtr<ContentWorld>;
+using ContentWorldRefPtr = RefPtr<ContentWorld>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIContentWorld.swift") ContentWorld final : public API::ObjectImpl<API::Object::Type::ContentWorld>, public CanMakeWeakPtr<ContentWorld> {
 public:
-    NODELETE static OptionSet<WebKit::ContentWorldOption> defaultOptions();
+    NODELETE static WebKit::ContentWorldOptionSet defaultOptions();
     static ContentWorld* worldForIdentifier(WebKit::ContentWorldIdentifier);
     static Ref<ContentWorld> sharedWorldWithName(const WTF::String&, OptionSet<WebKit::ContentWorldOption> = defaultOptions() );
     static Ref<ContentWorld> createNamelessWorld(OptionSet<WebKit::ContentWorldOption>);
@@ -50,36 +55,45 @@ public:
     virtual ~ContentWorld();
 
     WebKit::ContentWorldIdentifier identifier() const { return m_identifier; }
-    const WTF::String& name() const LIFETIME_BOUND { return m_name; }
+    // FIXME: Swift cannot implement a member that returns a reference, so this returns the string by value.
+    WTF::String name() const;
+    // FIXME: Move this to Swift when WeakHashSet::add imports as safe.
     WebKit::ContentWorldData worldDataForProcess(WebKit::WebProcessProxy&) const;
 
-    bool allowAccessToClosedShadowRoots() const { return m_options.contains(WebKit::ContentWorldOption::AllowAccessToClosedShadowRoots); }
-    void setAllowAccessToClosedShadowRoots(bool value) { m_options.add(WebKit::ContentWorldOption::AllowAccessToClosedShadowRoots); }
+    bool allowAccessToClosedShadowRoots() const;
+    void setAllowAccessToClosedShadowRoots(bool value);
 
-    bool allowAutofill() const { return m_options.contains(WebKit::ContentWorldOption::AllowAutofill); }
-    void setAllowAutofill(bool value) { m_options.add(WebKit::ContentWorldOption::AllowAutofill); }
+    bool allowAutofill() const;
+    void setAllowAutofill(bool value);
 
-    bool allowElementUserInfo() const { return m_options.contains(WebKit::ContentWorldOption::AllowElementUserInfo); }
-    void setAllowElementUserInfo(bool value) { m_options.add(WebKit::ContentWorldOption::AllowElementUserInfo); }
+    bool allowElementUserInfo() const;
+    void setAllowElementUserInfo(bool value);
 
-    bool disableLegacyBuiltinOverrides() const { return m_options.contains(WebKit::ContentWorldOption::DisableLegacyBuiltinOverrides); }
-    void setDisableLegacyBuiltinOverrides(bool value) { m_options.add(WebKit::ContentWorldOption::DisableLegacyBuiltinOverrides); }
+    bool disableLegacyBuiltinOverrides() const;
+    void setDisableLegacyBuiltinOverrides(bool value);
 
-    bool allowJSHandleCreation() const { return m_options.contains(WebKit::ContentWorldOption::AllowJSHandleCreation); }
-    void setAllowJSHandleCreation() { m_options.add(WebKit::ContentWorldOption::AllowJSHandleCreation); }
+    bool allowJSHandleCreation() const;
+    void setAllowJSHandleCreation();
 
-    bool allowNodeSnapshotCreation() const { return m_options.contains(WebKit::ContentWorldOption::AllowNodeSnapshotCreation); }
-    void setAllowNodeSnapshotCreation() { m_options.add(WebKit::ContentWorldOption::AllowNodeSnapshotCreation); }
+    bool allowNodeSnapshotCreation() const;
+    void setAllowNodeSnapshotCreation();
 
     void addAssociatedUserContentControllerProxy(WebKit::WebUserContentControllerProxy&);
 
 private:
+    // The identifier and name registries live in Swift (APIContentWorld.swift). They hold weak references only,
+    // and the destructor never touches them: a stale entry resolves to null.
+    static void registerWorldWithIdentifier(uint64_t, ContentWorldWeakPtr);
+    static void registerWorldWithName(WTF::String, ContentWorldWeakPtr);
+    static ContentWorldRefPtr registeredWorldForIdentifier(uint64_t);
+    static ContentWorldRefPtr registeredWorldWithName(WTF::String);
+
     explicit ContentWorld(const WTF::String&, OptionSet<WebKit::ContentWorldOption>);
     explicit ContentWorld(WebKit::ContentWorldIdentifier);
 
     const WebKit::ContentWorldIdentifier m_identifier;
     const WTF::String m_name;
-    OptionSet<WebKit::ContentWorldOption> m_options;
+    WebKit::ContentWorldOptionSet m_options;
     mutable WeakHashSet<WebKit::WebProcessProxy> m_processes;
 };
 

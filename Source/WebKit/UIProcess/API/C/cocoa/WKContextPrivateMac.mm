@@ -40,44 +40,10 @@
 #import <wtf/BlockPtr.h>
 #import <wtf/RetainPtr.h>
 
-bool WKContextIsPlugInUpdateAvailable(WKContextRef, WKStringRef)
-{
-    return false;
-}
-
-void WKContextSetPluginLoadClientPolicy(WKContextRef, WKPluginLoadClientPolicy, WKStringRef, WKStringRef, WKStringRef)
-{
-}
-
-void WKContextClearPluginClientPolicies(WKContextRef)
-{
-}
-
-WKDictionaryRef WKContextCopyPlugInInfoForBundleIdentifier(WKContextRef contextRef, WKStringRef plugInBundleIdentifierRef)
-{
-    return 0;
-}
+// The other entries of this file are in WKContextPrivateMac.swift.
 
 void WKContextGetInfoForInstalledPlugIns(WKContextRef contextRef, WKContextGetInfoForInstalledPlugInsBlock block)
 {
-}
-
-void WKContextResetHSTSHosts(WKContextRef)
-{
-}
-
-void WKContextResetHSTSHostsAddedAfterDate(WKContextRef, double)
-{
-}
-
-void WKContextRegisterSchemeForCustomProtocol(WKContextRef context, WKStringRef scheme)
-{
-    WebKit::WebProcessPool::registerGlobalURLSchemeAsHavingCustomProtocolHandlers(WebKit::toWTFString(scheme));
-}
-
-void WKContextUnregisterSchemeForCustomProtocol(WKContextRef context, WKStringRef scheme)
-{
-    WebKit::WebProcessPool::unregisterGlobalURLSchemeAsHavingCustomProtocolHandlers(WebKit::toWTFString(scheme));
 }
 
 /* DEPRECATED -  Please use constants from WKPluginInformation instead. */
@@ -110,9 +76,4 @@ WKStringRef WKPlugInInfoUpdatePastLastBlockedVersionIsKnownAvailableKey()
 WKStringRef WKPlugInInfoIsSandboxedKey()
 {
     return WKPluginInformationHasSandboxProfileKey();
-}
-
-bool WKContextHandlesSafeBrowsing()
-{
-    return true;
 }

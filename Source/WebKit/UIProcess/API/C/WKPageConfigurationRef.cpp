@@ -27,13 +27,8 @@
 #include "WKPageConfigurationRef.h"
 
 #include "APIPageConfiguration.h"
-#include "APIWebsitePolicies.h"
-#include "BrowsingContextGroup.h"
 #include "WKAPICast.h"
-#include "WebPageGroup.h"
 #include "WebPageProxy.h"
-#include "WebProcessPool.h"
-#include "WebUserContentControllerProxy.h"
 
 #if ENABLE(APPLICATION_MANIFEST)
 #include "APIApplicationManifest.h"
@@ -41,55 +36,6 @@
 #endif
 
 using namespace WebKit;
-
-WKTypeID WKPageConfigurationGetTypeID()
-{
-    return toAPI(API::PageConfiguration::APIType);
-}
-
-WKPageConfigurationRef WKPageConfigurationCreate()
-{
-    return toAPILeakingRef(API::PageConfiguration::create());
-}
-
-WKContextRef WKPageConfigurationGetContext(WKPageConfigurationRef configuration)
-{
-    return toAPI(protect(protect(toImpl(configuration))->processPool()).get());
-}
-
-void WKPageConfigurationSetContext(WKPageConfigurationRef configuration, WKContextRef context)
-{
-    protect(toImpl(configuration))->setProcessPool(protect(toImpl(context)));
-}
-
-WKPageGroupRef WKPageConfigurationGetPageGroup(WKPageConfigurationRef)
-{
-    return nullptr;
-}
-
-void WKPageConfigurationSetPageGroup(WKPageConfigurationRef, WKPageGroupRef)
-{
-}
-
-WKUserContentControllerRef WKPageConfigurationGetUserContentController(WKPageConfigurationRef configuration)
-{
-    return toAPI(protect(protect(toImpl(configuration))->userContentController()).get());
-}
-
-void WKPageConfigurationSetUserContentController(WKPageConfigurationRef configuration, WKUserContentControllerRef userContentController)
-{
-    protect(toImpl(configuration))->setUserContentController(protect(toImpl(userContentController)));
-}
-
-WKPreferencesRef WKPageConfigurationGetPreferences(WKPageConfigurationRef configuration)
-{
-    return toAPI(protect(protect(toImpl(configuration))->preferences()).get());
-}
-
-void WKPageConfigurationSetPreferences(WKPageConfigurationRef configuration, WKPreferencesRef preferences)
-{
-    protect(toImpl(configuration))->setPreferences(protect(toImpl(preferences)));
-}
 
 WKPageRef WKPageConfigurationGetRelatedPage(WKPageConfigurationRef configuration)
 {
@@ -99,41 +45,6 @@ WKPageRef WKPageConfigurationGetRelatedPage(WKPageConfigurationRef configuration
 void WKPageConfigurationSetRelatedPage(WKPageConfigurationRef configuration, WKPageRef relatedPage)
 {
     toImpl(configuration)->setRelatedPage(protect(toImpl(relatedPage)));
-}
-
-WKWebsiteDataStoreRef WKPageConfigurationGetWebsiteDataStore(WKPageConfigurationRef configuration)
-{
-    return toAPI(protect(protect(toImpl(configuration))->websiteDataStore()).get());
-}
-
-void WKPageConfigurationSetWebsiteDataStore(WKPageConfigurationRef configuration, WKWebsiteDataStoreRef websiteDataStore)
-{
-    protect(toImpl(configuration))->setWebsiteDataStore(protect(toImpl(websiteDataStore)));
-}
-
-void WKPageConfigurationSetInitialCapitalizationEnabled(WKPageConfigurationRef configuration, bool enabled)
-{
-    toImpl(configuration)->setInitialCapitalizationEnabled(enabled);
-}
-
-void WKPageConfigurationSetBackgroundCPULimit(WKPageConfigurationRef configuration, double cpuLimit)
-{
-    toImpl(configuration)->setCPULimit(cpuLimit);
-}
-
-void WKPageConfigurationSetAllowTestOnlyIPC(WKPageConfigurationRef configuration, bool allowTestOnlyIPC)
-{
-    toImpl(configuration)->setAllowTestOnlyIPC(allowTestOnlyIPC);
-}
-
-void WKPageConfigurationSetShouldSendConsoleLogsToUIProcessForTesting(WKPageConfigurationRef configuration, bool should)
-{
-    toImpl(configuration)->setShouldSendConsoleLogsToUIProcessForTesting(should);
-}
-
-void WKPageConfigurationSetPortsForUpgradingInsecureSchemeForTesting(WKPageConfigurationRef configuration, uint16_t upgradeFromInsecurePort, uint16_t upgradeToSecurePort)
-{
-    toImpl(configuration)->setPortsForUpgradingInsecureSchemeForTesting(upgradeFromInsecurePort, upgradeToSecurePort);
 }
 
 void WKPageConfigurationSetApplicationManifest(WKPageConfigurationRef configuration, WKStringRef json, WKURLRef manifestURL, WKURLRef documentURL)
@@ -147,14 +58,4 @@ void WKPageConfigurationSetApplicationManifest(WKPageConfigurationRef configurat
     UNUSED_PARAM(manifestURL);
     UNUSED_PARAM(documentURL);
 #endif
-}
-
-WKWebsitePoliciesRef WKPageConfigurationGetDefaultWebsitePolicies(WKPageConfigurationRef configuration)
-{
-    return toAPI(protect(protect(toImpl(configuration))->defaultWebsitePolicies()).get());
-}
-
-void WKPageConfigurationSetDefaultWebsitePolicies(WKPageConfigurationRef configuration, WKWebsitePoliciesRef policies)
-{
-    protect(toImpl(configuration))->setDefaultWebsitePolicies(protect(toImpl(policies)));
 }

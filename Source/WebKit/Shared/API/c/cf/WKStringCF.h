@@ -28,12 +28,13 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-WK_EXPORT WKStringRef WKStringCreateWithCFString(CFStringRef string);
+WK_EXPORT WKStringRef WKStringCreateWithCFString(CFStringRef string) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT CFStringRef WKStringCopyCFString(CFAllocatorRef alloc, WKStringRef string) CF_RETURNS_RETAINED;
 
 #ifdef __cplusplus

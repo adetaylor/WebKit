@@ -28,16 +28,19 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<SessionState> SessionState::create(WebKit::SessionState sessionState)
 {
     return adoptRef(*new SessionState(WTF::move(sessionState)));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 SessionState::SessionState(WebKit::SessionState sessionState)
     : m_sessionState(WTF::move(sessionState))
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 SessionState::~SessionState() = default;
 
 } // namespace API

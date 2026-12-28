@@ -26,25 +26,29 @@
 #pragma once
 
 #include "APIObject.h"
+#include "ContentWorldShared.h"
+#include <wtf/OptionSet.h>
 #include <wtf/text/WTFString.h>
-
-namespace WebKit {
-enum class ContentWorldOption : uint8_t;
-}
 
 namespace API {
 
-class ContentWorldConfiguration : public ObjectImpl<Object::Type::ContentWorldConfiguration> {
+class ContentWorldConfiguration;
+
+// FIXME: (rdar://170854276) Swift cannot spell a Ref of a class, so it names this alias.
+using ContentWorldConfigurationRef = Ref<ContentWorldConfiguration>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIContentWorldConfiguration.swift") ContentWorldConfiguration : public ObjectImpl<Object::Type::ContentWorldConfiguration> {
 public:
     static Ref<ContentWorldConfiguration> create();
 
     explicit ContentWorldConfiguration();
     virtual ~ContentWorldConfiguration();
 
-    Ref<ContentWorldConfiguration> copy() const;
+    ContentWorldConfigurationRef copy() const;
 
-    NODELETE const WTF::String& name() const LIFETIME_BOUND;
-    void setName(WTF::String&&);
+    // FIXME: Swift cannot implement a member that returns a reference or takes an rvalue reference, so these take and return the string by value.
+    NODELETE WTF::String name() const;
+    void setName(WTF::String);
 
     NODELETE bool allowAccessToClosedShadowRoots() const;
     NODELETE void setAllowAccessToClosedShadowRoots(bool);
@@ -67,7 +71,7 @@ public:
     NODELETE bool isInspectable() const;
     NODELETE void setInspectable(bool);
 
-    NODELETE OptionSet<WebKit::ContentWorldOption> optionSet() const;
+    NODELETE WebKit::ContentWorldOptionSet optionSet() const;
 
 private:
     struct Data {

@@ -36,28 +36,15 @@
 
 namespace API {
 
-OptionSet<WebKit::ContentWorldOption> ContentWorld::defaultOptions()
-{
-    return WebKit::ContentWorldOption::Inspectable;
-}
-
-NODELETE static HashMap<WTF::String, WeakRef<ContentWorld>>& sharedWorldNameMap()
-{
-    static NeverDestroyed<HashMap<WTF::String, WeakRef<ContentWorld>>> sharedMap;
-    return sharedMap;
-}
-
-NODELETE static HashMap<WebKit::ContentWorldIdentifier, WeakRef<ContentWorld>>& sharedWorldIdentifierMap()
-{
-    static NeverDestroyed<HashMap<WebKit::ContentWorldIdentifier, WeakRef<ContentWorld>>> sharedMap;
-    return sharedMap;
-}
-
+// FIXME: (rdar://192229199) Swift cannot implement a member that returns a foreign reference type: move this to Swift when it can.
 ContentWorld* ContentWorld::worldForIdentifier(WebKit::ContentWorldIdentifier identifier)
 {
     if (identifier == WebKit::pageContentWorldIdentifier())
         return &pageContentWorldSingleton();
-    return sharedWorldIdentifierMap().get(identifier);
+    // The registry holds a weak reference, so the temporary RefPtr is never the last owner of a live world.
+    RefPtr world = registeredWorldForIdentifier(identifier.object().toUInt64());
+    ContentWorld* rawWorld = world.get();
+    return rawWorld;
 }
 
 static WebKit::ContentWorldIdentifier generateIdentifier()
@@ -72,15 +59,16 @@ static WebKit::ContentWorldIdentifier generateIdentifier()
     return WebKit::ContentWorldIdentifier::generate();
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ContentWorld::ContentWorld(const WTF::String& name, OptionSet<WebKit::ContentWorldOption> options)
     : m_identifier(generateIdentifier())
     , m_name(name)
     , m_options(options)
 {
-    auto addResult = sharedWorldIdentifierMap().add(m_identifier, *this);
-    ASSERT_UNUSED(addResult, addResult.isNewEntry);
+    registerWorldWithIdentifier(m_identifier.object().toUInt64(), ContentWorldWeakPtr { *this });
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ContentWorld::ContentWorld(WebKit::ContentWorldIdentifier identifier)
     : m_identifier(identifier)
     , m_options(defaultOptions())
@@ -88,53 +76,50 @@ ContentWorld::ContentWorld(WebKit::ContentWorldIdentifier identifier)
     ASSERT(m_identifier == WebKit::pageContentWorldIdentifier());
 }
 
+// FIXME: (rdar://192229199) Swift cannot implement a static member that returns a Ref of a foreign reference type: move this to Swift when it can.
 Ref<ContentWorld> ContentWorld::sharedWorldWithName(const WTF::String& name, OptionSet<WebKit::ContentWorldOption> options)
 {
-    RefPtr<ContentWorld> newContentWorld;
-    auto result = sharedWorldNameMap().ensure(name, [&] {
-        newContentWorld = adoptRef(*new ContentWorld(name, options));
-        return WeakRef { *newContentWorld };
-    });
-    return newContentWorld ? newContentWorld.releaseNonNull() : Ref { result.iterator->value.get() };
+    if (RefPtr existing = registeredWorldWithName(name))
+        return existing.releaseNonNull();
+    Ref newContentWorld = adoptRef(*new ContentWorld(name, options));
+    registerWorldWithName(name, ContentWorldWeakPtr { newContentWorld.get() });
+    return newContentWorld;
 }
 
+// FIXME: (rdar://192229199) Swift cannot implement a static member that returns a Ref of a foreign reference type: move this to Swift when it can.
 Ref<ContentWorld> ContentWorld::createNamelessWorld(OptionSet<WebKit::ContentWorldOption> options)
 {
     return adoptRef(*new ContentWorld(nullString(), options));
 }
 
+// FIXME: (rdar://192229199) Swift cannot implement a member that returns a foreign reference type: move this to Swift when it can.
 ContentWorld& ContentWorld::pageContentWorldSingleton()
 {
     static NeverDestroyed<Ref<ContentWorld>> world(adoptRef(*new ContentWorld(WebKit::pageContentWorldIdentifier())));
     return world.get();
 }
 
+// FIXME: (rdar://192229199) Swift cannot implement a member that returns a foreign reference type: move this to Swift when it can.
 ContentWorld& ContentWorld::defaultClientWorldSingleton()
 {
     static NeverDestroyed<Ref<ContentWorld>> world(adoptRef(*new ContentWorld(WTF::String { }, defaultOptions())));
     return world.get();
 }
 
-ContentWorld::~ContentWorld()
-{
-    ASSERT(m_identifier != WebKit::pageContentWorldIdentifier());
-
-    auto result = sharedWorldIdentifierMap().take(m_identifier);
-    ASSERT_UNUSED(result, result.get() == this || m_identifier == WebKit::pageContentWorldIdentifier());
-
-    if (!name().isNull()) {
-        auto taken = sharedWorldNameMap().take(name());
-        ASSERT_UNUSED(taken, taken.get() == this);
-    }
-
-    for (Ref process : m_processes)
-        process->send(Messages::WebProcess::ContentWorldDestroyed(m_identifier), 0);
-}
-
+// FIXME: Move this to Swift when WeakHashSet::add imports as safe.
 WebKit::ContentWorldData ContentWorld::worldDataForProcess(WebKit::WebProcessProxy& process) const
 {
     m_processes.add(process);
     return { m_identifier, m_name, m_options };
+}
+
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
+ContentWorld::~ContentWorld()
+{
+    ASSERT(m_identifier != WebKit::pageContentWorldIdentifier());
+
+    for (Ref process : m_processes)
+        process->send(Messages::WebProcess::ContentWorldDestroyed(m_identifier), 0);
 }
 
 } // namespace API

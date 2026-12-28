@@ -33,9 +33,11 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 ScriptMessage::~ScriptMessage() = default;
 
 #if PLATFORM(COCOA)
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ScriptMessage::ScriptMessage(RetainPtr<id>&& body, WebKit::WebPageProxy& page, Ref<API::FrameInfo>&& frame, RetainPtr<NSString>&& name, Ref<API::ContentWorld>&& world)
     : m_body(WTF::move(body))
     , m_cocoaName(WTF::move(name))
@@ -44,6 +46,7 @@ ScriptMessage::ScriptMessage(RetainPtr<id>&& body, WebKit::WebPageProxy& page, R
     , m_world(WTF::move(world)) { }
 #endif
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ScriptMessage::ScriptMessage(RefPtr<API::Object>&& body, WebKit::WebPageProxy& page, Ref<API::FrameInfo>&& frame, const WTF::String& name, Ref<API::ContentWorld>&& world)
     : m_apiBody(WTF::move(body))
     , m_page(page)

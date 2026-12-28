@@ -40,18 +40,36 @@ struct WebsitePoliciesData;
 
 namespace API {
 
-class WebsitePolicies final : public API::ObjectImpl<API::Object::Type::WebsitePolicies>, public CanMakeWeakPtr<WebsitePolicies> {
+// FIXME: (rdar://170854276) Swift cannot spell a RefPtr of a class, so it names these aliases.
+using WebsiteDataStoreRefPtr = RefPtr<WebKit::WebsiteDataStore>;
+using UserContentControllerRefPtr = RefPtr<WebKit::WebUserContentControllerProxy>;
+
+class WebsitePolicies;
+using WebsitePoliciesRef = Ref<WebsitePolicies>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIWebsitePolicies.swift") WebsitePolicies final : public API::ObjectImpl<API::Object::Type::WebsitePolicies>, public CanMakeWeakPtr<WebsitePolicies> {
 public:
     static Ref<WebsitePolicies> create() { return adoptRef(*new WebsitePolicies); }
     WebsitePolicies();
     ~WebsitePolicies();
 
-    Ref<WebsitePolicies> copy() const;
+    WebsitePoliciesRef copy() const;
 
     WebKit::WebsitePoliciesData dataForProcess(WebKit::WebProcessProxy&) const;
 
     const WebCore::ContentExtensionEnablement& contentExtensionEnablement() const LIFETIME_BOUND { return m_data.contentExtensionEnablement; }
     void setContentExtensionEnablement(WebCore::ContentExtensionEnablement&& enablement) { m_data.contentExtensionEnablement = WTF::move(enablement); }
+
+    // FIXME: (rdar://TBD) Remove these by-value accessors for WKWebsitePolicies.swift once Swift can read a std::pair and
+    // build an OptionSet or an optional.
+    bool contentBlockersEnabledForSwift() const { return m_data.contentExtensionEnablement.first == WebCore::ContentExtensionDefaultEnablement::Enabled; }
+    void setContentBlockersEnabledForSwift(bool enabled) { m_data.contentExtensionEnablement = { enabled ? WebCore::ContentExtensionDefaultEnablement::Enabled : WebCore::ContentExtensionDefaultEnablement::Disabled, { } }; }
+    bool allowsAutoplayQuirkForSwift(WebKit::WebsiteAutoplayQuirk quirk) const { return m_data.allowedAutoplayQuirks.contains(quirk); }
+    void clearAllowedAutoplayQuirksForSwift() { m_data.allowedAutoplayQuirks = { }; }
+    void allowAutoplayQuirkForSwift(WebKit::WebsiteAutoplayQuirk quirk) { m_data.allowedAutoplayQuirks.add(quirk); }
+    bool globalPrivacyControlEnabledForSwift() const { return m_data.globalPrivacyControlEnabled.value_or(false); }
+    void setGlobalPrivacyControlEnabledForSwift(bool enabled) { m_data.globalPrivacyControlEnabled = enabled; }
+    void setWebsiteDataStoreForSwift(WebKit::WebsiteDataStore*);
 
     void setActiveContentRuleListActionPatterns(HashMap<WTF::String, Vector<WTF::String>>&& patterns) { m_data.activeContentRuleListActionPatterns = WTF::move(patterns); }
     const HashMap<WTF::String, Vector<WTF::String>>& activeContentRuleListActionPatterns() const LIFETIME_BOUND { return m_data.activeContentRuleListActionPatterns; }
@@ -74,10 +92,10 @@ public:
     void setPopUpPolicy(WebKit::WebsitePopUpPolicy policy) { m_data.popUpPolicy = policy; }
 
     WebKit::WebsiteDataStore* websiteDataStore() const LIFETIME_BOUND { return m_websiteDataStore.get(); }
-    void setWebsiteDataStore(RefPtr<WebKit::WebsiteDataStore>&&);
+    void setWebsiteDataStore(WebsiteDataStoreRefPtr);
     
     WebKit::WebUserContentControllerProxy* userContentController() const LIFETIME_BOUND { return m_userContentController.get(); }
-    void setUserContentController(RefPtr<WebKit::WebUserContentControllerProxy>&&);
+    void setUserContentController(UserContentControllerRefPtr);
 
     void setCustomUserAgent(WTF::String&& customUserAgent) { m_data.customUserAgent = WTF::move(customUserAgent); }
     const WTF::String& customUserAgent() const LIFETIME_BOUND { return m_data.customUserAgent; }
@@ -170,8 +188,9 @@ public:
     bool prefersIsolatedProcess() const { return m_data.prefersIsolatedProcess; }
     void setPrefersIsolatedProcess(bool prefersIsolatedProcess) { m_data.prefersIsolatedProcess = prefersIsolatedProcess; }
 
-    NODELETE const WebCore::ResourceRequest& alternateRequest() const LIFETIME_BOUND;
-    void setAlternateRequest(WebCore::ResourceRequest&&);
+    // FIXME: (rdar://192229333) Swift cannot implement a member that returns a reference or takes an rvalue reference, so these use values.
+    NODELETE WebCore::ResourceRequest alternateRequest() const;
+    void setAlternateRequest(WebCore::ResourceRequest);
 
     bool allowsJSHandleCreationInPageWorld() const { return m_data.allowsJSHandleCreationInPageWorld; }
     void setAllowsJSHandleCreationInPageWorld(bool allows) { m_data.allowsJSHandleCreationInPageWorld = allows; }

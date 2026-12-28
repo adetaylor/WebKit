@@ -27,6 +27,7 @@
 #define WKMutableArray_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 #include <stddef.h>
 
 #ifndef __cplusplus
@@ -37,8 +38,8 @@
 extern "C" {
 #endif
 
-WK_EXPORT WKMutableArrayRef WKMutableArrayCreate(void);
-WK_EXPORT WKMutableArrayRef WKMutableArrayCreateWithCapacity(size_t capacity);
+WK_EXPORT WKMutableArrayRef WKMutableArrayCreate(void) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKMutableArrayRef WKMutableArrayCreateWithCapacity(size_t capacity) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT void WKArrayAppendItem(WKMutableArrayRef array, WKTypeRef item);
 

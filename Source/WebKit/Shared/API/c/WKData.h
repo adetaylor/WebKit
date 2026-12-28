@@ -27,6 +27,7 @@
 #define WKData_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #include <stddef.h>
 
@@ -38,7 +39,7 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKDataGetTypeID(void);
 
-WK_EXPORT WKDataRef WKDataCreate(const unsigned char* bytes, size_t size);
+WK_EXPORT WKDataRef WKDataCreate(const unsigned char* bytes, size_t size) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT const unsigned char* WKDataGetBytes(WKDataRef data);
 WK_EXPORT size_t WKDataGetSize(WKDataRef data);

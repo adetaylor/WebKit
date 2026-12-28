@@ -27,6 +27,7 @@
 #define WKWebArchiveRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #include <stddef.h>
 
@@ -36,14 +37,14 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKWebArchiveGetTypeID();
 
-WK_EXPORT WKWebArchiveRef WKWebArchiveCreate(WKWebArchiveResourceRef mainResource, WKArrayRef subresources, WKArrayRef subframeArchives);
-WK_EXPORT WKWebArchiveRef WKWebArchiveCreateWithData(WKDataRef data);
-WK_EXPORT WKWebArchiveRef WKWebArchiveCreateFromRange(WKBundleRangeHandleRef range);
+WK_EXPORT WKWebArchiveRef WKWebArchiveCreate(WKWebArchiveResourceRef mainResource, WKArrayRef subresources, WKArrayRef subframeArchives) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKWebArchiveRef WKWebArchiveCreateWithData(WKDataRef data) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKWebArchiveRef WKWebArchiveCreateFromRange(WKBundleRangeHandleRef range) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKWebArchiveResourceRef WKWebArchiveCopyMainResource(WKWebArchiveRef webArchive);
-WK_EXPORT WKArrayRef WKWebArchiveCopySubresources(WKWebArchiveRef webArchive);
-WK_EXPORT WKArrayRef WKWebArchiveCopySubframeArchives(WKWebArchiveRef webArchive);
-WK_EXPORT WKDataRef WKWebArchiveCopyData(WKWebArchiveRef webArchive);
+WK_EXPORT WKWebArchiveResourceRef WKWebArchiveCopyMainResource(WKWebArchiveRef webArchive) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKWebArchiveCopySubresources(WKWebArchiveRef webArchive) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKWebArchiveCopySubframeArchives(WKWebArchiveRef webArchive) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKDataRef WKWebArchiveCopyData(WKWebArchiveRef webArchive) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

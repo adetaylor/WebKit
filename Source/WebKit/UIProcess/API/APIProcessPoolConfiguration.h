@@ -43,7 +43,12 @@ namespace API {
 #define DEFAULT_CAPTURE_DISPLAY_IN_UI_PROCESS false
 #endif
 
-class ProcessPoolConfiguration final : public ObjectImpl<Object::Type::ProcessPoolConfiguration> {
+class ProcessPoolConfiguration;
+
+// FIXME: (rdar://170854276) Swift cannot spell a Ref of a class, so it names this alias.
+using ProcessPoolConfigurationRef = Ref<ProcessPoolConfiguration>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIProcessPoolConfiguration.swift") ProcessPoolConfiguration final : public ObjectImpl<Object::Type::ProcessPoolConfiguration> {
 public:
     static Ref<ProcessPoolConfiguration> create();
 

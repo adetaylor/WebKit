@@ -30,11 +30,6 @@
 #include "APIScriptMessage.h"
 #include "WKAPICast.h"
 
-WKTypeID WKScriptMessageGetTypeID()
-{
-    return WebKit::toAPI(API::ScriptMessage::APIType);
-}
-
 WKTypeRef WKScriptMessageGetBody(WKScriptMessageRef message)
 {
     return WebKit::toAPI(WebKit::toImpl(message)->apiBody());

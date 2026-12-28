@@ -36,6 +36,8 @@
 
 using namespace WebKit;
 
+// The other entries of WKMockMediaDevice.h are in WKMockMediaDevice.swift.
+
 void WKAddMockMediaDevice(WKContextRef context, WKStringRef persistentId, WKStringRef label, WKStringRef type, WKDictionaryRef properties, bool isDefault)
 {
 #if ENABLE(MEDIA_STREAM)
@@ -74,24 +76,4 @@ void WKAddMockMediaDevice(WKContextRef context, WKStringRef persistentId, WKStri
 
     protect(toImpl(context))->addMockMediaDevice({ protect(WebKit::toImpl(persistentId))->string(), protect(WebKit::toImpl(label))->string(), flags, isDefault, WTF::move(deviceProperties) });
 #endif
-}
-
-void WKClearMockMediaDevices(WKContextRef context)
-{
-    protect(toImpl(context))->clearMockMediaDevices();
-}
-
-void WKRemoveMockMediaDevice(WKContextRef context, WKStringRef persistentId)
-{
-    protect(toImpl(context))->removeMockMediaDevice(protect(WebKit::toImpl(persistentId))->string());
-}
-
-void WKResetMockMediaDevices(WKContextRef context)
-{
-    protect(toImpl(context))->resetMockMediaDevices();
-}
-
-void WKSetMockMediaDeviceIsEphemeral(WKContextRef context, WKStringRef persistentId, bool isEphemeral)
-{
-    protect(toImpl(context))->setMockMediaDeviceIsEphemeral(protect(WebKit::toImpl(persistentId))->string(), isEphemeral);
 }

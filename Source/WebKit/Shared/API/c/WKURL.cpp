@@ -28,11 +28,6 @@
 
 #include "WKAPICast.h"
 
-WKTypeID WKURLGetTypeID()
-{
-    return WebKit::toAPI(API::URL::APIType);
-}
-
 WKURLRef WKURLCreateWithUTF8CString(const char* string)
 {
     return WebKit::toAPILeakingRef(API::URL::create(String::fromUTF8(string)));
@@ -46,34 +41,4 @@ WKURLRef WKURLCreateWithUTF8String(const char* string, size_t length)
 WKURLRef WKURLCreateWithBaseURL(WKURLRef baseURL, const char* relative)
 {
     return WebKit::toAPILeakingRef(API::URL::create(protect(WebKit::toImpl(baseURL)).get(), String::fromUTF8(relative)));
-}
-
-WKStringRef WKURLCopyString(WKURLRef url)
-{
-    return WebKit::toCopiedAPI(WebKit::toImpl(url)->string());
-}
-
-bool WKURLIsEqual(WKURLRef a, WKURLRef b)
-{
-    return API::URL::equals(*protect(WebKit::toImpl(a)), *protect(WebKit::toImpl(b)));
-}
-
-WKStringRef WKURLCopyHostName(WKURLRef url)
-{
-    return WebKit::toCopiedAPI(protect(WebKit::toImpl(url))->host());
-}
-
-WKStringRef WKURLCopyScheme(WKURLRef url)
-{
-    return WebKit::toCopiedAPI(protect(WebKit::toImpl(url))->protocol());
-}
-
-WK_EXPORT WKStringRef WKURLCopyPath(WKURLRef url)
-{
-    return WebKit::toCopiedAPI(protect(WebKit::toImpl(url))->path());
-}
-
-WKStringRef WKURLCopyLastPathComponent(WKURLRef url)
-{
-    return WebKit::toCopiedAPI(protect(WebKit::toImpl(url))->lastPathComponent());
 }

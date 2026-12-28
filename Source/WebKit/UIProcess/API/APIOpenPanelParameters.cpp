@@ -35,54 +35,19 @@
 namespace API {
 using namespace WebCore;
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<OpenPanelParameters> OpenPanelParameters::create(const FileChooserSettings& settings)
 {
     return adoptRef(*new OpenPanelParameters(settings));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 OpenPanelParameters::OpenPanelParameters(const FileChooserSettings& settings)
     : m_settings(settings)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 OpenPanelParameters::~OpenPanelParameters() = default;
-
-Ref<API::Array> OpenPanelParameters::acceptMIMETypes() const
-{
-    return API::Array::createStringArray(m_settings.acceptMIMETypes);
-}
-
-Ref<API::Array> OpenPanelParameters::acceptFileExtensions() const
-{
-    return API::Array::createStringArray(m_settings.acceptFileExtensions);
-}
-
-Ref<API::Array> OpenPanelParameters::allowedMIMETypes() const
-{
-    return API::Array::createStringArray(WebCore::MIMETypeRegistry::allowedMIMETypes(m_settings.acceptMIMETypes, m_settings.acceptFileExtensions));
-}
-
-Ref<API::Array> OpenPanelParameters::allowedFileExtensions() const
-{
-#if PLATFORM(MAC)
-    auto acceptMIMETypes = m_settings.acceptMIMETypes;
-
-    // On macOS allow selecting HEIF/HEIC images if acceptMIMETypes or acceptFileExtensions include at least
-    // one MIME type which CG supports encoding to.
-    if (MIMETypeRegistry::containsImageMIMETypeForEncoding(acceptMIMETypes, m_settings.acceptFileExtensions)) {
-        acceptMIMETypes.append("image/heif"_s);
-        acceptMIMETypes.append("image/heic"_s);
-    }
-    
-    return API::Array::createStringArray(WebCore::MIMETypeRegistry::allowedFileExtensions(acceptMIMETypes, m_settings.acceptFileExtensions));
-#else
-    return API::Array::createStringArray(WebCore::MIMETypeRegistry::allowedFileExtensions(m_settings.acceptMIMETypes, m_settings.acceptFileExtensions));
-#endif
-}
-
-Ref<API::Array> OpenPanelParameters::selectedFileNames() const
-{
-    return API::Array::createStringArray(m_settings.selectedFiles);
-}
 
 } // namespace WebCore

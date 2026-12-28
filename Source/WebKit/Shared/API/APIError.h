@@ -104,6 +104,12 @@ public:
     const WTF::String& failingURL() const LIFETIME_BOUND { return m_platformError.failingURL().string(); }
     const WTF::String& localizedDescription() const LIFETIME_BOUND { return m_platformError.localizedDescription(); }
 
+    // FIXME: (rdar://TBD) Remove these by-value accessors, which only Swift calls, once Swift can borrow the getters above.
+    static WTF::String webKitErrorDomainForSwift() { return webKitErrorDomain(); }
+    WTF::String domainForSwift() const { return domain(); }
+    WTF::String failingURLForSwift() const { return failingURL(); }
+    WTF::String localizedDescriptionForSwift() const { return localizedDescription(); }
+
     const WebCore::ResourceError& platformError() const LIFETIME_BOUND { return m_platformError; }
     const RefPtr<Error> underlyingError() const { return m_underlyingError; }
 

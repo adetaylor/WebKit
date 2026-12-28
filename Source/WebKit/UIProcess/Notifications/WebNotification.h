@@ -36,6 +36,10 @@
 #include <wtf/RefPtr.h>
 #include <wtf/text/WTFString.h>
 
+namespace API {
+class Data;
+}
+
 namespace WebCore {
 enum class NotificationDirection : uint8_t;
 struct NotificationData;
@@ -82,6 +86,16 @@ public:
         return identifier();
     }
     RefPtr<IPC::Connection> sourceConnection() const { return m_sourceConnection.get(); }
+
+    // FIXME: (rdar://TBD) Remove these by-value accessors for WKNotification.swift once Swift can call the getters safely.
+    String langForSwift() const { return m_data.language; }
+    String dirStringForSwift() const;
+    uint64_t identifierForSwift() const { return identifier().toUInt64(); }
+    bool hasDataStoreIdentifierForSwift() const { return m_dataStoreIdentifier.has_value(); }
+    String dataStoreIdentifierStringForSwift() const { return m_dataStoreIdentifier ? m_dataStoreIdentifier->toString() : String { }; }
+    Ref<API::Data> coreNotificationIDDataForSwift() const;
+    bool hasSilentForSwift() const { return m_data.silent.has_value(); }
+    bool silentForSwift() const { return m_data.silent.value_or(false); }
 
 private:
     WebNotification(const WebCore::NotificationData&, std::optional<WebPageProxyIdentifier>, const std::optional<WTF::UUID>& dataStoreIdentifier, IPC::Connection*);

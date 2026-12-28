@@ -35,7 +35,6 @@
 #include "APIURLRequest.h"
 #include "AuthenticationChallengeProxy.h"
 #include "DownloadProxy.h"
-#include "GPUProcessProxy.h"
 #include "LegacyGlobalSettings.h"
 #include "WKAPICast.h"
 #include "WKArray.h"
@@ -43,7 +42,6 @@
 #include "WKContextHistoryClientImpl.h"
 #include "WKRetainPtr.h"
 #include "WKString.h"
-#include "WKWebsiteDataStoreRef.h"
 #include "WebContextInjectedBundleClient.h"
 #include "WebFrameProxy.h"
 #include "WebPageProxy.h"
@@ -55,41 +53,10 @@
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/WTFString.h>
 
-// Supplements
-#include "WebGeolocationManagerProxy.h"
-#include "WebNotificationManagerProxy.h"
-
 namespace API {
 template<> struct ClientTraits<WKContextDownloadClientBase> {
     typedef std::tuple<WKContextDownloadClientV0, WKContextDownloadClientV1> Versions;
 };
-}
-
-WKTypeID WKContextGetTypeID()
-{
-    return WebKit::toAPI(WebKit::WebProcessPool::APIType);
-}
-
-WKContextRef WKContextCreate()
-{
-    auto configuration = API::ProcessPoolConfiguration::create();
-    return WebKit::toAPILeakingRef(WebKit::WebProcessPool::create(configuration));
-}
-
-WKContextRef WKContextCreateWithInjectedBundlePath(WKStringRef pathRef)
-{
-    auto configuration = API::ProcessPoolConfiguration::create();
-    configuration->setInjectedBundlePath(WebKit::toWTFString(pathRef));
-
-    return WebKit::toAPILeakingRef(WebKit::WebProcessPool::create(configuration));
-}
-
-WKContextRef WKContextCreateWithConfiguration(WKContextConfigurationRef configuration)
-{
-    RefPtr<API::ProcessPoolConfiguration> apiConfiguration = WebKit::toImpl(configuration);
-    if (!apiConfiguration)
-        apiConfiguration = API::ProcessPoolConfiguration::create();
-    return WebKit::toAPILeakingRef(WebKit::WebProcessPool::create(*apiConfiguration));
 }
 
 void WKContextSetClient(WKContextRef contextRef, const WKContextClientBase* wkClient)
@@ -243,72 +210,6 @@ WKCacheModel WKContextGetCacheModel(WKContextRef contextRef)
     return WebKit::toAPI(WebKit::LegacyGlobalSettings::singleton().cacheModel());
 }
 
-void WKContextSetMaximumNumberOfProcesses(WKContextRef, unsigned)
-{
-    // Deprecated.
-}
-
-unsigned WKContextGetMaximumNumberOfProcesses(WKContextRef)
-{
-    // Deprecated.
-    return std::numeric_limits<unsigned>::max();
-}
-
-void WKContextSetAlwaysUsesComplexTextCodePath(WKContextRef contextRef, bool alwaysUseComplexTextCodePath)
-{
-    protect(WebKit::toImpl(contextRef))->setAlwaysUsesComplexTextCodePath(alwaysUseComplexTextCodePath);
-}
-
-void WKContextSetDisableFontSubpixelAntialiasingForTesting(WKContextRef contextRef, bool disable)
-{
-    protect(WebKit::toImpl(contextRef))->setDisableFontSubpixelAntialiasingForTesting(disable);
-}
-
-void WKContextSetAdditionalPluginsDirectory(WKContextRef contextRef, WKStringRef pluginsDirectory)
-{
-    UNUSED_PARAM(contextRef);
-    UNUSED_PARAM(pluginsDirectory);
-}
-
-void WKContextRefreshPlugIns(WKContextRef context)
-{
-    UNUSED_PARAM(context);
-}
-
-void WKContextRegisterURLSchemeAsEmptyDocument(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->registerURLSchemeAsEmptyDocument(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextRegisterURLSchemeAsSecure(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->registerURLSchemeAsSecure(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextRegisterURLSchemeAsBypassingContentSecurityPolicy(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->registerURLSchemeAsBypassingContentSecurityPolicy(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextRegisterURLSchemeAsCachePartitioned(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->registerURLSchemeAsCachePartitioned(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextRegisterURLSchemeAsCanDisplayOnlyIfCanRequest(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->registerURLSchemeAsCanDisplayOnlyIfCanRequest(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextSetDomainRelaxationForbiddenForURLScheme(WKContextRef contextRef, WKStringRef urlScheme)
-{
-    protect(WebKit::toImpl(contextRef))->setDomainRelaxationForbiddenForURLScheme(protect(WebKit::toImpl(urlScheme))->string());
-}
-
-void WKContextSetCanHandleHTTPSServerTrustEvaluation(WKContextRef contextRef, bool value)
-{
-}
-
 void WKContextSetPrewarmsProcessesAutomatically(WKContextRef contextRef, bool value)
 {
     WebKit::toImpl(contextRef)->configuration().setIsAutomaticProcessWarmingEnabled(value);
@@ -324,84 +225,12 @@ bool WKContextGetUsesSingleWebProcess(WKContextRef contextRef)
     return WebKit::toImpl(contextRef)->configuration().usesSingleWebProcess();
 }
 
-void WKContextSetCustomWebContentServiceBundleIdentifier(WKContextRef, WKStringRef)
+void WKContextClearMockGamepadsForTesting(WKContextRef)
 {
-}
-
-void WKContextSetDiskCacheSpeculativeValidationEnabled(WKContextRef, bool)
-{
-}
-
-void WKContextPreconnectToServer(WKContextRef, WKURLRef)
-{
-}
-
-WKWebsiteDataStoreRef WKContextGetWebsiteDataStore(WKContextRef)
-{
-    return WKWebsiteDataStoreGetDefaultDataStore();
-}
-
-WKGeolocationManagerRef WKContextGetGeolocationManager(WKContextRef contextRef)
-{
-    return WebKit::toAPI(protect(protect(WebKit::toImpl(contextRef))->supplement<WebKit::WebGeolocationManagerProxy>()).get());
-}
-
-WKIconDatabaseRef WKContextGetIconDatabase(WKContextRef)
-{
-    return nullptr;
-}
-
-WKKeyValueStorageManagerRef WKContextGetKeyValueStorageManager(WKContextRef context)
-{
-    return reinterpret_cast<WKKeyValueStorageManagerRef>(WKWebsiteDataStoreGetDefaultDataStore());
-}
-
-WKNotificationManagerRef WKContextGetNotificationManager(WKContextRef contextRef)
-{
-    return WebKit::toAPI(protect(protect(WebKit::toImpl(contextRef))->supplement<WebKit::WebNotificationManagerProxy>()).get());
-}
-
-WKResourceCacheManagerRef WKContextGetResourceCacheManager(WKContextRef context)
-{
-    return reinterpret_cast<WKResourceCacheManagerRef>(WKWebsiteDataStoreGetDefaultDataStore());
-}
-
-void WKContextStartMemorySampler(WKContextRef contextRef, WKDoubleRef interval)
-{
-    protect(WebKit::toImpl(contextRef))->startMemorySampler(WebKit::toImpl(interval)->value());
-}
-
-void WKContextStopMemorySampler(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->stopMemorySampler();
-}
-
-void WKContextSetIconDatabasePath(WKContextRef, WKStringRef)
-{
-}
-
-void WKContextAllowSpecificHTTPSCertificateForHost(WKContextRef, WKCertificateInfoRef, WKStringRef)
-{
-}
-
-void WKContextDisableProcessTermination(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->disableProcessTermination();
-}
-
-void WKContextEnableProcessTermination(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->enableProcessTermination();
-}
-
-void WKContextSetHTTPPipeliningEnabled(WKContextRef contextRef, bool enabled)
-{
-    protect(WebKit::toImpl(contextRef))->setHTTPPipeliningEnabled(enabled);
-}
-
-void WKContextWarmInitialProcess(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->prewarmProcess();
+#if ENABLE(GAMEPAD)
+    if (WebCore::GamepadProvider::singleton().isMockGamepadProvider())
+        WebCore::GamepadProvider::singleton().clearGamepadsForTesting();
+#endif
 }
 
 void WKContextGetStatistics(WKContextRef contextRef, void* context, WKContextGetStatisticsFunction callback)
@@ -412,96 +241,9 @@ void WKContextGetStatisticsWithOptions(WKContextRef contextRef, WKStatisticsOpti
 {
 }
 
-bool WKContextJavaScriptConfigurationFileEnabled(WKContextRef contextRef)
-{
-    return WebKit::toImpl(contextRef)->javaScriptConfigurationFileEnabled();
-}
-
-void WKContextSetJavaScriptConfigurationFileEnabled(WKContextRef contextRef, bool enable)
-{
-    WebKit::toImpl(contextRef)->setJavaScriptConfigurationFileEnabled(enable);
-}
-
-void WKContextGarbageCollectJavaScriptObjects(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->garbageCollectJavaScriptObjects();
-}
-
-void WKContextSetJavaScriptGarbageCollectorTimerEnabled(WKContextRef contextRef, bool enable)
-{
-    protect(WebKit::toImpl(contextRef))->setJavaScriptGarbageCollectorTimerEnabled(enable);
-}
-
-WKDictionaryRef WKContextCopyPlugInAutoStartOriginHashes(WKContextRef)
-{
-    return nullptr;
-}
-
-void WKContextSetPlugInAutoStartOriginHashes(WKContextRef, WKDictionaryRef)
-{
-}
-
-void WKContextSetPlugInAutoStartOriginsFilteringOutEntriesAddedAfterTime(WKContextRef, WKDictionaryRef, double)
-{
-}
-
-void WKContextSetPlugInAutoStartOrigins(WKContextRef, WKArrayRef)
-{
-}
-
-void WKContextSetInvalidMessageFunction(WKContextInvalidMessageFunction invalidMessageFunction)
-{
-    WebKit::WebProcessPool::setInvalidMessageCallback(invalidMessageFunction);
-}
-
-void WKContextSetMemoryCacheDisabled(WKContextRef contextRef, bool disabled)
-{
-    protect(WebKit::toImpl(contextRef))->setMemoryCacheDisabled(disabled);
-}
-
 void WKContextSetFontAllowList(WKContextRef contextRef, WKArrayRef arrayRef)
 {
     protect(WebKit::toImpl(contextRef))->setFontAllowList(protect(WebKit::toImpl(arrayRef)).get());
-}
-
-void WKContextTerminateGPUProcess(WKContextRef)
-{
-#if ENABLE(GPU_PROCESS)
-    if (RefPtr gpuProcess = WebKit::GPUProcessProxy::singletonIfCreated())
-        gpuProcess->terminateForTesting();
-#endif
-}
-
-void WKContextTerminateServiceWorkers(WKContextRef context)
-{
-    protect(WebKit::toImpl(context))->terminateServiceWorkers();
-}
-
-void WKContextAddSupportedPlugin(WKContextRef contextRef, WKStringRef domainRef, WKStringRef nameRef, WKArrayRef mimeTypesRef, WKArrayRef extensionsRef)
-{
-}
-
-void WKContextClearSupportedPlugins(WKContextRef contextRef)
-{
-}
-
-void WKContextClearCurrentModifierStateForTesting(WKContextRef contextRef)
-{
-    protect(WebKit::toImpl(contextRef))->clearCurrentModifierStateForTesting();
-}
-
-void WKContextResetAccessibilityModeForTesting(WKContextRef)
-{
-    WebKit::WebProcessProxy::resetAccessibilityModeForTesting();
-}
-
-void WKContextSetUseSeparateServiceWorkerProcess(WKContextRef, bool useSeparateServiceWorkerProcess)
-{
-    WebKit::WebProcessPool::setUseSeparateServiceWorkerProcess(useSeparateServiceWorkerProcess);
-}
-
-void WKContextSetPrimaryWebsiteDataStore(WKContextRef, WKWebsiteDataStoreRef)
-{
 }
 
 WKArrayRef WKContextCopyLocalhostAliases(WKContextRef)
@@ -513,14 +255,6 @@ void WKContextSetLocalhostAliases(WKContextRef, WKArrayRef localhostAliases)
 {
     for (const auto& hostname : protect(WebKit::toImpl(localhostAliases))->toStringVector())
         WebKit::LegacyGlobalSettings::singleton().registerHostnameAsLocal(hostname);
-}
-
-void WKContextClearMockGamepadsForTesting(WKContextRef)
-{
-#if ENABLE(GAMEPAD)
-    if (WebCore::GamepadProvider::singleton().isMockGamepadProvider())
-        WebCore::GamepadProvider::singleton().clearGamepadsForTesting();
-#endif
 }
 
 void WKContextSetResourceMonitorURLsForTesting(WKContextRef contextRef, WKStringRef rulesText, void* context, WKContextSetResourceMonitorURLsFunction callback)

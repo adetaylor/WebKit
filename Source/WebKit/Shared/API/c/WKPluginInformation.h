@@ -35,49 +35,49 @@ extern "C" {
 /* Plug-in module information keys */
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationBundleIdentifierKey(void);
+WK_EXPORT WKStringRef WKPluginInformationBundleIdentifierKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationBundleVersionKey(void);
+WK_EXPORT WKStringRef WKPluginInformationBundleVersionKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationBundleShortVersionKey(void);
+WK_EXPORT WKStringRef WKPluginInformationBundleShortVersionKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationPathKey(void);
+WK_EXPORT WKStringRef WKPluginInformationPathKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationDisplayNameKey(void);
+WK_EXPORT WKStringRef WKPluginInformationDisplayNameKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKUInt64Ref */
-WK_EXPORT WKStringRef WKPluginInformationDefaultLoadPolicyKey(void);
+WK_EXPORT WKStringRef WKPluginInformationDefaultLoadPolicyKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKBooleanRef */
-WK_EXPORT WKStringRef WKPluginInformationUpdatePastLastBlockedVersionIsKnownAvailableKey(void);
+WK_EXPORT WKStringRef WKPluginInformationUpdatePastLastBlockedVersionIsKnownAvailableKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKBooleanRef */
-WK_EXPORT WKStringRef WKPluginInformationHasSandboxProfileKey(void);
+WK_EXPORT WKStringRef WKPluginInformationHasSandboxProfileKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 
 /* Plug-in load specific information keys */
 
 /* Value type: WKURLRef */
-WK_EXPORT WKStringRef WKPluginInformationFrameURLKey(void);
+WK_EXPORT WKStringRef WKPluginInformationFrameURLKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKStringRef */
-WK_EXPORT WKStringRef WKPluginInformationMIMETypeKey(void);
+WK_EXPORT WKStringRef WKPluginInformationMIMETypeKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKURLRef */
-WK_EXPORT WKStringRef WKPluginInformationPageURLKey(void);
+WK_EXPORT WKStringRef WKPluginInformationPageURLKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKURLRef */
-WK_EXPORT WKStringRef WKPluginInformationPluginspageAttributeURLKey(void);
+WK_EXPORT WKStringRef WKPluginInformationPluginspageAttributeURLKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKURLRef */
-WK_EXPORT WKStringRef WKPluginInformationPluginURLKey(void);
+WK_EXPORT WKStringRef WKPluginInformationPluginURLKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 /* Value type: WKBooleanRef */
-WK_EXPORT WKStringRef WKPlugInInformationReplacementObscuredKey(void);
+WK_EXPORT WKStringRef WKPlugInInformationReplacementObscuredKey(void) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

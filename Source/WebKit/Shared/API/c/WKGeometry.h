@@ -27,6 +27,7 @@
 #define WKGeometry_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -80,9 +81,9 @@ WK_EXPORT WKTypeID WKSizeGetTypeID(void);
 WK_EXPORT WKTypeID WKPointGetTypeID(void);
 WK_EXPORT WKTypeID WKRectGetTypeID(void);
 
-WK_EXPORT WKPointRef WKPointCreate(WKPoint point);
-WK_EXPORT WKSizeRef WKSizeCreate(WKSize size);
-WK_EXPORT WKRectRef WKRectCreate(WKRect rect);
+WK_EXPORT WKPointRef WKPointCreate(WKPoint point) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKSizeRef WKSizeCreate(WKSize size) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKRectRef WKRectCreate(WKRect rect) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKSize WKSizeGetValue(WKSizeRef size);
 WK_EXPORT WKPoint WKPointGetValue(WKPointRef point);

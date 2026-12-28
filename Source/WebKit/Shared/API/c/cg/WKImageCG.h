@@ -29,6 +29,7 @@
 #include <CoreGraphics/CGImage.h>
 #include <WebKit/WKBase.h>
 #include <WebKit/WKImage.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,9 +37,9 @@ extern "C" {
 
 WK_EXPORT CGImageRef WKImageCreateCGImage(WKImageRef image) CF_RETURNS_RETAINED;
 
-WK_EXPORT WKImageRef WKImageCreateFromCGImage(CGImageRef imageRef, WKImageOptions options);
+WK_EXPORT WKImageRef WKImageCreateFromCGImage(CGImageRef imageRef, WKImageOptions options) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKStringRef WKImageCreateDataURLFromImage(CGImageRef imageRef);
+WK_EXPORT WKStringRef WKImageCreateDataURLFromImage(CGImageRef imageRef) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }
