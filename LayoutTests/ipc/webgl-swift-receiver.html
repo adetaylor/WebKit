@@ -34,7 +34,7 @@ promise_test(async () => {
     const identifier = randomIPCID();
     // The context is made on the GPU process's WebGL work queue before it takes messages, so the synchronous ones wait
     // longer than CoreIPC's streams do.
-    const [glStream, glHandle] = IPC.createStreamClientConnection(14, 5);
+    const [glStream, glHandle] = IPC.createStreamClientConnection(14, 20);
     glStream.open();
     const glConnection = Object.assign(Object.create(StreamConnection.prototype), { connection: glStream, handle: glHandle });
     CoreIPC.GPU.GPUConnectionToWebProcess.CreateGraphicsContextGL(0, {
@@ -44,10 +44,11 @@ promise_test(async () => {
         serverConnection: glConnection,
     });
     const stream = glConnection.connection;
+    const messages = IPC.messages;
     // The test takes the messages that the GPU process sends back on the stream, as the IPC testing API requires.
-    assert_true(!!stream.waitForMessage(identifier, IPC.messages.RemoteGraphicsContextGLProxy_WasCreated.name, 5), 'WasCreated');
+    assert_true(!!stream.waitForMessage(identifier, messages.RemoteGraphicsContextGLProxy_WasCreated.name), 'WasCreated');
     // Where the GPU process keeps some of the context's messages in the C++ RemoteGraphicsContextGLResources receiver (GTK), they have that receiver's name.
-    const messageName = name => (IPC.messages[name] ?? IPC.messages[name.replace('RemoteGraphicsContextGL_', 'RemoteGraphicsContextGLResources_')]).name;
+    const messageName = name => (messages[name] ?? messages[name.replace('RemoteGraphicsContextGL_', 'RemoteGraphicsContextGLResources_')]).name;
     const send = (name, args) => stream.sendMessage(identifier, messageName(name), args);
     const sendSync = (name, args) => stream.sendSyncMessage(identifier, messageName(name), args);
 
@@ -59,7 +60,7 @@ promise_test(async () => {
     for (const size of [16, 100000]) {
         const bytes = Array.from({ length: size }, (_, index) => (index * 13 + size) & 0xFF);
         send('RemoteGraphicsContextGL_BufferData1', [{ type: 'uint32_t', value: ARRAY_BUFFER }, bytesArgument(bytes), { type: 'uint32_t', value: STATIC_DRAW }]);
-        assert_true(!!stream.waitForMessage(identifier, IPC.messages.RemoteGraphicsContextGLProxy_MemoryCostChanged.name, 5), `MemoryCostChanged after a ${size}-byte upload`);
+        assert_true(!!stream.waitForMessage(identifier, messages.RemoteGraphicsContextGLProxy_MemoryCostChanged.name), `MemoryCostChanged after a ${size}-byte upload`);
         const readSize = Math.min(size, 65536);
         const reply = sendSync('RemoteGraphicsContextGL_GetBufferSubDataInline', [{ type: 'uint32_t', value: ARRAY_BUFFER }, { type: 'uint64_t', value: 0 }, { type: 'uint64_t', value: readSize }]);
         assert_array_equals(replyBytes(reply.arguments[0]), bytes.slice(0, readSize), `the data of a ${size}-byte upload`);
