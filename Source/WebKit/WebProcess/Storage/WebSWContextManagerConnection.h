@@ -191,6 +191,7 @@ private:
             queue->dispatch([cb = WTF::move(cb), result, payload = crossThreadCopy(WTF::move(payload))] mutable { cb(result, WTF::move(payload)); });
         });
     }
+    static std::optional<WebCore::NotificationPayload> isolatedPayload(std::optional<WebCore::NotificationPayload> payload) { return crossThreadCopy(WTF::move(payload)); }
     void storeNavigationFetchTask(WebCore::SWServerConnectionIdentifier connID, WebCore::FetchIdentifier fetchID, WebServiceWorkerFetchTaskClient& client) { m_ongoingNavigationFetchTasks.set({ connID, fetchID }, Ref { client }); }
     RefPtr<WebServiceWorkerFetchTaskClient> takeNavigationFetchTask(WebCore::SWServerConnectionIdentifier connID, WebCore::FetchIdentifier fetchID) { return m_ongoingNavigationFetchTasks.take({ connID, fetchID }); }
     void clearOngoingNavigationFetchTasks() { m_ongoingNavigationFetchTasks.clear(); }
