@@ -41,8 +41,8 @@ template<> struct ClientTraits<WKContextHistoryClientBase> {
 
 namespace WebKit {
 
-// The history client that WKContextSetHistoryClient installs on a process pool. The overrides stay C++ because their const&
-// parameters need unsafe in Swift.
+// The history client that WKContextSetHistoryClient installs on a process pool. The overrides stay C++ because Swift
+// cannot subclass a C++ class.
 class ContextHistoryClient final : public API::Client<WKContextHistoryClientBase>, public API::LegacyContextHistoryClient {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(ContextHistoryClient);
 public:
