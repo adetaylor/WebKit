@@ -1139,6 +1139,7 @@
 				WebKit/ScrollingTreeDelegateBenchMomentum.cpp,
 				WebKit/WKPage/AboutBlankLoad.cpp,
 				WebKit/WKPage/CanHandleRequest.cpp,
+				WebKit/WKPage/CAPIBench.cpp,
 				WebKit/WKPage/CloseFromWithinCreatePage.cpp,
 				WebKit/WKPage/CloseThenTerminate.cpp,
 				WebKit/WKPage/cocoa/AccessibilityIncreaseContrast.mm,
