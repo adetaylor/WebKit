@@ -496,10 +496,8 @@ extension WebKit.WebSWContextManagerConnection {
         _ callback: WebCore.SWContextManager.PushEventCallbackArgument
     ) {
         assertIsOnWorkQueue()
-        // The payload is not isolated-copied: NotificationPayload's isolatedCopy() is rvalue-only inside a
-        // std::optional, which Swift cannot call. The IPC decoder built it on this queue and the header's
-        // firePushEvent moved it here, so this call owns it exclusively and the hop moves it on to the main run loop.
-        dispatchToMainRunLoop(.firePushEvent(serviceWorkerIdentifier, data, proposedPayload, callback))
+        let payload = WebKit.WebSWContextManagerConnection.isolatedPayload(proposedPayload)
+        dispatchToMainRunLoop(.firePushEvent(serviceWorkerIdentifier, data, payload, callback))
     }
 
     @cxx
