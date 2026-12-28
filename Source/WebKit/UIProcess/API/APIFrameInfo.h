@@ -26,6 +26,7 @@
 #pragma once
 
 #include "APIObject.h"
+#include "APISecurityOrigin.h"
 #include "FrameInfoData.h"
 #include <WebCore/ResourceRequest.h>
 #include <WebCore/SecurityOriginData.h>
@@ -46,18 +47,24 @@ namespace API {
 class FrameHandle;
 class SecurityOrigin;
 
-class FrameInfo final : public ObjectImpl<Object::Type::FrameInfo> {
+// FIXME: (rdar://170854276) Swift cannot spell a Ref or RefPtr of a class, so it names these aliases.
+using FrameHandleRef = Ref<FrameHandle>;
+using FrameHandleRefPtr = RefPtr<FrameHandle>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIFrameInfo.swift") FrameInfo final : public ObjectImpl<Object::Type::FrameInfo> {
 public:
     static Ref<FrameInfo> create(WebKit::FrameInfoData&&);
     virtual ~FrameInfo();
 
     bool isMainFrame() const { return m_stateSnapshot.isMainFrame; }
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_data.request; }
-    const WebCore::SecurityOriginData& securityOrigin() const LIFETIME_BOUND { return m_stateSnapshot.securityOrigin; }
-    Ref<FrameHandle> handle() const;
+    SWIFT_UNAVAILABLE_IN_SWIFT const WebCore::SecurityOriginData& securityOrigin() const LIFETIME_BOUND { return m_stateSnapshot.securityOrigin; }
+    // For Swift, which imports a reference getter as an UnsafePointer: builds the API object with the one copy.
+    Ref<API::SecurityOrigin> securityOriginForSwift() const { return API::SecurityOrigin::create(m_stateSnapshot.securityOrigin); }
+    FrameHandleRef handle() const;
     WebKit::WebPageProxy* page();
     const WebKit::WebPageProxy* page() const;
-    RefPtr<FrameHandle> parentFrameHandle() const;
+    FrameHandleRefPtr parentFrameHandle() const;
     Markable<WebCore::ScriptExecutionContextIdentifier> documentID() const { return m_data.documentID; }
     ProcessID processID() const { return m_stateSnapshot.processID; }
     bool isFocused() const { return m_data.isFocused; }

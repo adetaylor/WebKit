@@ -27,6 +27,7 @@
 #define WKErrorRef_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,12 +54,12 @@ enum {
 
 WK_EXPORT WKTypeID WKErrorGetTypeID(void);
 
-WK_EXPORT WKStringRef WKErrorCopyWKErrorDomain(void);
+WK_EXPORT WKStringRef WKErrorCopyWKErrorDomain(void) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKStringRef WKErrorCopyDomain(WKErrorRef error);
+WK_EXPORT WKStringRef WKErrorCopyDomain(WKErrorRef error) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT int WKErrorGetErrorCode(WKErrorRef error);
-WK_EXPORT WKURLRef WKErrorCopyFailingURL(WKErrorRef error);
-WK_EXPORT WKStringRef WKErrorCopyLocalizedDescription(WKErrorRef error);
+WK_EXPORT WKURLRef WKErrorCopyFailingURL(WKErrorRef error) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKErrorCopyLocalizedDescription(WKErrorRef error) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

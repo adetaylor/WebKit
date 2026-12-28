@@ -27,6 +27,7 @@
 #define WKURLResponse_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,13 +35,13 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKURLResponseGetTypeID(void);
 
-WK_EXPORT WKURLRef WKURLResponseCopyURL(WKURLResponseRef);
+WK_EXPORT WKURLRef WKURLResponseCopyURL(WKURLResponseRef) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKStringRef WKURLResponseCopyMIMEType(WKURLResponseRef);
+WK_EXPORT WKStringRef WKURLResponseCopyMIMEType(WKURLResponseRef) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT int32_t WKURLResponseHTTPStatusCode(WKURLResponseRef);
 
-WK_EXPORT WKStringRef WKURLResponseCopySuggestedFilename(WKURLResponseRef);
+WK_EXPORT WKStringRef WKURLResponseCopySuggestedFilename(WKURLResponseRef) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT bool WKURLResponseIsAttachment(WKURLResponseRef);
 

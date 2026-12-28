@@ -28,6 +28,7 @@
 #include "APIObject.h"
 #include "ImageBufferBackendHandle.h"
 #include "ImageOptions.h"
+#include <WebCore/FloatSize.h>
 #include <WebCore/ImageBuffer.h>
 #include <WebCore/ShareableBitmap.h>
 #include <wtf/Ref.h>
@@ -55,6 +56,8 @@ public:
     static Ref<WebImage> create(ParametersAndHandleArgument);
     static Ref<WebImage> create(Ref<WebCore::ImageBuffer>&&);
     static Ref<WebImage> createEmpty();
+    // Only Swift calls this: the size, options and sRGB color space of WKImageCreate, which Swift cannot pass as the default ChromeClient argument.
+    static Ref<WebImage> createForSwift(const WebCore::IntSize& size, ImageOptions options) { return create(WebCore::FloatSize(size), options, WebCore::ColorSpace::SRGB()); }
 
     virtual ~WebImage();
 

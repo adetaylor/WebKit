@@ -65,9 +65,13 @@ public:
     Ref<FrameState> copyMainFrameState() const;
     Ref<FrameState> copyMainFrameStateWithChildren() const;
 
-    NODELETE const String& originalURL() const LIFETIME_BOUND;
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE const String& originalURL() const LIFETIME_BOUND;
     NODELETE const String& url() const LIFETIME_BOUND;
-    NODELETE const String& title() const LIFETIME_BOUND;
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE const String& title() const LIFETIME_BOUND;
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    String originalURLForSwift() const { return originalURL(); }
+    String urlForSwift() const { return url(); }
+    String titleForSwift() const { return title(); }
     NODELETE bool wasCreatedByJSWithoutUserInteraction() const;
 
     const URL& resourceDirectoryURL() const LIFETIME_BOUND { return m_resourceDirectoryURL; }

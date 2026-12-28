@@ -31,26 +31,19 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<InspectorConfiguration> InspectorConfiguration::create()
 {
     return adoptRef(*new InspectorConfiguration);
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 InspectorConfiguration::~InspectorConfiguration() = default;
 
-void InspectorConfiguration::addURLSchemeHandler(Ref<WebKit::WebURLSchemeHandler>&& urlSchemeHandler, const WTF::String& urlScheme)
-{
-    m_customURLSchemes.append(std::make_pair(WTF::move(urlSchemeHandler), urlScheme));
-}
-
+// FIXME: (rdar://192229333) Swift cannot implement a member that returns a foreign reference type unretained, so this getter is made here.
 WebKit::WebProcessPool* InspectorConfiguration::processPool()
 {
     return m_processPool.get();
-}
-
-void InspectorConfiguration::setProcessPool(RefPtr<WebKit::WebProcessPool>&& processPool)
-{
-    m_processPool = WTF::move(processPool);
 }
 
 } // namespace API

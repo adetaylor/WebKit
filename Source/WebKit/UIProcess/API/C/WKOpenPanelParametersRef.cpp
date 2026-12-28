@@ -27,47 +27,10 @@
 #include "config.h"
 #include "WKOpenPanelParametersRef.h"
 
-#include "APIArray.h"
 #include "APIOpenPanelParameters.h"
 #include "WKAPICast.h"
 
 using namespace WebKit;
-
-WKTypeID WKOpenPanelParametersGetTypeID()
-{
-    return toAPI(API::OpenPanelParameters::APIType);
-}
-
-bool WKOpenPanelParametersGetAllowsDirectories(WKOpenPanelParametersRef parametersRef)
-{
-    return toImpl(parametersRef)->allowDirectories();
-}
-
-bool WKOpenPanelParametersGetAllowsMultipleFiles(WKOpenPanelParametersRef parametersRef)
-{
-    return toImpl(parametersRef)->allowMultipleFiles();
-}
-
-WKArrayRef WKOpenPanelParametersCopyAcceptedMIMETypes(WKOpenPanelParametersRef parametersRef)
-{
-    return toAPILeakingRef(protect(toImpl(parametersRef))->acceptMIMETypes());
-}
-
-WKArrayRef WKOpenPanelParametersCopyAcceptedFileExtensions(WKOpenPanelParametersRef parametersRef)
-{
-    return toAPILeakingRef(protect(toImpl(parametersRef))->acceptFileExtensions());
-}
-
-WKArrayRef WKOpenPanelParametersCopyAllowedMIMETypes(WKOpenPanelParametersRef parametersRef)
-{
-    return toAPILeakingRef(protect(toImpl(parametersRef))->allowedMIMETypes());
-}
-
-// Deprecated.
-WKStringRef WKOpenPanelParametersCopyCapture(WKOpenPanelParametersRef)
-{
-    return 0;
-}
 
 bool WKOpenPanelParametersGetMediaCaptureType(WKOpenPanelParametersRef parametersRef)
 {
@@ -77,9 +40,4 @@ bool WKOpenPanelParametersGetMediaCaptureType(WKOpenPanelParametersRef parameter
     UNUSED_PARAM(parametersRef);
     return false;
 #endif
-}
-
-WKArrayRef WKOpenPanelParametersCopySelectedFileNames(WKOpenPanelParametersRef parametersRef)
-{
-    return toAPILeakingRef(protect(toImpl(parametersRef))->selectedFileNames());
 }

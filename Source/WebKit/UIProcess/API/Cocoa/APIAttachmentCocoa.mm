@@ -41,17 +41,12 @@
 
 namespace API {
 
-static WTF::String mimeTypeInferredFromFileExtension(const API::Attachment& attachment)
+WTF::String Attachment::mimeTypeInferredFromFileExtension() const
 {
-    if (RetainPtr<NSString> fileExtension = [attachment.fileName().createNSString() pathExtension])
+    if (RetainPtr<NSString> fileExtension = [fileName().createNSString() pathExtension])
         return WebCore::MIMETypeRegistry::mimeTypeForExtension(WTF::String(fileExtension.get()));
 
     return { };
-}
-
-static BOOL isDeclaredOrDynamicTypeIdentifier(UTType *type)
-{
-    return type.declared || type.dynamic;
 }
 
 void Attachment::setFileWrapper(NSFileWrapper *fileWrapper)
@@ -66,35 +61,6 @@ void Attachment::doWithFileWrapper(NOESCAPE const Function<void(NSFileWrapper *)
     Locker locker { m_fileWrapperLock };
 
     function(protect(m_fileWrapper).get());
-}
-
-WTF::String Attachment::mimeType() const
-{
-    RetainPtr contentType = m_contentType.isEmpty() ? mimeTypeInferredFromFileExtension(*this).createNSString() : m_contentType.createNSString();
-    if (!contentType.get().length)
-        return nullString();
-
-    if (RetainPtr utType = [UTType typeWithIdentifier:contentType.get()]) {
-        if (isDeclaredOrDynamicTypeIdentifier(utType.get()))
-            return [utType preferredMIMEType];
-    }
-
-    return contentType.get();
-}
-
-WTF::String Attachment::utiType() const
-{
-    RetainPtr contentType = m_contentType.isEmpty() ? mimeTypeInferredFromFileExtension(*this).createNSString() : m_contentType.createNSString();
-    if (!contentType.get().length)
-        return nullString();
-
-    if (RetainPtr utType = [UTType typeWithIdentifier:contentType.get()]) {
-        if (isDeclaredOrDynamicTypeIdentifier(utType.get()))
-            return contentType.get();
-    }
-
-    RetainPtr preferredType = [UTType typeWithMIMEType:contentType.get()];
-    return [preferredType identifier];
 }
 
 WTF::String Attachment::fileName() const

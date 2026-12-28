@@ -34,6 +34,7 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<FrameInfo> FrameInfo::create(WebKit::FrameInfoData&& frameInfoData)
 {
     return adoptRef(*new FrameInfo(WTF::move(frameInfoData)));
@@ -56,23 +57,13 @@ auto FrameInfo::stateSnapshot(WebCore::FrameIdentifier frameID) -> StateSnapshot
     };
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 FrameInfo::FrameInfo(WebKit::FrameInfoData&& data)
     : m_data(WTF::move(data))
     , m_stateSnapshot(stateSnapshot(m_data.frameID)) { }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 FrameInfo::~FrameInfo() = default;
-
-Ref<FrameHandle> FrameInfo::handle() const
-{
-    return FrameHandle::create(m_data.frameID);
-}
-
-RefPtr<FrameHandle> FrameInfo::parentFrameHandle() const
-{
-    if (!m_stateSnapshot.parentFrameID)
-        return nullptr;
-    return FrameHandle::create(*m_stateSnapshot.parentFrameID);
-}
 
 const WebKit::WebPageProxy* FrameInfo::page() const
 {

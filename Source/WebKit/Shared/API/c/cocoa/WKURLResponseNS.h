@@ -28,12 +28,13 @@
 
 #include <Foundation/Foundation.h>
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-WK_EXPORT WKURLResponseRef WKURLResponseCreateWithNSURLResponse(NSURLResponse* urlResponse);
+WK_EXPORT WKURLResponseRef WKURLResponseCreateWithNSURLResponse(NSURLResponse* urlResponse) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT NSURLResponse* WKURLResponseCopyNSURLResponse(WKURLResponseRef urlResponse) NS_RETURNS_RETAINED;
 
 #ifdef __cplusplus

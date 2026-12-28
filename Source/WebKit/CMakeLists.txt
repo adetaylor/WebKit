@@ -2022,11 +2022,100 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/cache/NetworkCacheWallTime.swift
     ${WEBKIT_DIR}/NetworkProcess/cache/PrefetchCache.swift
     ${WEBKIT_DIR}/Shared/API/APIArray.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIAttachment.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListAction.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore+File.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore+Testing.swift
     ${WEBKIT_DIR}/UIProcess/API/APIContentRuleListStore.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentWorld.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIContentWorldConfiguration.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIDataTask.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIFormInfo.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIFrameInfo.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIHTTPCookieStore.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIInspectorConfiguration.swift
+    ${WEBKIT_DIR}/UIProcess/API/APINavigation.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIOpenPanelParameters.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIPageConfiguration.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIProcessPoolConfiguration.swift
+    ${WEBKIT_DIR}/UIProcess/API/APITargetedElementInfo.swift
+    ${WEBKIT_DIR}/UIProcess/API/APIWebsitePolicies.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKAuthenticationChallenge.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKAuthenticationDecisionListener.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKBackForwardListItemRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKBackForwardListRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKCookieManager.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKCredential.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKDownloadRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFeature.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFormSubmissionListener.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFrame.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFrameHandleRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFrameInfoRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKFramePolicyListener.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKGeolocationManager.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKGeolocationPermissionRequest.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKGeolocationPosition.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKHTTPCookieStoreRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKHitTestResultRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKIconDatabase.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKInspector.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKJSHandleRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKKeyValueStorageManager.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKMediaKeySystemPermissionCallback.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKMockMediaDevice.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNavigationActionRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNavigationDataRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNavigationRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNavigationResponseRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNotification.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKGeometry.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKString.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKURL.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKData.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKErrorRef.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKSecurityOriginRef.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKURLRequest.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKURLResponse.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKUserContentURLPattern.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKCertificateInfo.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKImage.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKNumber.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKArray.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKDictionary.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKMutableArray.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKMutableDictionary.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKRenderLayer.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKRenderObject.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKPluginInformation.swift
+    ${WEBKIT_DIR}/Shared/API/c/WKDeprecatedFunctions.swift
+    ${WEBKIT_DIR}/Shared/API/c/cocoa/WKWebArchiveRef.swift
+    ${WEBKIT_DIR}/Shared/API/c/cocoa/WKWebArchiveResource.swift
+    ${WEBKIT_DIR}/Shared/API/c/cocoa/WKCertificateInfoMac.swift
+    ${WEBKIT_DIR}/Shared/API/c/cf/WKErrorCF.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNotificationManager.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKNotificationPermissionRequest.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKOpenPanelParametersRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKOpenPanelResultListener.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKPageGroup.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKPreferences.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKProtectionSpace.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKQueryPermissionResultCallback.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKResourceCacheManager.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKScriptMessageRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKSessionStateRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKTestingSupport.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKTextChecker.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKContextConfigurationRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKContext.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKPageConfigurationRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKUserContentControllerRef.swift
     ${WEBKIT_DIR}/UIProcess/API/C/WKUserContentExtensionStoreRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKUserMediaPermissionRequest.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKUserScriptRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKWebsitePolicies.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKWindowFeaturesRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/cocoa/WKContextPrivateMac.swift
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreErrorCallbackHolder.swift
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreIdentifiersCallbackHolder.swift
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreRuleListCallbackHolder.swift

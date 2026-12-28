@@ -27,6 +27,7 @@
 
 #include "APIFrameInfo.h"
 #include "APIObject.h"
+#include "APIURLResponse.h"
 #include <WebCore/ResourceRequest.h>
 #include <WebCore/ResourceResponse.h>
 
@@ -46,7 +47,9 @@ public:
     FrameInfo& frame() LIFETIME_BOUND { return m_frame.get(); }
 
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
-    const WebCore::ResourceResponse& response() const LIFETIME_BOUND { return m_response; }
+    SWIFT_UNAVAILABLE_IN_SWIFT const WebCore::ResourceResponse& response() const LIFETIME_BOUND { return m_response; }
+    // For Swift, which imports a reference getter as an UnsafePointer: builds the API object with the one copy.
+    Ref<API::URLResponse> responseForSwift() const { return API::URLResponse::create(m_response); }
     FrameInfo* navigationInitiatingFrame();
     Navigation* navigation() LIFETIME_BOUND { return m_navigation.get(); }
 

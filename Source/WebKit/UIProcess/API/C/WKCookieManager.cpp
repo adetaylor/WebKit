@@ -31,10 +31,7 @@
 
 using namespace WebKit;
 
-WKTypeID WKCookieManagerGetTypeID()
-{
-    return 0;
-}
+// The other entries of WKCookieManager.h are in WKCookieManager.swift.
 
 void WKCookieManagerSetClient(WKCookieManagerRef, const WKCookieManagerClientBase*)
 {
@@ -44,30 +41,10 @@ void WKCookieManagerGetHostnamesWithCookies(WKCookieManagerRef, void*, WKCookieM
 {
 }
 
-void WKCookieManagerDeleteCookiesForHostname(WKCookieManagerRef, WKStringRef)
-{
-}
-
-void WKCookieManagerDeleteAllCookies(WKCookieManagerRef)
-{
-}
-
-void WKCookieManagerDeleteAllCookiesModifiedAfterDate(WKCookieManagerRef, double)
-{
-}
-
 void WKCookieManagerSetHTTPCookieAcceptPolicy(WKCookieManagerRef, WKHTTPCookieAcceptPolicy, void*, WKCookieManagerSetHTTPCookieAcceptPolicyFunction)
 {
 }
 
 void WKCookieManagerGetHTTPCookieAcceptPolicy(WKCookieManagerRef, void*, WKCookieManagerGetHTTPCookieAcceptPolicyFunction)
-{
-}
-
-void WKCookieManagerStartObservingCookieChanges(WKCookieManagerRef)
-{
-}
-
-void WKCookieManagerStopObservingCookieChanges(WKCookieManagerRef)
 {
 }

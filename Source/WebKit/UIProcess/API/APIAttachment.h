@@ -34,6 +34,7 @@
 #include <WebCore/AttachmentAssociatedElement.h>
 #include <wtf/Function.h>
 #include <wtf/Lock.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -56,7 +57,13 @@ class WebProcessProxy;
 
 namespace API {
 
-class Attachment final : public ObjectImpl<Object::Type::Attachment> {
+// FIXME: (rdar://170854276) Swift cannot spell a Ref or RefPtr of a class, so it names this alias.
+using WebProcessProxyRefPtr = RefPtr<WebKit::WebProcessProxy>;
+using WebProcessProxyWeakPtr = WeakPtr<WebKit::WebProcessProxy>;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it names this MoveOnlyArgument through an alias.
+using UpdateAttributesCompletion = WTF::MoveOnlyArgument<CompletionHandler<void()>>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIAttachment.swift") Attachment final : public ObjectImpl<Object::Type::Attachment> {
 public:
     static Ref<Attachment> create(const WTF::String& identifier, WebKit::WebPageProxy&);
     virtual ~Attachment();
@@ -64,7 +71,7 @@ public:
     enum class InsertionState : uint8_t { NotInserted, Inserted };
 
     const WTF::String& identifier() const LIFETIME_BOUND { return m_identifier; }
-    void updateAttributes(CompletionHandler<void()>&&);
+    void updateAttributes(UpdateAttributesCompletion);
 
     void invalidate();
     bool isValid() const { return !!m_webPage; }
@@ -76,6 +83,8 @@ public:
     void setFileWrapper(NSFileWrapper *);
     void setFileWrapperAndUpdateContentType(NSFileWrapper *, NSString *contentType);
     WTF::String utiType() const;
+    // FIXME: (rdar://TBD) Swift calls WebCore::MIMETypeRegistry::mimeTypeForExtension (a StringView parameter) only with unsafe: this stays in C++.
+    WTF::String mimeTypeInferredFromFileExtension() const;
 #endif
     WTF::String mimeType() const;
 

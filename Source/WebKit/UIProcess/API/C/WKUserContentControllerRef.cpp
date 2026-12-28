@@ -42,44 +42,7 @@
 
 using namespace WebKit;
 
-WKTypeID WKUserContentControllerGetTypeID()
-{
-    return toAPI(WebUserContentControllerProxy::APIType);
-}
-
-WKUserContentControllerRef WKUserContentControllerCreate()
-{
-    return toAPILeakingRef(WebUserContentControllerProxy::create());
-}
-
-WKArrayRef WKUserContentControllerCopyUserScripts(WKUserContentControllerRef userContentControllerRef)
-{
-    return toAPILeakingRef(protect(toImpl(userContentControllerRef)->userScripts())->copy());
-}
-
-void WKUserContentControllerAddUserScript(WKUserContentControllerRef userContentControllerRef, WKUserScriptRef userScriptRef)
-{
-    protect(toImpl(userContentControllerRef))->addUserScript(*protect(toImpl(userScriptRef)), InjectUserScriptImmediately::No);
-}
-
-void WKUserContentControllerRemoveAllUserScripts(WKUserContentControllerRef userContentControllerRef)
-{
-    protect(toImpl(userContentControllerRef))->removeAllUserScripts();
-}
-
-void WKUserContentControllerAddUserContentFilter(WKUserContentControllerRef userContentControllerRef, WKUserContentFilterRef userContentFilterRef)
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(toImpl(userContentControllerRef))->addContentRuleList(*protect(toImpl(userContentFilterRef)));
-#endif
-}
-
-void WKUserContentControllerRemoveAllUserContentFilters(WKUserContentControllerRef userContentControllerRef)
-{
-#if ENABLE(CONTENT_EXTENSIONS)
-    protect(toImpl(userContentControllerRef))->removeAllContentRuleLists();
-#endif
-}
+// The rest of WKUserContentControllerRef.h is in WKUserContentControllerRef.swift.
 
 class WebScriptMessageClient : public WebScriptMessageHandler::Client {
     WTF_MAKE_TZONE_ALLOCATED(WebScriptMessageClient);
@@ -113,9 +76,4 @@ void WKUserContentControllerAddScriptMessageHandler(WKUserContentControllerRef u
 
     auto handler = WebKit::WebScriptMessageHandler::create(makeUnique<WebScriptMessageClient>(name, callback, context), name, API::ContentWorld::pageContentWorldSingleton());
     protect(toImpl(userContentController))->addUserScriptMessageHandler(handler);
-}
-
-void WKUserContentControllerRemoveAllUserMessageHandlers(WKUserContentControllerRef userContentController)
-{
-    protect(toImpl(userContentController))->removeAllUserMessageHandlers();
 }

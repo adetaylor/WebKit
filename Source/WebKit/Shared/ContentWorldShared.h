@@ -28,6 +28,7 @@
 #include <WebCore/ProcessQualified.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/ObjectIdentifier.h>
+#include <wtf/OptionSet.h>
 
 namespace WebKit {
 
@@ -50,5 +51,8 @@ enum class ContentWorldOption : uint8_t {
     AllowNodeSnapshotCreation = 1 << 5,
     Inspectable = 1 << 6,
 };
+
+// FIXME: (rdar://170854276) Swift cannot spell OptionSet<ContentWorldOption>, so it names this alias.
+using ContentWorldOptionSet = OptionSet<ContentWorldOption>;
 
 } // namespace WebKit

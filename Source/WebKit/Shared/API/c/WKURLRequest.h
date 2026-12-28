@@ -27,6 +27,7 @@
 #define WKURLRequest_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,15 +35,15 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKURLRequestGetTypeID(void);
 
-WK_EXPORT WKURLRequestRef WKURLRequestCreateWithWKURL(WKURLRef);
+WK_EXPORT WKURLRequestRef WKURLRequestCreateWithWKURL(WKURLRef) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKURLRef WKURLRequestCopyURL(WKURLRequestRef);
+WK_EXPORT WKURLRef WKURLRequestCopyURL(WKURLRequestRef) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKURLRef WKURLRequestCopyFirstPartyForCookies(WKURLRequestRef);
+WK_EXPORT WKURLRef WKURLRequestCopyFirstPartyForCookies(WKURLRequestRef) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKStringRef WKURLRequestCopyHTTPMethod(WKURLRequestRef);
+WK_EXPORT WKStringRef WKURLRequestCopyHTTPMethod(WKURLRequestRef) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKURLRequestRef WKURLRequestCopySettingHTTPBody(WKURLRequestRef, WKDataRef);
+WK_EXPORT WKURLRequestRef WKURLRequestCopySettingHTTPBody(WKURLRequestRef, WKDataRef) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT void WKURLRequestSetDefaultTimeoutInterval(double);
 

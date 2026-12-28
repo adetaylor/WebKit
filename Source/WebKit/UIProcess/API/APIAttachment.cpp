@@ -36,45 +36,21 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<Attachment> Attachment::create(const WTF::String& identifier, WebKit::WebPageProxy& webPage)
 {
     return adoptRef(*new Attachment(identifier, webPage));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Attachment::Attachment(const WTF::String& identifier, WebKit::WebPageProxy& webPage)
     : m_identifier(identifier)
     , m_webPage(webPage)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 Attachment::~Attachment() = default;
-
-RefPtr<WebKit::WebProcessProxy> Attachment::owningProcess() const
-{
-    return m_owningProcess;
-}
-
-void Attachment::setOwningProcess(WebKit::WebProcessProxy& process)
-{
-    m_owningProcess = process;
-}
-
-void Attachment::updateAttributes(CompletionHandler<void()>&& callback)
-{
-    RefPtr webPage = m_webPage.get();
-
-    if (!webPage) {
-        callback();
-        return;
-    }
-
-    if (webPage->willUpdateAttachmentAttributes(*this) == WebKit::WebPageProxy::ShouldUpdateAttachmentAttributes::No) {
-        callback();
-        return;
-    }
-
-    webPage->updateAttachmentAttributes(*this, WTF::move(callback));
-}
 
 void Attachment::invalidate()
 {

@@ -49,6 +49,10 @@ public:
 
     WebCore::UserScript& userScript() LIFETIME_BOUND { return m_userScript; }
     const WebCore::UserScript& userScript() const LIFETIME_BOUND { return m_userScript; }
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    WTF::String sourceForSwift() const { return m_userScript.source(); }
+    WebCore::UserScriptInjectionTime injectionTimeForSwift() const { return m_userScript.injectionTime(); }
+    WebCore::UserContentInjectedFrames injectedFramesForSwift() const { return m_userScript.injectedFrames(); }
 
     ContentWorld& contentWorld() LIFETIME_BOUND { return m_world; }
     const ContentWorld& contentWorld() const LIFETIME_BOUND { return m_world; }

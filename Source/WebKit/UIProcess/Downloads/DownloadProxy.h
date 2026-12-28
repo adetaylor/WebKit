@@ -26,6 +26,7 @@
 #pragma once
 
 #include "APIObject.h"
+#include "APIURLRequest.h"
 #include "Connection.h"
 #include "DownloadID.h"
 #include "IdentifierTypes.h"
@@ -85,6 +86,8 @@ public:
 
     DownloadID downloadID() const { return m_downloadID; }
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
+    // For Swift: builds the API object with the one copy. Remove with the last Swift use of it.
+    Ref<API::URLRequest> requestForSwift() const { return API::URLRequest::create(m_request); }
     API::Data* legacyResumeData() const LIFETIME_BOUND { return m_legacyResumeData.get(); }
 
     using ResumeDataCompletionHandler = CompletionHandler<void(API::Data*)>;

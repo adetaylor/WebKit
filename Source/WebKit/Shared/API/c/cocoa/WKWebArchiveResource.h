@@ -27,6 +27,7 @@
 #define WKWebArchiveResource_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #include <stddef.h>
 
@@ -36,12 +37,12 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKWebArchiveResourceGetTypeID();
 
-WK_EXPORT WKWebArchiveResourceRef WKWebArchiveResourceCreate(WKDataRef data, WKURLRef URL, WKStringRef MIMEType, WKStringRef textEncoding);
+WK_EXPORT WKWebArchiveResourceRef WKWebArchiveResourceCreate(WKDataRef data, WKURLRef URL, WKStringRef MIMEType, WKStringRef textEncoding) WK_SWIFT_RETURNS_RETAINED;
 
-WK_EXPORT WKDataRef WKWebArchiveResourceCopyData(WKWebArchiveResourceRef webArchiveResource);
-WK_EXPORT WKURLRef WKWebArchiveResourceCopyURL(WKWebArchiveResourceRef webArchiveResource);
-WK_EXPORT WKStringRef WKWebArchiveResourceCopyMIMEType(WKWebArchiveResourceRef webArchiveResource);
-WK_EXPORT WKStringRef WKWebArchiveResourceCopyTextEncoding(WKWebArchiveResourceRef webArchiveResource);
+WK_EXPORT WKDataRef WKWebArchiveResourceCopyData(WKWebArchiveResourceRef webArchiveResource) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKURLRef WKWebArchiveResourceCopyURL(WKWebArchiveResourceRef webArchiveResource) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKWebArchiveResourceCopyMIMEType(WKWebArchiveResourceRef webArchiveResource) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKStringRef WKWebArchiveResourceCopyTextEncoding(WKWebArchiveResourceRef webArchiveResource) WK_SWIFT_RETURNS_RETAINED;
 
 #ifdef __cplusplus
 }

@@ -38,18 +38,23 @@ namespace API {
 
 using URLSchemeHandlerPair = std::pair<Ref<WebKit::WebURLSchemeHandler>, WTF::String>;
 
-class InspectorConfiguration final : public API::ObjectImpl<Object::Type::InspectorConfiguration> {
+// FIXME: (rdar://170854276) Swift cannot spell a Ref or RefPtr of a class, so it names these aliases.
+using URLSchemeHandlerRef = Ref<WebKit::WebURLSchemeHandler>;
+using ProcessPoolRefPtr = RefPtr<WebKit::WebProcessPool>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/APIInspectorConfiguration.swift") InspectorConfiguration final : public API::ObjectImpl<Object::Type::InspectorConfiguration> {
 public:
     static Ref<InspectorConfiguration> create();
 
     InspectorConfiguration() = default;
     virtual ~InspectorConfiguration();
 
-    void addURLSchemeHandler(Ref<WebKit::WebURLSchemeHandler>&&, const WTF::String& urlScheme);
+    // FIXME: (rdar://192229333) Swift cannot implement a member that takes an rvalue or a const reference, so these take their arguments by value.
+    void addURLSchemeHandler(URLSchemeHandlerRef, WTF::String urlScheme);
     const Vector<URLSchemeHandlerPair>& urlSchemeHandlers() LIFETIME_BOUND { return m_customURLSchemes; }
     
     NODELETE WebKit::WebProcessPool* processPool();
-    void setProcessPool(RefPtr<WebKit::WebProcessPool>&&);
+    void setProcessPool(ProcessPoolRefPtr);
 
 private:
     Vector<URLSchemeHandlerPair> m_customURLSchemes;

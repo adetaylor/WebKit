@@ -28,11 +28,13 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 SerializedNode::SerializedNode(WebCore::SerializedNode&& serializedNode)
     : m_serializedNode(WTF::move(serializedNode))
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 SerializedNode::~SerializedNode() = default;
 
 } // namespace API

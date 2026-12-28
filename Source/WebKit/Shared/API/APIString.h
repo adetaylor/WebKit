@@ -55,6 +55,11 @@ public:
     WTF::StringView stringView() const LIFETIME_BOUND { return m_string; }
     WTF::String string() const { return m_string.isolatedCopy(); }
 
+    // FIXME: (rdar://TBD) Remove these by-value accessors, which only Swift calls, once Swift can borrow the StringView getter above.
+    bool isEmptyForSwift() const { return stringView().isEmpty(); }
+    size_t lengthForSwift() const { return stringView().length(); }
+    bool equalsForSwift(const String& other) const { return stringView() == other.stringView(); }
+
 private:
     String()
         : m_string()

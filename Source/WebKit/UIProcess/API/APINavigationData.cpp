@@ -28,11 +28,13 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 NavigationData::NavigationData(const WebKit::WebNavigationDataStore& store)
     : m_store(store)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 NavigationData::~NavigationData() = default;
 
 } // namespace WebKit

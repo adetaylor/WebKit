@@ -42,6 +42,7 @@ namespace API {
 using namespace WebCore;
 using namespace WebKit;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 SubstituteData::SubstituteData(Vector<uint8_t>&& content, const ResourceResponse& response, WebCore::SubstituteData::SessionHistoryVisibility sessionHistoryVisibility)
     : SubstituteData(WTF::move(content), response.mimeType(), response.textEncodingName(), response.url().string(), nullptr, sessionHistoryVisibility)
 {
@@ -54,12 +55,14 @@ uint64_t Navigation::generateSequenceNumber()
     return ++lastSequenceNumber;
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID)
     : m_navigationID(WebCore::NavigationIdentifier::generate())
     , m_processID(processID)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID, RefPtr<WebBackForwardListItem>&& currentAndTargetItem)
     : m_navigationID(WebCore::NavigationIdentifier::generate())
     , m_processID(processID)
@@ -67,6 +70,7 @@ Navigation::Navigation(WebCore::ProcessIdentifier processID, RefPtr<WebBackForwa
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID, WebCore::ResourceRequest&& request, RefPtr<WebBackForwardListItem>&& fromItem, std::optional<WebCore::NavigationIdentifier> navigationID)
     : m_navigationID(navigationID ? *navigationID : WebCore::NavigationIdentifier::generate())
     , m_processID(processID)
@@ -77,6 +81,7 @@ Navigation::Navigation(WebCore::ProcessIdentifier processID, WebCore::ResourceRe
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID, Ref<WebBackForwardListFrameItem>&& targetFrameItem, RefPtr<WebBackForwardListItem>&& fromItem, FrameLoadType backForwardFrameLoadType, std::optional<WebCore::NavigationIdentifier> navigationID)
     : m_navigationID(navigationID ? *navigationID : WebCore::NavigationIdentifier::generate())
     , m_processID(processID)
@@ -88,6 +93,7 @@ Navigation::Navigation(WebCore::ProcessIdentifier processID, Ref<WebBackForwardL
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID, std::unique_ptr<SubstituteData>&& substituteData)
     : Navigation(processID)
 {
@@ -95,6 +101,7 @@ Navigation::Navigation(WebCore::ProcessIdentifier processID, std::unique_ptr<Sub
     lazyInitialize(m_substituteData, WTF::move(substituteData));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 Navigation::Navigation(WebCore::ProcessIdentifier processID, WebCore::ResourceRequest&& simulatedRequest, std::unique_ptr<SubstituteData>&& substituteData, RefPtr<WebKit::WebBackForwardListItem>&& fromItem)
     : Navigation(processID, WTF::move(simulatedRequest), WTF::move(fromItem), std::nullopt)
 {
@@ -102,38 +109,10 @@ Navigation::Navigation(WebCore::ProcessIdentifier processID, WebCore::ResourceRe
     lazyInitialize(m_substituteData, WTF::move(substituteData));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 Navigation::~Navigation() = default;
 
-void Navigation::setAgentClusterAssignment(const WebCore::SecurityOriginData& origin, const WebCore::AgentClusterAssignment& assignment, RefPtr<WebKit::AgentClusterKeyingReservation>&& reservation)
-{
-    m_agentClusterOrigin = origin;
-    m_agentClusterAssignment = assignment;
-    // Once its page no longer tracks it, a navigation can't commit, so it must not keep the keying reserved.
-    if (m_canHoldAgentClusterKeyingReservation)
-        m_agentClusterKeyingReservation = WTF::move(reservation);
-}
-
-void Navigation::clearAgentClusterKeyingReservation()
-{
-    m_agentClusterKeyingReservation = nullptr;
-    m_canHoldAgentClusterKeyingReservation = false;
-}
-
-void Navigation::resetRequestStart()
-{
-    m_requestStart = MonotonicTime::now();
-}
-
-void Navigation::setCurrentRequest(ResourceRequest&& request)
-{
-    m_currentRequest = WTF::move(request);
-    m_hasStorageForCurrentSite = false;
-    m_isEnhancedSecurityLinkForCurrentSite = false;
-    m_unpartitionedStorageSite = std::nullopt;
-    m_agentClusterOrigin = { };
-    m_agentClusterAssignment = std::nullopt;
-}
-
+// FIXME: (rdar://193738426) A member that a C++ class returns by reference imports as an unsafe pointer: move upgradeCurrentInsecureRequest and appendRedirectionURL to Swift when it does not.
 void Navigation::upgradeCurrentInsecureRequest()
 {
     auto url = m_currentRequest.url();
@@ -147,25 +126,7 @@ void Navigation::appendRedirectionURL(const WTF::URL& url)
         m_redirectChain.append(url);
 }
 
-WebKit::WebBackForwardListItem* Navigation::targetItem() const
-{
-    return m_targetFrameItem ? m_targetFrameItem->backForwardListItem() : nullptr;
-}
-
-bool Navigation::isRequestFromClientOrUserInput() const
-{
-    if (m_requestIsFromClientInput)
-        return true;
-    return m_lastNavigationAction && m_lastNavigationAction->isRequestFromClientOrUserInput;
-}
-
-void Navigation::markRequestAsFromClientInput()
-{
-    m_requestIsFromClientInput = true;
-    if (m_lastNavigationAction)
-        m_lastNavigationAction->isRequestFromClientOrUserInput = true;
-}
-
+// FIXME: (rdar://193738426) A member that a C++ class returns by reference imports as an unsafe pointer: move this to Swift when SecurityOrigin::data() does not.
 WebCore::SecurityOriginData Navigation::requesterOrigin() const
 {
     if (m_lastNavigationAction && m_lastNavigationAction->requester)
@@ -173,15 +134,12 @@ WebCore::SecurityOriginData Navigation::requesterOrigin() const
     return { };
 }
 
-WebCore::SecurityOriginData Navigation::originatingFrameSecurityOrigin() const
+WebKit::WebBackForwardListItem* Navigation::targetItem() const
 {
-    if (auto& originatingFrameInfo = m_originatingFrameInfo) {
-        if (RefPtr originatingFrame = WebKit::WebFrameProxy::webFrame(originatingFrameInfo->frameID))
-            return originatingFrame->documentSecurityOriginData();
-    }
-    return WebCore::SecurityOriginData::createOpaque();
+    return m_targetFrameItem ? m_targetFrameItem->backForwardListItem() : nullptr;
 }
 
+// FIXME: Move setSafeBrowsingCheckOngoing and safeBrowsingCheckOngoing to Swift when ListHashSet's members import as safe.
 void Navigation::setSafeBrowsingCheckOngoing(size_t index, bool ongoing)
 {
     if (ongoing)
@@ -200,41 +158,6 @@ bool Navigation::safeBrowsingCheckOngoing()
     return !m_ongoingSafeBrowsingChecks.isEmpty();
 }
 
-RefPtr<WebKit::BrowsingWarning> Navigation::safeBrowsingWarning()
-{
-    return m_safeBrowsingWarning;
-}
-
-void Navigation::setSafeBrowsingWarning(RefPtr<WebKit::BrowsingWarning>&& safeBrowsingWarning)
-{
-    if (safeBrowsingWarning)
-        m_hadSafeBrowsingWarning = true;
-    m_safeBrowsingWarning = WTF::move(safeBrowsingWarning);
-}
-
-void Navigation::whenSafeBrowsingCheckCompletes(Function<void()>&& callback)
-{
-    if (!safeBrowsingCheckOngoing()) {
-        callback();
-        return;
-    }
-    m_safeBrowsingCheckCompletionCallbacks.append(WTF::move(callback));
-}
-
-void Navigation::fireSafeBrowsingCheckCompletionCallbacks()
-{
-    for (auto& callback : std::exchange(m_safeBrowsingCheckCompletionCallbacks, { }))
-        callback();
-}
-
-size_t Navigation::redirectChainIndex(const WTF::URL& url)
-{
-    size_t index = m_redirectChain.find(url);
-    if (index == WTF::notFound)
-        index = m_redirectChain.size();
-    return index;
-}
-
 #if !LOG_DISABLED
 
 WTF::String Navigation::loggingString() const
@@ -245,11 +168,6 @@ WTF::String Navigation::loggingString() const
 
 #endif
 
-
-void Navigation::setHasStorageForCurrentSite(bool hasStorageForCurrentSite)
-{
-    m_hasStorageForCurrentSite = hasStorageForCurrentSite;
-}
 
 unsigned Navigation::processActivityGroupSizeForTesting() const
 {

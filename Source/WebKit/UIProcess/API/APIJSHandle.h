@@ -39,6 +39,8 @@ public:
     virtual ~JSHandle();
 
     const WebKit::JSHandleInfo& info() const LIFETIME_BOUND { return m_info; }
+    // A by-value read for Swift, which imports a reference getter as an UnsafePointer.
+    WebKit::FrameInfoData frameInfoForSwift() const { return m_info.frameInfo; }
     FrameInfo& sourceFrame() const LIFETIME_BOUND { return m_sourceFrame.get(); }
 
 private:

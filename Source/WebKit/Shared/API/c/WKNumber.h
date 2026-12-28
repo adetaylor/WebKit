@@ -27,6 +27,7 @@
 #define WKNumber_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,17 +35,17 @@ extern "C" {
 
 /* WKBoolean */
 WK_EXPORT WKTypeID WKBooleanGetTypeID(void);
-WK_EXPORT WKBooleanRef WKBooleanCreate(bool value);
+WK_EXPORT WKBooleanRef WKBooleanCreate(bool value) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKBooleanGetValue(WKBooleanRef booleanRef);
 
 /* WKDouble */
 WK_EXPORT WKTypeID WKDoubleGetTypeID(void);
-WK_EXPORT WKDoubleRef WKDoubleCreate(double value);
+WK_EXPORT WKDoubleRef WKDoubleCreate(double value) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT double WKDoubleGetValue(WKDoubleRef doubleRef);
 
 /* WKUInt64 */
 WK_EXPORT WKTypeID WKUInt64GetTypeID(void);
-WK_EXPORT WKUInt64Ref WKUInt64Create(uint64_t value);
+WK_EXPORT WKUInt64Ref WKUInt64Create(uint64_t value) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT uint64_t WKUInt64GetValue(WKUInt64Ref integerRef);
 
 #ifdef __cplusplus

@@ -51,6 +51,9 @@ class WebsiteDataStore;
 
 namespace API {
 
+// FIXME: (rdar://170854276) Swift cannot spell a RefPtr of a class, so it names this alias.
+using NetworkProcessProxyRefPtr = RefPtr<WebKit::NetworkProcessProxy>;
+
 class HTTPCookieStore;
 
 class HTTPCookieStoreObserver : public RefCountedAndCanMakeWeakPtr<HTTPCookieStoreObserver> {
@@ -59,7 +62,7 @@ public:
     virtual void cookiesDidChange(HTTPCookieStore&) = 0;
 };
 
-class HTTPCookieStore final : public ObjectImpl<Object::Type::HTTPCookieStore> {
+class SWIFT_PRIVATE_FILEID("WebKit/APIHTTPCookieStore.swift") HTTPCookieStore final : public ObjectImpl<Object::Type::HTTPCookieStore> {
 public:
     static Ref<HTTPCookieStore> create(WebKit::WebsiteDataStore& websiteDataStore)
     {
@@ -98,7 +101,7 @@ public:
 private:
     HTTPCookieStore(WebKit::WebsiteDataStore&);
     WebKit::NetworkProcessProxy* networkProcessIfExists();
-    RefPtr<WebKit::NetworkProcessProxy> networkProcessLaunchingIfNecessary();
+    NetworkProcessProxyRefPtr networkProcessLaunchingIfNecessary();
 
     template<typename Message>
     void fetchCookies(Message&&, CompletionHandler<void(Vector<WebCore::Cookie>&&)>&&, RefPtr<WTF::WorkQueue> replyQueue);

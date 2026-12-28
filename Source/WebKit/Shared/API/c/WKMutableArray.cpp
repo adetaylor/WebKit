@@ -29,16 +29,6 @@
 #include "APIArray.h"
 #include "WKAPICast.h"
 
-WKMutableArrayRef WKMutableArrayCreate()
-{
-    return const_cast<WKMutableArrayRef>(WebKit::toAPILeakingRef(API::Array::create()));
-}
-
-WKMutableArrayRef WKMutableArrayCreateWithCapacity(size_t capacity)
-{
-    return const_cast<WKMutableArrayRef>(WebKit::toAPILeakingRef(API::Array::create()));
-}
-
 void WKArrayAppendItem(WKMutableArrayRef arrayRef, WKTypeRef itemRef)
 {
     WebKit::toImpl(arrayRef)->elements().append(WebKit::toImpl(itemRef));

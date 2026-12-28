@@ -26,10 +26,9 @@
 #include "config.h"
 #include "APIContentWorldConfiguration.h"
 
-#include "ContentWorldShared.h"
-
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this heap-only class is made here.
 Ref<ContentWorldConfiguration> ContentWorldConfiguration::create()
 {
     return adoptRef(*new ContentWorldConfiguration());
@@ -37,117 +36,10 @@ Ref<ContentWorldConfiguration> ContentWorldConfiguration::create()
 
 ContentWorldConfiguration::Data::Data() = default;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 ContentWorldConfiguration::ContentWorldConfiguration() = default;
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 ContentWorldConfiguration::~ContentWorldConfiguration() = default;
-
-OptionSet<WebKit::ContentWorldOption> ContentWorldConfiguration::optionSet() const
-{
-    OptionSet<WebKit::ContentWorldOption> result;
-
-    if (allowAccessToClosedShadowRoots())
-        result.add(WebKit::ContentWorldOption::AllowAccessToClosedShadowRoots);
-    if (allowAutofill())
-        result.add(WebKit::ContentWorldOption::AllowAutofill);
-    if (allowElementUserInfo())
-        result.add(WebKit::ContentWorldOption::AllowElementUserInfo);
-    if (disableLegacyBuiltinOverrides())
-        result.add(WebKit::ContentWorldOption::DisableLegacyBuiltinOverrides);
-    if (allowJSHandleCreation())
-        result.add(WebKit::ContentWorldOption::AllowJSHandleCreation);
-    if (allowNodeSnapshotCreation())
-        result.add(WebKit::ContentWorldOption::AllowNodeSnapshotCreation);
-    if (isInspectable())
-        result.add(WebKit::ContentWorldOption::Inspectable);
-
-    return result;
-}
-
-Ref<ContentWorldConfiguration> ContentWorldConfiguration::copy() const
-{
-    Ref other = create();
-    other->m_data = m_data;
-    return other;
-}
-
-const WTF::String& ContentWorldConfiguration::name() const
-{
-    return m_data.name;
-}
-
-void ContentWorldConfiguration::setName(WTF::String&& name)
-{
-    m_data.name = WTF::move(name);
-}
-
-bool ContentWorldConfiguration::allowAccessToClosedShadowRoots() const
-{
-    return m_data.allowAccessToClosedShadowRoots;
-}
-
-void ContentWorldConfiguration::setAllowAccessToClosedShadowRoots(bool allow)
-{
-    m_data.allowAccessToClosedShadowRoots = allow;
-}
-
-bool ContentWorldConfiguration::allowAutofill() const
-{
-    return m_data.allowAutofill;
-}
-
-void ContentWorldConfiguration::setAllowAutofill(bool allow)
-{
-    m_data.allowAutofill = allow;
-}
-
-bool ContentWorldConfiguration::allowElementUserInfo() const
-{
-    return m_data.allowElementUserInfo;
-}
-
-void ContentWorldConfiguration::setAllowElementUserInfo(bool allow)
-{
-    m_data.allowElementUserInfo = allow;
-}
-
-bool ContentWorldConfiguration::disableLegacyBuiltinOverrides() const
-{
-    return m_data.disableLegacyBuiltinOverrides;
-}
-
-void ContentWorldConfiguration::setDisableLegacyBuiltinOverrides(bool disable)
-{
-    m_data.disableLegacyBuiltinOverrides = disable;
-}
-
-bool ContentWorldConfiguration::allowJSHandleCreation() const
-{
-    return m_data.allowJSHandleCreation;
-}
-
-void ContentWorldConfiguration::setAllowJSHandleCreation(bool allow)
-{
-    m_data.allowJSHandleCreation = allow;
-}
-
-bool ContentWorldConfiguration::allowNodeSnapshotCreation() const
-{
-    return m_data.allowNodeSnapshotCreation;
-}
-
-void ContentWorldConfiguration::setAllowNodeSnapshotCreation(bool allow)
-{
-    m_data.allowNodeSnapshotCreation = allow;
-}
-
-bool ContentWorldConfiguration::isInspectable() const
-{
-    return m_data.inspectable;
-}
-
-void ContentWorldConfiguration::setInspectable(bool inspectable)
-{
-    m_data.inspectable = inspectable;
-}
 
 } // namespace API

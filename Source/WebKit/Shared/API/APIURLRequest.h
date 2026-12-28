@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "APIData.h"
 #include "APIObject.h"
 #include <WebCore/ResourceRequest.h>
 #include <wtf/Forward.h>
@@ -39,6 +40,18 @@ public:
     }
 
     const WebCore::ResourceRequest& resourceRequest() const LIFETIME_BOUND { return m_request; }
+
+    // Only Swift calls these: the getters above import as unsafe, and a WTF::URL and a ResourceRequest copy cannot be made from Swift without unsafe.
+    WTF::URL urlForSwift() const { return m_request.url(); }
+    WTF::URL firstPartyForCookiesForSwift() const { return m_request.firstPartyForCookies(); }
+    WTF::String httpMethodForSwift() const { return m_request.httpMethod(); }
+    static Ref<URLRequest> createWithURLStringForSwift(const WTF::String& url) { return create(WTF::URL { url }); }
+    Ref<URLRequest> copySettingHTTPBodyForSwift(const API::Data& body) const
+    {
+        WebCore::ResourceRequest requestCopy(m_request);
+        requestCopy.setHTTPBody(WebCore::FormData::create(body.span()));
+        return create(requestCopy);
+    }
 
     static double defaultTimeoutInterval(); // May return 0 when using platform default.
     static void setDefaultTimeoutInterval(double);

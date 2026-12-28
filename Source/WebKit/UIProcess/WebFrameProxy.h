@@ -158,6 +158,7 @@ public:
     virtual ~WebFrameProxy();
 
     WebCore::FrameIdentifier frameID() const { return m_frameID; }
+    std::optional<WebCore::FrameIdentifier> frameIDForSwift() const { return m_frameID; }
     NODELETE WebPageProxy* page() const;
 
     bool pageIsClosed() const { return !m_page; } // Needs to be thread-safe.
@@ -167,6 +168,7 @@ public:
     NODELETE bool isMainFrame() const;
 
     FrameLoadState& frameLoadState() LIFETIME_BOUND { return m_frameLoadState; }
+    FrameLoadState::State frameLoadStateValueForSwift() const { return m_frameLoadState.state(); }
 
     void navigateServiceWorkerClient(WebCore::ScriptExecutionContextIdentifier, const URL&, CompletionHandler<void(std::optional<WebCore::PageIdentifier>, std::optional<WebCore::FrameIdentifier>)>&&);
 
@@ -180,10 +182,17 @@ public:
     void setUnreachableURL(const URL&);
     const URL& unreachableURL() const LIFETIME_BOUND { return m_frameLoadState.unreachableURL(); }
 
+    // FIXME: (rdar://TBD) Remove these by-value reads once Swift imports the const& getters above without unsafe pointers.
+    URL urlForSwift() const { return url(); }
+    URL provisionalURLForSwift() const { return provisionalURL(); }
+    URL unreachableURLForSwift() const { return unreachableURL(); }
+
     const String& mimeType() const LIFETIME_BOUND { return m_MIMEType; }
     bool containsPluginDocument() const { return m_containsPluginDocument; }
+    String mimeTypeForSwift() const { return mimeType(); }
 
     const String& title() const LIFETIME_BOUND { return m_title; }
+    String titleForSwift() const { return title(); }
 
     void setSpecifiedName(const String& name) { m_frameName = name; }
     const String& frameName() const LIFETIME_BOUND { return m_frameName; }

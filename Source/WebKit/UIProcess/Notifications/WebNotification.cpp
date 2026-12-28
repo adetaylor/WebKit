@@ -26,6 +26,7 @@
 #include "config.h"
 #include "WebNotification.h"
 
+#include "APIData.h"
 #include "APIDictionary.h"
 #include <WebCore/NotificationData.h>
 
@@ -38,6 +39,26 @@ WebNotification::WebNotification(const WebCore::NotificationData& data, std::opt
     , m_dataStoreIdentifier(dataStoreIdentifier)
     , m_sourceConnection(sourceConnection)
 {
+}
+
+String WebNotification::dirStringForSwift() const
+{
+    switch (m_data.direction) {
+    case WebCore::NotificationDirection::Auto:
+        return "auto"_s;
+    case WebCore::NotificationDirection::Ltr:
+        return "ltr"_s;
+    case WebCore::NotificationDirection::Rtl:
+        return "rtl"_s;
+    }
+
+    RELEASE_ASSERT_NOT_REACHED();
+}
+
+Ref<API::Data> WebNotification::coreNotificationIDDataForSwift() const
+{
+    std::span<const uint8_t> bytes = m_data.notificationID.span();
+    return API::Data::create(bytes);
 }
 
 } // namespace WebKit

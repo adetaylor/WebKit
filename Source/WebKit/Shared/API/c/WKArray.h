@@ -27,6 +27,7 @@
 #define WKArray_h
 
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #include <stddef.h>
 
@@ -36,8 +37,8 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKArrayGetTypeID(void);
 
-WK_EXPORT WKArrayRef WKArrayCreate(WKTypeRef* values, size_t numberOfValues);
-WK_EXPORT WKArrayRef WKArrayCreateAdoptingValues(WKTypeRef* values, size_t numberOfValues);
+WK_EXPORT WKArrayRef WKArrayCreate(WKTypeRef* values, size_t numberOfValues) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKArrayRef WKArrayCreateAdoptingValues(WKTypeRef* values, size_t numberOfValues) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKTypeRef WKArrayGetItemAtIndex(WKArrayRef array, size_t index);
 WK_EXPORT size_t WKArrayGetSize(WKArrayRef array);

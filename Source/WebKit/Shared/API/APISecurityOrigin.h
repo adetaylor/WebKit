@@ -54,6 +54,10 @@ public:
     }
 
     const WebCore::SecurityOriginData& securityOrigin() const LIFETIME_BOUND { return m_securityOrigin; }
+    // FIXME: (rdar://TBD) Remove these by-value accessors, which only Swift calls, once Swift can borrow the getter above and
+    // build the lifetime-bound StringView fromDatabaseIdentifier takes.
+    WebCore::SecurityOriginData securityOriginForSwift() const { return m_securityOrigin; }
+    static std::optional<WebCore::SecurityOriginData> originDataFromDatabaseIdentifierForSwift(const WTF::String& identifier) { return WebCore::SecurityOriginData::fromDatabaseIdentifier(identifier); }
 
 private:
     SecurityOrigin(WebCore::SecurityOriginData&& securityOrigin)

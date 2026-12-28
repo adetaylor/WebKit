@@ -30,16 +30,19 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<DebuggableInfo> DebuggableInfo::create(const WebKit::DebuggableInfoData& debuggableInfoData)
 {
     return adoptRef(*new DebuggableInfo(debuggableInfoData));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 DebuggableInfo::DebuggableInfo(const WebKit::DebuggableInfoData& data)
     : m_data(data)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 DebuggableInfo::~DebuggableInfo() = default;
 
 } // namespace API

@@ -36,11 +36,6 @@
 #include <WebCore/Range.h>
 #include <WebCore/SimpleRange.h>
 
-WKTypeID WKWebArchiveGetTypeID()
-{
-    return WebKit::toAPI(API::WebArchive::APIType);
-}
-
 WKWebArchiveRef WKWebArchiveCreate(WKWebArchiveResourceRef mainResourceRef, WKArrayRef subresourcesRef, WKArrayRef subframeArchivesRef)
 {
     auto webArchive = API::WebArchive::create(protect(WebKit::toImpl(mainResourceRef)).get(), WebKit::toImpl(subresourcesRef), WebKit::toImpl(subframeArchivesRef));
@@ -75,9 +70,4 @@ WKArrayRef WKWebArchiveCopySubframeArchives(WKWebArchiveRef webArchiveRef)
 {
     RefPtr<API::Array> subframeArchives = protect(WebKit::toImpl(webArchiveRef))->subframeArchives();
     return WebKit::toAPILeakingRef(WTF::move(subframeArchives));
-}
-
-WKDataRef WKWebArchiveCopyData(WKWebArchiveRef webArchiveRef)
-{
-    return WebKit::toAPILeakingRef(protect(WebKit::toImpl(webArchiveRef))->data());
 }

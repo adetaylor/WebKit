@@ -35,4 +35,12 @@ WK_EXPORT size_t WKGetWebURLSchemeTaskInstanceCount();
 
 #ifdef __cplusplus
 }
+
+namespace WebKit {
+
+// FIXME: (rdar://TBD) Remove this by-value free function for WKTestingSupport.swift once Swift can reach the static of the
+// InstanceCounted base.
+size_t webURLSchemeTaskInstanceCountForSwift();
+
+}
 #endif

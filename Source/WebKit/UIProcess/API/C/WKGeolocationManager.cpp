@@ -28,32 +28,12 @@
 
 #include "WKAPICast.h"
 #include "WebGeolocationManagerProxy.h"
-#include "WebGeolocationPosition.h"
 #include "WebGeolocationProvider.h"
 
 using namespace WebKit;
 
-WKTypeID WKGeolocationManagerGetTypeID()
-{
-    return toAPI(WebGeolocationManagerProxy::APIType);
-}
-
+// The other WKGeolocationManager entries are in WKGeolocationManager.swift. This one makes a std::unique_ptr of a C++ class.
 void WKGeolocationManagerSetProvider(WKGeolocationManagerRef geolocationManagerRef, const WKGeolocationProviderBase* wkProvider)
 {
     protect(toImpl(geolocationManagerRef))->setProvider(makeUnique<WebGeolocationProvider>(wkProvider));
-}
-
-void WKGeolocationManagerProviderDidChangePosition(WKGeolocationManagerRef geolocationManagerRef, WKGeolocationPositionRef positionRef)
-{
-    protect(toImpl(geolocationManagerRef))->providerDidChangePosition(protect(toImpl(positionRef)).get());
-}
-
-void WKGeolocationManagerProviderDidFailToDeterminePosition(WKGeolocationManagerRef geolocationManagerRef)
-{
-    protect(toImpl(geolocationManagerRef))->providerDidFailToDeterminePosition();
-}
-
-void WKGeolocationManagerProviderDidFailToDeterminePositionWithErrorMessage(WKGeolocationManagerRef geolocationManagerRef, WKStringRef errorMessage)
-{
-    protect(toImpl(geolocationManagerRef))->providerDidFailToDeterminePosition(toWTFString(errorMessage));
 }

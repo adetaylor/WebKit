@@ -44,12 +44,14 @@ using namespace WebKit;
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 HTTPCookieStore::HTTPCookieStore(WebKit::WebsiteDataStore& websiteDataStore)
     : m_sessionID(websiteDataStore.sessionID())
     , m_owningDataStore(websiteDataStore)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 HTTPCookieStore::~HTTPCookieStore()
 {
     ASSERT(m_observers.computeIsEmpty());
@@ -226,15 +228,6 @@ void HTTPCookieStore::unregisterObserver(HTTPCookieStoreObserver& observer)
         networkProcess->send(Messages::WebCookieManager::StopObservingCookieChanges(m_sessionID), 0);
 }
 
-bool HTTPCookieStore::isOptInCookiePartitioningEnabled() const
-{
-#if ENABLE(OPT_IN_PARTITIONED_COOKIES)
-    if (RefPtr dataStore = m_owningDataStore.get())
-        return dataStore->computeIsOptInCookiePartitioningEnabled();
-#endif
-    return false;
-}
-
 void HTTPCookieStore::cookiesDidChange()
 {
     for (Ref observer : m_observers)
@@ -245,13 +238,6 @@ WebKit::NetworkProcessProxy* HTTPCookieStore::networkProcessIfExists()
 {
     if (auto* dataStore = m_owningDataStore.get())
         return dataStore->networkProcessIfExists();
-    return nullptr;
-}
-
-RefPtr<WebKit::NetworkProcessProxy> HTTPCookieStore::networkProcessLaunchingIfNecessary()
-{
-    if (RefPtr dataStore = m_owningDataStore.get())
-        return dataStore->networkProcess();
     return nullptr;
 }
 

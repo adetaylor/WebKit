@@ -28,16 +28,19 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<WindowFeatures> WindowFeatures::create(const WebCore::WindowFeatures& windowFeatures)
 {
     return adoptRef(*new WindowFeatures(windowFeatures));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 WindowFeatures::WindowFeatures(const WebCore::WindowFeatures& windowFeatures)
     : m_windowFeatures(windowFeatures)
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 WindowFeatures::~WindowFeatures() = default;
 
 }

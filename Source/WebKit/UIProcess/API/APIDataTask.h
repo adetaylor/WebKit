@@ -46,7 +46,7 @@ namespace API {
 
 class DataTaskClient;
 
-class DataTask : public API::ObjectImpl<API::Object::Type::DataTask> {
+class SWIFT_PRIVATE_FILEID("WebKit/APIDataTask.swift") DataTask : public API::ObjectImpl<API::Object::Type::DataTask> {
 public:
 
     template<typename... Args> static Ref<DataTask> create(Args&&... args)

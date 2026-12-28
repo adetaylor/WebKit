@@ -27,9 +27,43 @@
 #ifndef WKAPICast_h
 #define WKAPICast_h
 
+#include "APIArray.h"
+#include "APIData.h"
+#include "APIDictionary.h"
+#include "APIFeature.h"
+#include "APIFrameHandle.h"
+#include "APIFrameInfo.h"
+#include "APIGeometry.h"
+#include "APIHTTPCookieStore.h"
+#include "APIHitTestResult.h"
+#include "APIJSHandle.h"
+#include "APIMessageListener.h"
+#include "APINavigation.h"
+#include "APINavigationAction.h"
+#include "APINavigationData.h"
+#include "APINavigationResponse.h"
+#include "APIOpenPanelParameters.h"
+#include "APIPageConfiguration.h"
+#include "APIProcessPoolConfiguration.h"
+#include "APIScriptMessage.h"
+#include "APISessionState.h"
+#include "APIUserContentURLPattern.h"
+#include "APIUserScript.h"
+#include "APIWebArchive.h"
+#include "APIWebArchiveResource.h"
+#include "APIWebsitePolicies.h"
+#include "APIWindowFeatures.h"
+#include "AuthenticationChallengeProxy.h"
+#include "AuthenticationDecisionListener.h"
 #include "CacheModel.h"
+#include "DownloadProxy.h"
+#include "GeolocationPermissionRequestProxy.h"
 #include "InjectedBundleHitTestResultMediaType.h"
+#include "MediaKeySystemPermissionRequest.h"
+#include "NotificationPermissionRequest.h"
 #include "ProcessTerminationReason.h"
+#include "QueryPermissionResultCallback.h"
+#include "UserMediaPermissionRequestProxy.h"
 #include "WKBundleHitTestResult.h"
 #include "WKContext.h"
 #include "WKCookieManager.h"
@@ -41,8 +75,31 @@
 #include "WKProtectionSpaceTypes.h"
 #include "WKResourceCacheManager.h"
 #include "WKSharedAPICast.h"
+#include "WebBackForwardList.h"
+#include "WebBackForwardListItem.h"
+#include "WebContextMenuItem.h"
+#include "WebContextMenuListenerProxy.h"
+#include "WebCredential.h"
+#include "WebFormSubmissionListenerProxy.h"
+#include "WebFramePolicyListenerProxy.h"
+#include "WebGeolocationManagerProxy.h"
+#include "WebGeolocationPosition.h"
+#include "WebImage.h"
+#include "WebInspectorUIProxy.h"
+#include "WebNotification.h"
+#include "WebNotificationManagerProxy.h"
+#include "WebOpenPanelResultListenerProxy.h"
+#include "WebPageProxy.h"
+#include "WebPreferences.h"
+#include "WebProcessPool.h"
+#include "WebProtectionSpace.h"
+#include "WebUserContentControllerProxy.h"
 #include "WebsiteDataStore.h"
 #include "WebsiteDataStoreConfiguration.h"
+#if ENABLE(CONTENT_EXTENSIONS)
+#include "APIContentRuleList.h"
+#include "APIContentRuleListStore.h"
+#endif
 #include <WebCore/Credential.h>
 #include <WebCore/FrameLoaderTypes.h>
 #include <WebCore/HTTPCookieAcceptPolicy.h>
@@ -75,13 +132,10 @@ class WebsitePolicies;
 class WindowFeatures;
 }
 
-// Reference-counted types for Swift. Their retain and release functions are in WKType.h.
-struct SWIFT_SHARED_REFERENCE(WKRetainWebsiteDataStore, WKReleaseWebsiteDataStore) OpaqueWKWebsiteDataStore;
-struct SWIFT_SHARED_REFERENCE(WKRetainWebsiteDataStoreConfiguration, WKReleaseWebsiteDataStoreConfiguration) OpaqueWKWebsiteDataConfigurationStore;
-struct SWIFT_SHARED_REFERENCE(WKRetainString, WKReleaseString) OpaqueWKString;
-struct SWIFT_SHARED_REFERENCE(WKRetainArray, WKReleaseArray) OpaqueWKArray;
-struct SWIFT_SHARED_REFERENCE(WKRetainData, WKReleaseData) OpaqueWKData;
-struct SWIFT_SHARED_REFERENCE(WKRetainURL, WKReleaseURL) OpaqueWKURL;
+// Reference-counted types for Swift. WK_SWIFT_HANDLES and their retain and release functions are in WKType.h.
+#define WK_DECLARE_SHARED_HANDLE(Name, Opaque) struct SWIFT_SHARED_REFERENCE(WKRetain##Name, WKRelease##Name) Opaque;
+WK_SWIFT_HANDLES(WK_DECLARE_SHARED_HANDLE)
+#undef WK_DECLARE_SHARED_HANDLE
 
 namespace WebKit {
 
@@ -454,6 +508,112 @@ SWIFT_RETURNS_UNRETAINED inline WKWebsiteDataStoreConfigurationRef WTF_NONNULL t
 {
     return toAPI<WebsiteDataStoreConfiguration, WKWebsiteDataStoreConfigurationRef>(&configuration);
 }
+
+// One toImplChecked<Name> per C handle type, which Swift calls to reach the object, an overloaded toAPIHandle, which it
+// calls to hand one back, and toLeakedAPIHandle, for a C entry that returns a new object (WKFrameCreateFrameHandle,
+// WKUserContentControllerCopyUserScripts) as +1. They are separate functions because every WK*Ref imports as an OpaquePointer, so an overload
+// on the ref would be ambiguous. toImplChecked traps on a null ref and, through toImpl's downcast, on one of another type, as
+// every C entry's toImpl does, so a class with no TypeCastTraits (WebIconDatabase, WebPageGroup, WebNotificationProvider,
+// API::CaptionUserPreferencesTestingModeToken: their entries are stubs) has none. The toAPIHandle handle is +0; toLeakedAPIHandle retains the object, or takes a Ref
+// the entry has just made, and returns its handle.
+#define WK_DEFINE_SWIFT_CASTS(Name, RefType, ImplType) \
+    inline ImplType& toImplChecked##Name(RefType WTF_NONNULL ref) \
+    { \
+        auto* impl = toImpl<RefType, ImplType>(ref); \
+        RELEASE_ASSERT(impl); \
+        return *impl; \
+    } \
+    SWIFT_RETURNS_UNRETAINED inline RefType WTF_NONNULL toAPIHandle(ImplType& impl) \
+    { \
+        return toAPI<ImplType, RefType>(&impl); \
+    } \
+    inline RefType toLeakedAPIHandle(ImplType& impl) WK_SWIFT_RETURNS_RETAINED \
+    { \
+        impl.ref(); \
+        return toAPI<ImplType, RefType>(&impl); \
+    } \
+    inline RefType toLeakedAPIHandle(Ref<ImplType>&& impl) WK_SWIFT_RETURNS_RETAINED \
+    { \
+        return toAPI<ImplType, RefType>(&impl.leakRef()); \
+    }
+
+WK_DEFINE_SWIFT_CASTS(AuthenticationChallenge, WKAuthenticationChallengeRef, AuthenticationChallengeProxy)
+WK_DEFINE_SWIFT_CASTS(AuthenticationDecisionListener, WKAuthenticationDecisionListenerRef, AuthenticationDecisionListener)
+WK_DEFINE_SWIFT_CASTS(BackForwardListItem, WKBackForwardListItemRef, WebBackForwardListItem)
+WK_DEFINE_SWIFT_CASTS(BackForwardList, WKBackForwardListRef, WebBackForwardListWrapper)
+WK_DEFINE_SWIFT_CASTS(Context, WKContextRef, WebProcessPool)
+WK_DEFINE_SWIFT_CASTS(ContextConfiguration, WKContextConfigurationRef, API::ProcessPoolConfiguration)
+WK_DEFINE_SWIFT_CASTS(ContextMenuListener, WKContextMenuListenerRef, WebContextMenuListenerProxy)
+WK_DEFINE_SWIFT_CASTS(Credential, WKCredentialRef, WebCredential)
+WK_DEFINE_SWIFT_CASTS(Download, WKDownloadRef, DownloadProxy)
+WK_DEFINE_SWIFT_CASTS(Feature, WKFeatureRef, API::Feature)
+WK_DEFINE_SWIFT_CASTS(FormSubmissionListener, WKFormSubmissionListenerRef, WebFormSubmissionListenerProxy)
+WK_DEFINE_SWIFT_CASTS(FramePolicyListener, WKFramePolicyListenerRef, WebFramePolicyListenerProxy)
+WK_DEFINE_SWIFT_CASTS(FrameHandle, WKFrameHandleRef, API::FrameHandle)
+WK_DEFINE_SWIFT_CASTS(FrameInfo, WKFrameInfoRef, API::FrameInfo)
+WK_DEFINE_SWIFT_CASTS(Frame, WKFrameRef, WebFrameProxy)
+WK_DEFINE_SWIFT_CASTS(GeolocationManager, WKGeolocationManagerRef, WebGeolocationManagerProxy)
+WK_DEFINE_SWIFT_CASTS(GeolocationPermissionRequest, WKGeolocationPermissionRequestRef, GeolocationPermissionRequest)
+WK_DEFINE_SWIFT_CASTS(GeolocationPosition, WKGeolocationPositionRef, WebGeolocationPosition)
+WK_DEFINE_SWIFT_CASTS(HTTPCookieStore, WKHTTPCookieStoreRef, API::HTTPCookieStore)
+WK_DEFINE_SWIFT_CASTS(HitTestResult, WKHitTestResultRef, API::HitTestResult)
+WK_DEFINE_SWIFT_CASTS(Inspector, WKInspectorRef, WebInspectorUIProxy)
+WK_DEFINE_SWIFT_CASTS(JSHandle, WKJSHandleRef, API::JSHandle)
+WK_DEFINE_SWIFT_CASTS(MediaKeySystemPermissionCallback, WKMediaKeySystemPermissionCallbackRef, MediaKeySystemPermissionCallback)
+WK_DEFINE_SWIFT_CASTS(QueryPermissionResultCallback, WKQueryPermissionResultCallbackRef, QueryPermissionResultCallback)
+WK_DEFINE_SWIFT_CASTS(MessageListener, WKMessageListenerRef, API::MessageListener)
+WK_DEFINE_SWIFT_CASTS(NavigationAction, WKNavigationActionRef, API::NavigationAction)
+WK_DEFINE_SWIFT_CASTS(NavigationData, WKNavigationDataRef, API::NavigationData)
+WK_DEFINE_SWIFT_CASTS(Navigation, WKNavigationRef, API::Navigation)
+WK_DEFINE_SWIFT_CASTS(NavigationResponse, WKNavigationResponseRef, API::NavigationResponse)
+WK_DEFINE_SWIFT_CASTS(NotificationManager, WKNotificationManagerRef, WebNotificationManagerProxy)
+WK_DEFINE_SWIFT_CASTS(NotificationPermissionRequest, WKNotificationPermissionRequestRef, NotificationPermissionRequest)
+WK_DEFINE_SWIFT_CASTS(Notification, WKNotificationRef, WebNotification)
+WK_DEFINE_SWIFT_CASTS(OpenPanelParameters, WKOpenPanelParametersRef, API::OpenPanelParameters)
+WK_DEFINE_SWIFT_CASTS(OpenPanelResultListener, WKOpenPanelResultListenerRef, WebOpenPanelResultListenerProxy)
+WK_DEFINE_SWIFT_CASTS(PageConfiguration, WKPageConfigurationRef, API::PageConfiguration)
+WK_DEFINE_SWIFT_CASTS(Page, WKPageRef, WebPageProxy)
+WK_DEFINE_SWIFT_CASTS(Preferences, WKPreferencesRef, WebPreferences)
+WK_DEFINE_SWIFT_CASTS(ProtectionSpace, WKProtectionSpaceRef, WebProtectionSpace)
+WK_DEFINE_SWIFT_CASTS(ScriptMessage, WKScriptMessageRef, API::ScriptMessage)
+WK_DEFINE_SWIFT_CASTS(SessionState, WKSessionStateRef, API::SessionState)
+WK_DEFINE_SWIFT_CASTS(UserContentController, WKUserContentControllerRef, WebUserContentControllerProxy)
+#if ENABLE(CONTENT_EXTENSIONS)
+WK_DEFINE_SWIFT_CASTS(UserContentExtensionStore, WKUserContentExtensionStoreRef, API::ContentRuleListStore)
+WK_DEFINE_SWIFT_CASTS(UserContentFilter, WKUserContentFilterRef, API::ContentRuleList)
+#endif
+WK_DEFINE_SWIFT_CASTS(UserMediaPermissionRequest, WKUserMediaPermissionRequestRef, UserMediaPermissionRequestProxy)
+WK_DEFINE_SWIFT_CASTS(UserScript, WKUserScriptRef, API::UserScript)
+WK_DEFINE_SWIFT_CASTS(WebsitePolicies, WKWebsitePoliciesRef, API::WebsitePolicies)
+WK_DEFINE_SWIFT_CASTS(WindowFeatures, WKWindowFeaturesRef, API::WindowFeatures)
+
+// The Shared handle types the UIProcess entries take and return.
+WK_DEFINE_SWIFT_CASTS(Array, WKArrayRef, API::Array)
+WK_DEFINE_SWIFT_CASTS(Data, WKDataRef, API::Data)
+WK_DEFINE_SWIFT_CASTS(Dictionary, WKDictionaryRef, API::Dictionary)
+WK_DEFINE_SWIFT_CASTS(SecurityOrigin, WKSecurityOriginRef, API::SecurityOrigin)
+WK_DEFINE_SWIFT_CASTS(String, WKStringRef, API::String)
+WK_DEFINE_SWIFT_CASTS(URLRequest, WKURLRequestRef, API::URLRequest)
+WK_DEFINE_SWIFT_CASTS(URLResponse, WKURLResponseRef, API::URLResponse)
+WK_DEFINE_SWIFT_CASTS(URL, WKURLRef, API::URL)
+WK_DEFINE_SWIFT_CASTS(Boolean, WKBooleanRef, API::Boolean)
+WK_DEFINE_SWIFT_CASTS(Double, WKDoubleRef, API::Double)
+WK_DEFINE_SWIFT_CASTS(UInt64, WKUInt64Ref, API::UInt64)
+WK_DEFINE_SWIFT_CASTS(Error, WKErrorRef, API::Error)
+WK_DEFINE_SWIFT_CASTS(Image, WKImageRef, WebImage)
+WK_DEFINE_SWIFT_CASTS(Point, WKPointRef, API::Point)
+WK_DEFINE_SWIFT_CASTS(Rect, WKRectRef, API::Rect)
+WK_DEFINE_SWIFT_CASTS(Size, WKSizeRef, API::Size)
+WK_DEFINE_SWIFT_CASTS(UserContentURLPattern, WKUserContentURLPatternRef, API::UserContentURLPattern)
+#if ENABLE(CONTEXT_MENUS)
+WK_DEFINE_SWIFT_CASTS(ContextMenuItem, WKContextMenuItemRef, WebContextMenuItem)
+#endif
+#if PLATFORM(COCOA)
+WK_DEFINE_SWIFT_CASTS(WebArchive, WKWebArchiveRef, API::WebArchive)
+WK_DEFINE_SWIFT_CASTS(WebArchiveResource, WKWebArchiveResourceRef, API::WebArchiveResource)
+#endif
+
+#undef WK_DEFINE_SWIFT_CASTS
 
 // FIXME: A defaulted pointer parameter makes WTF::URL's String constructor unsafe to call from Swift; remove this when it is safe.
 inline URL toURL(WKStringRef WTF_NONNULL ref)

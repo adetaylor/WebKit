@@ -78,8 +78,12 @@ public:
     WebCore::CredentiallessSupport credentiallessSupport() const;
 
     static const Vector<RefPtr<API::Object>>& features();
-    static const Vector<RefPtr<API::Object>>& experimentalFeatures();
-    static const Vector<RefPtr<API::Object>>& internalDebugFeatures();
+    SWIFT_UNAVAILABLE_IN_SWIFT static const Vector<RefPtr<API::Object>>& experimentalFeatures();
+    SWIFT_UNAVAILABLE_IN_SWIFT static const Vector<RefPtr<API::Object>>& internalDebugFeatures();
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    static Vector<RefPtr<API::Object>> experimentalFeaturesForSwift() { return experimentalFeatures(); }
+    static Vector<RefPtr<API::Object>> internalDebugFeaturesForSwift() { return internalDebugFeatures(); }
+    bool boolValueForKeyForSwift(const String& key) const { return m_store.getBoolValueForKey(key); }
     
     bool isFeatureEnabled(const API::Feature&) const;
     void setFeatureEnabled(const API::Feature&, bool);

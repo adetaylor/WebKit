@@ -37,6 +37,8 @@ public:
     virtual ~SessionState();
 
     const WebKit::SessionState& sessionState() const LIFETIME_BOUND { return m_sessionState; }
+    // A by-value read for Swift, which imports a reference getter as an UnsafePointer.
+    WebKit::SessionState sessionStateForSwift() const { return m_sessionState; }
 
 private:
     explicit SessionState(WebKit::SessionState);

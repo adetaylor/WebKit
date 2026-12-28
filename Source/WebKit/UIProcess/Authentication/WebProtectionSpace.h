@@ -39,9 +39,12 @@ public:
     }
     
     const String& protocol() const LIFETIME_BOUND;
-    NODELETE const String& host() const LIFETIME_BOUND;
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE const String& host() const LIFETIME_BOUND;
     NODELETE int port() const;
-    NODELETE const String& realm() const LIFETIME_BOUND;
+    SWIFT_UNAVAILABLE_IN_SWIFT NODELETE const String& realm() const LIFETIME_BOUND;
+    // By-value reads for Swift, which imports a reference getter as an UnsafePointer.
+    String hostForSwift() const { return host(); }
+    String realmForSwift() const { return realm(); }
     NODELETE bool isProxy() const;
     NODELETE WebCore::ProtectionSpace::ServerType serverType() const;
     bool receivesCredentialSecurely() const;

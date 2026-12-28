@@ -42,6 +42,7 @@ public:
     }
 
     const WKSize& size() const LIFETIME_BOUND { return m_size; }
+    WKSize sizeForSwift() const { return m_size; }
 
 private:
     explicit Size(const WKSize& size)
@@ -64,6 +65,7 @@ public:
     }
 
     const WKPoint& point() const LIFETIME_BOUND { return m_point; }
+    WKPoint pointForSwift() const { return m_point; }
 
 private:
     explicit Point(const WKPoint& point)
@@ -85,6 +87,7 @@ public:
     }
 
     const WKRect& rect() const LIFETIME_BOUND { return m_rect; }
+    WKRect rectForSwift() const { return m_rect; }
 
 private:
     explicit Rect(const WKRect& rect)

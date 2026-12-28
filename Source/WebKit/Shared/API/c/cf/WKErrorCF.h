@@ -28,12 +28,13 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <WebKit/WKBase.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-WK_EXPORT WKErrorRef WKErrorCreateWithCFError(CFErrorRef error);
+WK_EXPORT WKErrorRef WKErrorCreateWithCFError(CFErrorRef error) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT CFErrorRef WKErrorCopyCFError(CFAllocatorRef alloc, WKErrorRef error) CF_RETURNS_RETAINED;
 
 #ifdef __cplusplus

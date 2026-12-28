@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKContextMenuItemTypes.h>
+#include <WebKit/WKType.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,17 +36,17 @@ extern "C" {
 
 WK_EXPORT WKTypeID WKContextMenuItemGetTypeID(void);
 
-WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsAction(WKContextMenuItemTag, WKStringRef title, bool enabled);
-WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsCheckableAction(WKContextMenuItemTag, WKStringRef title, bool enabled, bool checked);
-WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsSubmenu(WKStringRef title, bool enabled, WKArrayRef submenuItems);
+WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsAction(WKContextMenuItemTag, WKStringRef title, bool enabled) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsCheckableAction(WKContextMenuItemTag, WKStringRef title, bool enabled, bool checked) WK_SWIFT_RETURNS_RETAINED;
+WK_EXPORT WKContextMenuItemRef WKContextMenuItemCreateAsSubmenu(WKStringRef title, bool enabled, WKArrayRef submenuItems) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT WKContextMenuItemRef WKContextMenuItemSeparatorItem();
 
 WK_EXPORT WKContextMenuItemTag WKContextMenuItemGetTag(WKContextMenuItemRef);
 WK_EXPORT WKContextMenuItemType WKContextMenuItemGetType(WKContextMenuItemRef);
-WK_EXPORT WKStringRef WKContextMenuItemCopyTitle(WKContextMenuItemRef);
+WK_EXPORT WKStringRef WKContextMenuItemCopyTitle(WKContextMenuItemRef) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT bool WKContextMenuItemGetEnabled(WKContextMenuItemRef);
 WK_EXPORT bool WKContextMenuItemGetChecked(WKContextMenuItemRef);
-WK_EXPORT WKArrayRef WKContextMenuCopySubmenuItems(WKContextMenuItemRef);
+WK_EXPORT WKArrayRef WKContextMenuCopySubmenuItems(WKContextMenuItemRef) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT WKTypeRef WKContextMenuItemGetUserData(WKContextMenuItemRef);
 WK_EXPORT void WKContextMenuItemSetUserData(WKContextMenuItemRef, WKTypeRef);

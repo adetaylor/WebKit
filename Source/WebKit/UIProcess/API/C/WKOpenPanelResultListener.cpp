@@ -35,11 +35,6 @@
 
 using namespace WebKit;
 
-WKTypeID WKOpenPanelResultListenerGetTypeID()
-{
-    return toAPI(WebOpenPanelResultListenerProxy::APIType);
-}
-
 static Vector<String> filePathsFromFileURLs(const API::Array& fileURLs)
 {
     size_t size = fileURLs.size();
@@ -64,9 +59,4 @@ void WKOpenPanelResultListenerChooseMediaFiles(WKOpenPanelResultListenerRef list
 void WKOpenPanelResultListenerChooseFiles(WKOpenPanelResultListenerRef listenerRef, WKArrayRef fileURLsRef, WKArrayRef allowedMimeTypesRef)
 {
     protect(toImpl(listenerRef))->chooseFiles(filePathsFromFileURLs(*protect(toImpl(fileURLsRef))), protect(toImpl(allowedMimeTypesRef))->toStringVector());
-}
-
-void WKOpenPanelResultListenerCancel(WKOpenPanelResultListenerRef listenerRef)
-{
-    protect(toImpl(listenerRef))->cancel();
 }

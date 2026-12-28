@@ -28,16 +28,6 @@
 #import "config.h"
 #import "WKCertificateInfoMac.h"
 
-WKCertificateInfoRef WKCertificateInfoCreateWithServerTrust(SecTrustRef serverTrust)
-{
-    return nullptr;
-}
-
-WKCertificateInfoRef WKCertificateInfoCreateWithCertficateChain(CFArrayRef certificateChain)
-{
-    return nullptr;
-}
-
 CFArrayRef WKCertificateInfoGetCertificateChain(WKCertificateInfoRef certificateInfoRef)
 {
     return nullptr;

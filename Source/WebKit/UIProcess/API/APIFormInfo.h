@@ -31,7 +31,7 @@
 
 namespace API {
 
-class FormInfo final : public ObjectImpl<Object::Type::FormInfo> {
+class SWIFT_PRIVATE_FILEID("WebKit/APIFormInfo.swift") FormInfo final : public ObjectImpl<Object::Type::FormInfo> {
 public:
     template <typename... Args> static Ref<FormInfo> create(Args&&... args)
     {
@@ -42,8 +42,9 @@ public:
 
     NODELETE API::FrameInfo* targetFrame() const;
     NODELETE API::FrameInfo* sourceFrame() const;
-    NODELETE const WTF::URL& submissionURL() const LIFETIME_BOUND;
-    NODELETE const WTF::String& httpMethod() const LIFETIME_BOUND;
+    // FIXME: Swift cannot implement a member that returns a reference, so these return the URL, string and values by value.
+    NODELETE WTF::URL submissionURL() const;
+    NODELETE WTF::String httpMethod() const;
     NODELETE const Vector<std::pair<WTF::String, WTF::String>>& formValues() const LIFETIME_BOUND;
 
 private:

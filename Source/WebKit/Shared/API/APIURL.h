@@ -53,6 +53,8 @@ public:
     bool isEmpty() const { return m_string.isEmpty(); }
 
     const WTF::String& string() const LIFETIME_BOUND { return m_string; }
+    // FIXME: (rdar://TBD) Remove this by-value accessor, which only Swift calls, once Swift can borrow the getter above.
+    WTF::String stringForSwift() const { return m_string; }
 
     static bool equals(const API::URL& a, const API::URL& b)
     {

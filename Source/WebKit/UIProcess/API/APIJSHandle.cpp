@@ -32,17 +32,20 @@
 
 namespace API {
 
+// FIXME: (rdar://193738475) Swift never uses a C++ class's operator new, so this factory is made here.
 Ref<JSHandle> JSHandle::create(WebKit::JSHandleInfo&& info)
 {
     return adoptRef(*new JSHandle(WTF::move(info)));
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 JSHandle::JSHandle(WebKit::JSHandleInfo&& info)
     : m_info(WTF::move(info))
     , m_sourceFrame(FrameInfo::create(WebKit::FrameInfoData { m_info.frameInfo }))
 {
 }
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 JSHandle::~JSHandle()
 {
     if (RefPtr webProcess = WebKit::WebProcessProxy::processForIdentifier(m_info.identifier.processIdentifier()))

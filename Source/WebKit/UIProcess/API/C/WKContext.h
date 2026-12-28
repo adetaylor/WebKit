@@ -32,6 +32,7 @@
 #include <WebKit/WKContextInjectedBundleClient.h>
 #include <WebKit/WKDeprecated.h>
 #include <WebKit/WKProcessTerminationReason.h>
+#include <WebKit/WKType.h>
 
 #if defined(WIN32) || defined(_WIN32)
 typedef int WKProcessID;
@@ -154,9 +155,9 @@ typedef uint32_t WKStatisticsOptions;
 
 WK_EXPORT WKTypeID WKContextGetTypeID(void);
 
-WK_EXPORT WKContextRef WKContextCreate(void) WK_C_API_DEPRECATED_WITH_REPLACEMENT(WKContextCreateWithConfiguration);
-WK_EXPORT WKContextRef WKContextCreateWithInjectedBundlePath(WKStringRef path) WK_C_API_DEPRECATED_WITH_REPLACEMENT(WKContextCreateWithConfiguration);
-WK_EXPORT WKContextRef WKContextCreateWithConfiguration(WKContextConfigurationRef configuration);
+WK_EXPORT WKContextRef WKContextCreate(void) WK_SWIFT_RETURNS_RETAINED WK_C_API_DEPRECATED_WITH_REPLACEMENT(WKContextCreateWithConfiguration);
+WK_EXPORT WKContextRef WKContextCreateWithInjectedBundlePath(WKStringRef path) WK_SWIFT_RETURNS_RETAINED WK_C_API_DEPRECATED_WITH_REPLACEMENT(WKContextCreateWithConfiguration);
+WK_EXPORT WKContextRef WKContextCreateWithConfiguration(WKContextConfigurationRef configuration) WK_SWIFT_RETURNS_RETAINED;
 
 WK_EXPORT void WKContextSetClient(WKContextRef context, const WKContextClientBase* client);
 WK_EXPORT void WKContextSetInjectedBundleClient(WKContextRef context, const WKContextInjectedBundleClientBase* client);
@@ -201,7 +202,7 @@ WK_EXPORT void WKContextSetJavaScriptConfigurationFileEnabled(WKContextRef conte
 WK_EXPORT void WKContextGarbageCollectJavaScriptObjects(WKContextRef context);
 WK_EXPORT void WKContextSetJavaScriptGarbageCollectorTimerEnabled(WKContextRef context, bool enable);
 
-WK_EXPORT WKDictionaryRef WKContextCopyPlugInAutoStartOriginHashes(WKContextRef context);
+WK_EXPORT WKDictionaryRef WKContextCopyPlugInAutoStartOriginHashes(WKContextRef context) WK_SWIFT_RETURNS_RETAINED;
 WK_EXPORT void WKContextSetPlugInAutoStartOriginHashes(WKContextRef context, WKDictionaryRef dictionary);
 WK_EXPORT void WKContextSetPlugInAutoStartOrigins(WKContextRef contextRef, WKArrayRef arrayRef);
 WK_EXPORT void WKContextSetPlugInAutoStartOriginsFilteringOutEntriesAddedAfterTime(WKContextRef contextRef, WKDictionaryRef dictionaryRef, double time);

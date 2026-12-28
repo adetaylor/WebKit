@@ -41,6 +41,9 @@ public:
 
     const WTF::String& host() const LIFETIME_BOUND { return m_pattern.host(); }
     const WTF::String& scheme() const LIFETIME_BOUND { return m_pattern.scheme(); }
+    // FIXME: (rdar://TBD) Remove these by-value accessors, which only Swift calls, once Swift can borrow the getters above.
+    WTF::String hostForSwift() const { return m_pattern.host(); }
+    WTF::String schemeForSwift() const { return m_pattern.scheme(); }
     bool isValid() const { return m_pattern.isValid(); };
     bool matchesURL(const WTF::String& url) const { return m_pattern.matches(WTF::URL({ }, url)); }
     bool matchesSubdomains() const { return m_pattern.matchSubdomains(); }

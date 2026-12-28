@@ -33,28 +33,29 @@
 
 namespace API {
 
+// FIXME: (rdar://192229333) Swift cannot implement a C++ destructor.
 DataTask::~DataTask() = default;
 
+// FIXME: (rdar://192229333) Swift cannot implement a member that takes an rvalue reference: move setClient to Swift when it can.
 void DataTask::setClient(Ref<DataTaskClient>&& client)
 {
     m_client = WTF::move(client);
 }
 
-void DataTask::cancel()
-{
-    if (m_sessionID && m_identifier) {
-        if (RefPtr networkProcess = m_networkProcess.get())
-            networkProcess->cancelDataTask(*m_identifier, *m_sessionID);
-    }
-    m_activity = nullptr;
-}
-
+// FIXME: (rdar://193769594) A lifetimebound accessor of a shared reference makes every Swift call unsafe, and DataTaskClient is not a Swift reference type: move networkProcessCrashed and didCompleteWithError to Swift when Swift can call the client.
 void DataTask::networkProcessCrashed()
 {
     m_activity = nullptr;
     protect(client())->didCompleteWithError(*this, WebCore::internalError(m_originalURL));
 }
 
+void DataTask::didCompleteWithError(WebCore::ResourceError&& error)
+{
+    m_activity = nullptr;
+    protect(client())->didCompleteWithError(*this, WTF::move(error));
+}
+
+// FIXME: (rdar://192229333) Swift cannot implement a C++ constructor.
 DataTask::DataTask(std::optional<WebKit::DataTaskIdentifier> identifier, WeakPtr<WebKit::WebPageProxy>&& page, WTF::URL&& originalURL, bool shouldRunAtForegroundPriority)
     : m_identifier(identifier)
     , m_page(WTF::move(page))
@@ -65,12 +66,6 @@ DataTask::DataTask(std::optional<WebKit::DataTaskIdentifier> identifier, WeakPtr
 {
     if (RefPtr networkProcess = m_networkProcess.get())
         m_activity = shouldRunAtForegroundPriority ? protect(networkProcess->throttler())->foregroundActivity("WKDataTask"_s) : protect(networkProcess->throttler())->backgroundActivity("WKDataTask"_s);
-}
-
-void DataTask::didCompleteWithError(WebCore::ResourceError&& error)
-{
-    m_activity = nullptr;
-    protect(client())->didCompleteWithError(*this, WTF::move(error));
 }
 
 } // namespace API
