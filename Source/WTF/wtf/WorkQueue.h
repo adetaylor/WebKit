@@ -54,7 +54,9 @@ public:
     WTF_EXPORT_PRIVATE virtual void dispatchSync(Function<void()>&&);
 
 #if USE(COCOA_EVENT_LOOP)
-    dispatch_queue_t dispatchQueue() const { return m_dispatchQueue.get(); }
+    // Unsafe in Swift: a block that a non-main thread runs on this queue through dispatch_sync carries the queue's
+    // sequence, so a Swift completion handler built in it would pass its thread check from a thread that is not the queue's.
+    SWIFT_UNSAFE dispatch_queue_t dispatchQueue() const { return m_dispatchQueue.get(); }
 #endif
 
     virtual void ref() const = 0;

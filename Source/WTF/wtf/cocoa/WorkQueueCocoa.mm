@@ -95,6 +95,11 @@ void WorkQueueBase::platformInitialize(ASCIILiteral name, Type type, QOS qos)
     // in a thread or a work queue.
     m_threadID = ++s_uid;
     dispatch_queue_set_specific(m_dispatchQueue.get(), &s_uid, reinterpret_cast<void*>(m_threadID), nullptr);
+    // A concurrent queue's blocks run on different threads at once, so only a serial queue is one sequence for a Swift
+    // completion handler's thread check (ThreadLike::currentCompletionHandlerSequence). A dispatch_sync onto the queue
+    // from another thread reads the mark too: see s_serialSequenceKey.
+    if (type == Type::Serial)
+        dispatch_queue_set_specific(m_dispatchQueue.get(), &s_serialSequenceKey, &s_serialSequenceKey, nullptr);
 }
 
 void WorkQueueBase::platformInvalidate()

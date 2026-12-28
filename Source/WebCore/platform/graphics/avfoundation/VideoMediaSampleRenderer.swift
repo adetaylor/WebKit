@@ -314,7 +314,9 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
             className: host.logClassName(),
             identifier: host.logIdentifier()
         )
-        queue = host.dispatchQueue()
+        // Safety: the queue is only used to run work asynchronously; no code here dispatch_syncs onto it or builds a
+        // completion handler inside a synchronous block on it.
+        queue = unsafe host.dispatchQueue()
         self.identifier = identifier
         self.client = client
         lowWaterMark = RendererTime(time: configuration.lowWaterMark)

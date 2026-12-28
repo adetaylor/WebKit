@@ -121,8 +121,9 @@ public:
     static Ref<AudioVideoRendererHost> create(AudioVideoRendererAVFObjC&);
     ~AudioVideoRendererHost();
 
-    // Any thread.
-    dispatch_queue_t dispatchQueue() const;
+    // Any thread. Unsafe in Swift: see WorkQueueBase::dispatchQueue(); a Swift completion handler built in a block that
+    // runs on this queue through dispatch_sync would pass its thread check from the calling thread.
+    SWIFT_UNSAFE dispatch_queue_t dispatchQueue() const;
     bool willLog(AudioVideoRendererLogLevel) const;
     void log(AudioVideoRendererLogLevel, WTF::SpanUInt8 message NOESCAPE) const;
     ALWAYS_INLINE const Logger& loggerForSwift() const { return m_logger.get(); }

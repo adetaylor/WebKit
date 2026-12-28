@@ -63,9 +63,19 @@ public:
     // Never returns 0.
     WTF_EXPORT_PRIVATE static uint32_t currentSequence();
 
+    // The sequence a Swift completion handler checks: the main thread's, or the identity of the serial WorkQueue the
+    // caller runs on, or else the thread's. Never 0.
+    WTF_EXPORT_PRIVATE static uint32_t currentCompletionHandlerSequence();
+
 protected:
     static constexpr uint32_t mainThreadID { 1 };
     WTF_EXPORT_PRIVATE static std::atomic<uint32_t> s_uid;
+    // The address is the dispatch specific key a serial WorkQueue's queue carries beside s_uid (which every WorkQueue
+    // carries, concurrent ones included), with its own address as the value. Dispatch does not dereference it.
+    // Caveat: a thread that runs a block on a serial queue through dispatch_sync also reads the mark inside the block, so a
+    // Swift completion handler built there is checked against the queue's sequence while the calling thread is blocked.
+    // No handler is built in such a block, and the accessors that hand the queue to Swift are SWIFT_UNSAFE.
+    WTF_EXPORT_PRIVATE static char s_serialSequenceKey;
     static ThreadLikeAssertion createThreadLikeAssertion(uint32_t);
 };
 

@@ -1969,7 +1969,8 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
     // A decodeSample() for a renderer without a decompression session fails, later on the video renderer's queue.
     @_expose(!Cxx)
     func decodeFailedWithoutSession(_ rendererIdentifier: UInt64, _ flushId: Int32) {
-        let queue: DispatchQueue = host.dispatchQueue()
+        // Safety: the queue is only used for an asynchronous hop; no completion handler is built in a synchronous block on it.
+        let queue: DispatchQueue = unsafe host.dispatchQueue()
         queue.async { [weak self] in
             self?.decodeCompleted(rendererIdentifier, flushId, false, noErr, nil)
         }
@@ -1987,7 +1988,9 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
     // the effective rate changes to non-zero.
     private func startVideoRendererTimebase(_ rendererIdentifier: UInt64) {
         let timebase = synchronizer.timebase
-        let queue: DispatchQueue = host.dispatchQueue()
+        // Safety: the queue only carries the timer source's asynchronous event handler; no completion handler is built in a
+        // synchronous block on it.
+        let queue: DispatchQueue = unsafe host.dispatchQueue()
         // The timebase's accessor takes a dispatch_source_t.
         guard let source = DispatchSource.makeTimerSource(queue: queue) as? DispatchSource else {
             preconditionFailure("A timer source is a DispatchSource")
