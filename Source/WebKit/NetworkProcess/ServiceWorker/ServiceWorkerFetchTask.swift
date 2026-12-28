@@ -1393,6 +1393,18 @@ extension WebKit.ServiceWorkerNavigationPreloader {
 
 // MARK: - ServiceWorkerDownloadTask
 
+// Carries a value that is not Sendable to the other thread inside a @Sendable closure. Each use hands the value to one
+// other thread, and the thread that built the closure does not touch it again.
+// Safety: each use is a one-way hand-off between the download task's main run loop and its work queue, which the
+// callers' own `// Safety:` comments state.
+private struct ThreadHop<Value>: @unchecked Sendable {
+    let value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
+
 extension WebKit.ServiceWorkerDownloadTask {
     @cxx
     @implementation
@@ -1415,10 +1427,13 @@ extension WebKit.ServiceWorkerDownloadTask {
     @cxx
     @implementation
     override func cancel() {
+        // Safety: the task runs once on the download task queue, which owns the task's file state, and this thread does not
+        // touch the file handle again; dispatchTask keeps a Ref to the task until then.
+        let task = ThreadHop(self)
         dispatchTask(
             false,
-            .init { [self] in
-                m_downloadFile = WTF.FileSystemImpl.FileHandle()
+            .init(isolation: nil) { @Sendable in
+                task.value.m_downloadFile = WTF.FileSystemImpl.FileHandle()
             }
         )
 
@@ -1451,28 +1466,34 @@ extension WebKit.ServiceWorkerDownloadTask {
     @implementation
     func swiftSetPendingDownloadLocation(_ filename: WTF.String, _ allowOverwrite: Bool) {
         if networkSession() == nil {
+            // Safety: the task runs once on the download task queue and this thread does not use the task through the
+            // handle; dispatchTask keeps a Ref to the task until then.
+            let task = ThreadHop(self)
             dispatchTask(
                 false,
-                .init { [self] in
-                    didFailDownload(nil)
+                .init(isolation: nil) { @Sendable in
+                    task.value.didFailDownload(nil)
                 }
             )
             return
         }
 
-        let isolatedFilename = filename.isolatedCopy()
+        // Safety: the closure runs once on the download task queue, which then owns the task's file state and the
+        // filename (an isolated copy); this thread does not use either again, and dispatchTask keeps a Ref to the task.
+        let hop = ThreadHop((self, filename.isolatedCopy()))
         dispatchTask(
             false,
-            .init { [self] in
+            .init(isolation: nil) { @Sendable in
+                let (task, isolatedFilename) = hop.value
                 if allowOverwrite && WTF.FileSystemImpl.fileExists(isolatedFilename) {
                     if !WTF.FileSystemImpl.deleteFile(isolatedFilename) {
-                        didFailDownload(nil)
+                        task.didFailDownload(nil)
                         return
                     }
                 }
-                m_downloadFile = WTF.FileSystemImpl.openFile(isolatedFilename, .Truncate)
-                if !m_downloadFile.isValid() {
-                    didFailDownload(nil)
+                task.m_downloadFile = WTF.FileSystemImpl.openFile(isolatedFilename, .Truncate)
+                if !task.m_downloadFile.isValid() {
+                    task.didFailDownload(nil)
                 }
             }
         )
@@ -1484,10 +1505,13 @@ extension WebKit.ServiceWorkerDownloadTask {
         assert(m_state != .Completed)
 
         guard let connection = m_serviceWorkerConnection.get()?.ipcConnection() else {
+            // Safety: the task runs once on the download task queue and this thread does not use the task through the
+            // handle; dispatchTask keeps a Ref to the task until then.
+            let task = ThreadHop(self)
             dispatchTask(
                 false,
-                .init { [self] in
-                    didFailDownload(nil)
+                .init(isolation: nil) { @Sendable in
+                    task.value.didFailDownload(nil)
                 }
             )
             return
@@ -1523,15 +1547,20 @@ extension WebKit.ServiceWorkerDownloadTask {
             return
         }
 
+        // Safety: the closure runs once on the main run loop, which then reads and writes the byte counts; the queue
+        // thread does not touch them again, and dispatchTask keeps a Ref to the task until then.
+        let hop = ThreadHop(self)
         dispatchTask(
             true,
-            .init { [self] in
-                m_downloadBytesWritten &+= bytesWritten
-                if let downloadID = pendingDownloadID().value,
+            .init(isolation: nil) { @Sendable in
+                let task = hop.value
+                // Safety: wrapping addition keeps the C++ uint64_t counter's overflow behaviour.
+                task.m_downloadBytesWritten &+= bytesWritten
+                if let downloadID = task.pendingDownloadID().value,
                     let download = WebKit.ServiceWorkerDownloadTask.downloadForID(downloadID)
                 {
-                    let expected = max(m_expectedContentLength.value ?? 0, m_downloadBytesWritten)
-                    download.didReceiveData(bytesWritten, m_downloadBytesWritten, expected)
+                    let expected = max(task.m_expectedContentLength.value ?? 0, task.m_downloadBytesWritten)
+                    download.didReceiveData(bytesWritten, task.m_downloadBytesWritten, expected)
                 }
             }
         )
@@ -1549,19 +1578,23 @@ extension WebKit.ServiceWorkerDownloadTask {
     @implementation
     func didFinish() {
         m_downloadFile = WTF.FileSystemImpl.FileHandle()
+        // Safety: the closure runs once on the main run loop, which then owns the task's completion; the queue thread
+        // does not touch the task again, and dispatchTask keeps a Ref to the task until then.
+        let hop = ThreadHop(self)
         dispatchTask(
             true,
-            .init { [self] in
-                m_state = .Completed
-                close()
+            .init(isolation: nil) { @Sendable in
+                let task = hop.value
+                task.m_state = .Completed
+                task.close()
 
-                let download = pendingDownloadID().value
+                let download = task.pendingDownloadID().value
                     .flatMap {
                         WebKit.ServiceWorkerDownloadTask.downloadForID($0)
                     }
-                finishDownloadWithSandboxExtension(download)
+                task.finishDownloadWithSandboxExtension(download)
 
-                notifyClientDidCompleteWithError(WebCore.ResourceError())
+                task.notifyClientDidCompleteWithError(WebCore.ResourceError())
             }
         )
     }
@@ -1574,28 +1607,31 @@ extension WebKit.ServiceWorkerDownloadTask {
 
     private func didFailDownload(_ error: WebCore.ResourceError?) {
         m_downloadFile = WTF.FileSystemImpl.FileHandle()
-        let copiedError = error?.isolatedCopy()
+        // Safety: the closure runs once on the main run loop, which then owns the task's completion and the error (an
+        // isolated copy); the queue thread does not touch either again, and dispatchTask keeps a Ref to the task.
+        let hop = ThreadHop((self, error?.isolatedCopy()))
         dispatchTask(
             true,
-            .init { [self] in
-                if m_state == .Completed {
+            .init(isolation: nil) { @Sendable in
+                let (task, copiedError) = hop.value
+                if task.m_state == .Completed {
                     return
                 }
 
-                m_state = .Completed
-                close()
+                task.m_state = .Completed
+                task.close()
 
-                if let sandboxExtension = m_sandboxExtension.get() {
-                    m_sandboxExtension = .init()
+                if let sandboxExtension = task.m_sandboxExtension.get() {
+                    task.m_sandboxExtension = .init()
                     sandboxExtension.revoke()
                 }
 
-                let resourceError = copiedError ?? cancelledErrorForFirstRequest()
-                if let downloadID = pendingDownloadID().value, let download = Self.downloadForID(downloadID) {
+                let resourceError = copiedError ?? task.cancelledErrorForFirstRequest()
+                if let downloadID = task.pendingDownloadID().value, let download = Self.downloadForID(downloadID) {
                     Self.failDownload(download, resourceError)
                 }
 
-                notifyClientDidCompleteWithError(resourceError)
+                task.notifyClientDidCompleteWithError(resourceError)
             }
         )
     }

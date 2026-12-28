@@ -54,6 +54,7 @@ private let contextManagerStates = StateTable<WebSWContextManagerConnectionState
 
 // Carries a value that is not Sendable to another thread inside a @Sendable closure. Each use hands the value to one
 // other thread and the thread that built the closure does not touch it again.
+// Safety: each use is a one-way hand-off to one thread, which the callers' own `// Safety:` comments state.
 private struct ThreadHop<Value>: @unchecked Sendable {
     let value: Value
 
