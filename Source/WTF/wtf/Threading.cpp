@@ -150,6 +150,22 @@ uint32_t ThreadLike::currentSequence()
     return Thread::currentSingleton().uid();
 }
 
+char ThreadLike::s_serialSequenceKey;
+
+uint32_t ThreadLike::currentCompletionHandlerSequence()
+{
+    // The UI thread, not isMainThread(): with USE(WEB_THREAD) the web thread is "main" too, under the web lock.
+    if (isUIThread())
+        return mainThreadLike;
+#if PLATFORM(COCOA)
+    // A serial WorkQueue marks itself with the key's own address, and its sequence is the uid it already carries.
+    // A thread that dispatch_syncs onto the queue sees the mark too, so a handler is not built in such a block.
+    if (dispatch_get_specific(&s_serialSequenceKey))
+        return currentSequence();
+#endif
+    return Thread::currentSingleton().uid();
+}
+
 struct Thread::NewThreadContext : public ThreadSafeRefCounted<NewThreadContext> {
 public:
     NewThreadContext(ASCIILiteral name, Function<void()>&& entryPoint, Ref<Thread>&& thread)
@@ -498,7 +514,7 @@ void Thread::dump(PrintStream& out) const
 
 uint32_t currentCompletionHandlerThreadUID()
 {
-    return Thread::currentSingleton().uid();
+    return ThreadLike::currentCompletionHandlerSequence();
 }
 
 #if !HAVE(FAST_TLS) && !OS(WINDOWS)
