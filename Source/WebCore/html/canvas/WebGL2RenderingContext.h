@@ -405,13 +405,13 @@ private:
         checkLinkableForGraph(held, framebuffer.get());
         m_readFramebufferBinding = WTF::move(framebuffer);
     }
-    WebGLTransformFeedback* boundTransformFeedbackOrNull() const { return m_boundTransformFeedback.get(); }
+    RefPtr<WebGLTransformFeedback> boundTransformFeedbackOrNull() const { return m_boundTransformFeedback.get(); }
     void setBoundTransformFeedback(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLTransformFeedback> feedback)
     {
         checkLinkableForGraph(held, feedback.get());
         m_boundTransformFeedback = WTF::move(feedback);
     }
-    WebGLTransformFeedback* defaultTransformFeedbackOrNull() const { return m_defaultTransformFeedback.get(); }
+    RefPtr<WebGLTransformFeedback> defaultTransformFeedbackOrNull() const { return m_defaultTransformFeedback; }
 
     WebGLBuffer* boundCopyReadBufferOrNull() const { return m_boundCopyReadBuffer.get(); }
     void setBoundCopyReadBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, RefPtr<WebGLBuffer> buffer)
@@ -462,10 +462,10 @@ private:
         m_boundIndexedUniformBuffers[index] = WTF::move(buffer);
     }
 
-    WebGLQuery* activeQueryOrNull(size_t key) const
+    RefPtr<WebGLQuery> activeQueryOrNull(size_t key) const
     {
         RELEASE_ASSERT(key < m_activeQueries.size());
-        return m_activeQueries[key].get();
+        return m_activeQueries[key];
     }
     void setActiveQuery(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, size_t key, RefPtr<WebGLQuery> query)
     {
@@ -475,10 +475,10 @@ private:
     }
 
     size_t boundSamplerCount() const { return m_boundSamplers.size(); }
-    WebGLSampler* boundSamplerOrNull(size_t unit) const
+    RefPtr<WebGLSampler> boundSamplerOrNull(size_t unit) const
     {
         RELEASE_ASSERT(unit < m_boundSamplers.size());
-        return m_boundSamplers[unit].get();
+        return m_boundSamplers[unit];
     }
     void setBoundSampler(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, size_t unit, RefPtr<WebGLSampler> sampler)
     {

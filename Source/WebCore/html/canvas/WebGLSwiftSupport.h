@@ -62,6 +62,7 @@ using RefPtrWebGLTimerQueryEXT = RefPtr<WebGLTimerQueryEXT>;
 using RefPtrWebGLTransformFeedback = RefPtr<WebGLTransformFeedback>;
 using RefPtrWebGLUniformLocation = RefPtr<WebGLUniformLocation>;
 using RefPtrWebGLVertexArrayObject = RefPtr<WebGLVertexArrayObject>;
+using RefPtrWebGLVertexArrayObjectBase = RefPtr<WebGLVertexArrayObjectBase>;
 using RefPtrWebGLVertexArrayObjectOES = RefPtr<WebGLVertexArrayObjectOES>;
 
 // Names for the Ref results of the members whose bodies are Swift.
