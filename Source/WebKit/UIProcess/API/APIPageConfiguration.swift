@@ -103,11 +103,11 @@ extension API.PageConfiguration {
     @cxx
     @implementation
     func ensureLazyInitializedRefsAreInitialized() {
-        _ = m_data.processPool.get()
-        _ = m_data.userContentController.get()
-        _ = m_data.preferences.get()
-        _ = m_data.visitedLinkStore.get()
-        _ = m_data.defaultWebsitePolicies.get()
+        _ = processPool()
+        _ = userContentController()
+        _ = preferences()
+        _ = visitedLinkStore()
+        _ = defaultWebsitePolicies()
     }
 
     @cxx
@@ -227,7 +227,7 @@ extension API.PageConfiguration {
     @cxx
     @implementation
     func isEnhancedSecurityEnabledByDefault(_ isLockdownModeActive: Bool) -> Bool {
-        !isLockdownModeActive && m_data.processPool.get().shouldEnableEnhancedSecurityByDefault(m_data.preferences.get())
+        !isLockdownModeActive && processPool().shouldEnableEnhancedSecurityByDefault(preferences())
     }
 
     #if ENABLE_APPLE_PAY
@@ -237,7 +237,7 @@ extension API.PageConfiguration {
         if let applePayEnabledOverride = Optional(fromCxx: m_data.applePayEnabledOverride) {
             return applePayEnabledOverride
         }
-        return m_data.preferences.get().applePayEnabled()
+        return preferences().applePayEnabled()
     }
     #endif
 
@@ -262,7 +262,7 @@ extension API.PageConfiguration {
     func defaultDelaysWebProcessLaunchUntilFirstLoad() -> Bool {
         #if WTF_PLATFORM_IOS_FAMILY
         // Delayed process launch is currently disabled without Site Isolation for performance reasons (rdar://problem/49074131).
-        return m_data.preferences.get().siteIsolationEnabled()
+        return preferences().siteIsolationEnabled()
         #else
         return true
         #endif
