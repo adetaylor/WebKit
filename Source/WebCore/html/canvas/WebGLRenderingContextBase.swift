@@ -1556,7 +1556,7 @@ extension WebCore.WebGLRenderingContextBase {
 
     /// The bound vertex array object, which a context that is not lost always has.
     fileprivate var liveVertexArrayObjectBinding: WebCore.WebGLVertexArrayObjectBase {
-        guard let vertexArrayObject = boundVertexArrayObject() else {
+        guard let vertexArrayObject = boundVertexArrayObject().get() else {
             preconditionFailure("A context that is not lost has a bound vertex array object")
         }
         return vertexArrayObject
@@ -1565,7 +1565,7 @@ extension WebCore.WebGLRenderingContextBase {
     /// The default vertex array object, or nil before it is made.
     @inline(always)
     fileprivate var defaultVertexArrayObject: WebCore.WebGLVertexArrayObjectBase? {
-        defaultVertexArrayObjectOrNull()
+        defaultVertexArrayObjectOrNull().get()
     }
 
     /// Whether framebuffer is the one bound for drawing.
@@ -1755,7 +1755,7 @@ extension WebCore.WebGLRenderingContextBase {
 
     /// Whether object is the bound vertex array object.
     func isBoundVertexArray(_ object: WebCore.WebGLVertexArrayObjectBase) -> Bool {
-        guard let bound = boundVertexArrayObject() else {
+        guard let bound = boundVertexArrayObject().get() else {
             return false
         }
         return bound.isSameObject(object)
@@ -1835,7 +1835,7 @@ extension WebCore.WebGL2RenderingContext {
 
         // One sampler can be bound to multiple texture units.
         if let sampler {
-            for unit in 0..<Int(boundSamplerCount()) where boundSamplerOrNull(unit)?.isSameObject(sampler) == true {
+            for unit in 0..<Int(boundSamplerCount()) where boundSamplerOrNull(unit).get()?.isSameObject(sampler) == true {
                 setBoundSampler(held, unit, WebCore.RefPtrWebGLSampler())
             }
         }
@@ -1873,14 +1873,14 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
 
-        assert(defaultTransformFeedbackOrNull()?.isSameObject(feedbackObject) != true)
+        assert(defaultTransformFeedbackOrNull().get()?.isSameObject(feedbackObject) != true)
 
         if !deleteGraphObject(held, feedbackObject) {
             return
         }
 
-        if let bound = boundTransformFeedbackOrNull(), bound.isSameObject(feedbackObject) {
-            setBoundTransformFeedback(held, WebCore.RefPtrWebGLTransformFeedback(defaultTransformFeedbackOrNull()))
+        if let bound = boundTransformFeedbackOrNull().get(), bound.isSameObject(feedbackObject) {
+            setBoundTransformFeedback(held, defaultTransformFeedbackOrNull())
         }
     }
 
@@ -1961,7 +1961,7 @@ extension WebCore.WebGL2RenderingContext {
         }
         if query.target() != 0 {
             let keys = 0..<Int(WebCore.WebGL2RenderingContext.NumKeys.rawValue)
-            if let index = keys.first(where: { activeQueryOrNull($0)?.isSameObject(query) == true }) {
+            if let index = keys.first(where: { activeQueryOrNull($0).get()?.isSameObject(query) == true }) {
                 liveGraphicsContextGL.endQuery(query.target())
                 setActiveQuery(held, index, WebCore.RefPtrWebGLQuery())
             }
@@ -1975,7 +1975,7 @@ extension WebCore.WebGL2RenderingContext {
 extension WebCore.WebGL2RenderingContext {
     /// The bound transform feedback object, which a WebGL 2 context that is not lost always has.
     fileprivate var boundTransformFeedback: WebCore.WebGLTransformFeedback {
-        guard let transformFeedback = boundTransformFeedbackOrNull() else {
+        guard let transformFeedback = boundTransformFeedbackOrNull().get() else {
             preconditionFailure("A WebGL 2 context has a bound transform feedback object")
         }
         return transformFeedback
@@ -2007,7 +2007,7 @@ extension WebCore.WebGL2RenderingContext {
             return
         }
 
-        let bound = boundSamplerOrNull(Int(unit))
+        let bound = boundSamplerOrNull(Int(unit)).get()
         let isAlreadyBound =
             if let bound, let sampler {
                 bound.isSameObject(sampler)
@@ -2054,7 +2054,7 @@ extension WebCore.WebGL2RenderingContext {
         if let feedbackObject {
             toBeBound = feedbackObject
         } else {
-            guard let defaultObject = defaultTransformFeedbackOrNull() else {
+            guard let defaultObject = defaultTransformFeedbackOrNull().get() else {
                 preconditionFailure("A WebGL 2 context has a default transform feedback object")
             }
             toBeBound = defaultObject
@@ -4061,7 +4061,7 @@ extension WebCore.WebGL2RenderingContext {
 
         // Only one query object can be active per target.
         let index = Int(activeQueryKey.rawValue)
-        if activeQueryOrNull(index) != nil {
+        if activeQueryOrNull(index).get() != nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is already active"))
             return
         }
@@ -4085,13 +4085,13 @@ extension WebCore.WebGL2RenderingContext {
         }
         let index = Int(activeQueryKey.rawValue)
         let active = activeQueryOrNull(index)
-        if active == nil {
+        if active.get() == nil {
             reportGLError(GLenum(GL_INVALID_OPERATION), functionName, ASCIILiteral("query object of target is not active"))
             return WebCore.RefPtrWebGLQuery()
         }
         liveGraphicsContextGL.endQuery(target)
         setActiveQuery(held, index, WebCore.RefPtrWebGLQuery())
-        return WebCore.RefPtrWebGLQuery(active)
+        return active
     }
 
     @cxx
@@ -4134,7 +4134,7 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyNull()
         }
 
-        guard let query = activeQueryOrNull(Int(activeQueryKey.rawValue)), query.target() == target else {
+        guard let query = activeQueryOrNull(Int(activeQueryKey.rawValue)).get(), query.target() == target else {
             return WebCore.webGLAnyNull()
         }
         return WebCore.webGLAnyQuery(query)
@@ -4158,7 +4158,7 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyNull()
         }
         for index in 0..<Int(WebCore.WebGL2RenderingContext.NumKeys.rawValue) {
-            if let activeQuery = activeQueryOrNull(index), activeQuery.isSameObject(query as WebCore.WebGLObject) {
+            if let activeQuery = activeQueryOrNull(index).get(), activeQuery.isSameObject(query as WebCore.WebGLObject) {
                 reportGLError(
                     GLenum(GL_INVALID_OPERATION),
                     ASCIILiteral("getQueryParameter"),
@@ -4360,7 +4360,8 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_READ_FRAMEBUFFER_BINDING):
             return WebCore.webGLAnyNullableFramebuffer(readFramebufferBindingOrNull())
         case GLenum(GL_SAMPLER_BINDING):
-            return WebCore.webGLAnyNullableSampler(boundSamplerOrNull(activeTextureUnitIndex))
+            let sampler = boundSamplerOrNull(activeTextureUnitIndex)
+            return WebCore.webGLAnyNullableSampler(sampler.get())
         case GLenum(GL_TEXTURE_BINDING_2D_ARRAY):
             return WebCore.webGLAnyNullableTexture(activeTexture2DArrayBinding)
         case GLenum(GL_TEXTURE_BINDING_3D):
@@ -4370,8 +4371,8 @@ extension WebCore.WebGL2RenderingContext {
         case GLenum(GL_TRANSFORM_FEEDBACK_BUFFER_BINDING):
             return WebCore.webGLAnyNullableBuffer(boundTransformFeedbackBufferOrNull())
         case GLenum(GL_TRANSFORM_FEEDBACK_BINDING):
-            let transformFeedback = boundTransformFeedbackOrNull()
-            if let transformFeedback, let defaultTransformFeedback = defaultTransformFeedbackOrNull(),
+            let transformFeedback = boundTransformFeedbackOrNull().get()
+            if let transformFeedback, let defaultTransformFeedback = defaultTransformFeedbackOrNull().get(),
                 transformFeedback.isSameObject(defaultTransformFeedback as WebCore.WebGLObject)
             {
                 return WebCore.webGLAnyNull()

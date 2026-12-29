@@ -768,8 +768,8 @@ protected:
     SWIFT_UNAVAILABLE_IN_SWIFT WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
 
     // Read-only views of the members above, for Swift.
-    WebGLVertexArrayObjectBase* boundVertexArrayObject() const { return m_boundVertexArrayObject.get(); }
-    WebGLVertexArrayObjectBase* defaultVertexArrayObjectOrNull() const { return m_defaultVertexArrayObject.get(); }
+    RefPtr<WebGLVertexArrayObjectBase> boundVertexArrayObject() const { return m_boundVertexArrayObject.get(); }
+    RefPtr<WebGLVertexArrayObjectBase> defaultVertexArrayObjectOrNull() const { return m_defaultVertexArrayObject; }
     std::optional<ContextLostState> contextLostState() const { return m_contextLostState; }
 
     void setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase>);
